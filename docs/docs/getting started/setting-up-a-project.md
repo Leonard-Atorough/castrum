@@ -77,6 +77,6 @@ func main() {
 }
 ```
 
-Don't worry too much about the syntax right now. Run `go mod tidy` from the project root to download the remaining dependencies, then run the program with `go run main.go`. An empty window titled "Hello World" should open. Close it to stop the program.
+Don't worry too much about the syntax right now. Run `go mod tidy` from the project root to download the remaining dependencies, then run the program with `go run .`. An empty window titled "Hello World" should open. Close it to stop the program.
 
 That's it. We have now set up a basic Castrum project. Next, we'll talk about the main entry points of every castrum project: the `Game` and `World` structs.
