@@ -119,8 +119,9 @@ func interpolate(prev core.PrevTransform, tr core.Transform, alpha float64) (geo
 // layer.
 //
 // If no primary camera is available, Collect returns an empty list without an
-// error. A successful collection with a camera publishes a [CameraView];
-// failure or absence of a camera leaves the previously published view unchanged.
+// error. A successful collection with a camera publishes a [CameraView] and
+// folds the framing into the primary camera's component; failure or absence
+// of a camera leaves the previously published view unchanged.
 // It returns an error if camera, resource, asset, or animation resolution fails.
 func (c *Collector) Collect(ctx *core.Context, alpha float64) (DrawList, error) {
 	if c.win == nil {
@@ -131,7 +132,7 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (DrawList, error) 
 		c.win = win
 	}
 	vp := c.win.Viewport()
-	camera, ok, err := c.camera.Resolve(alpha, vp.LogicalWidth, vp.LogicalHeight)
+	camera, ok, err := c.camera.fold(alpha, vp.LogicalWidth, vp.LogicalHeight)
 	if err != nil {
 		return DrawList{}, err
 	}

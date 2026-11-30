@@ -87,6 +87,17 @@ func newBareScene(t *testing.T) *scene {
 	return &scene{t: t, w: w, ctx: drawContext(w)}
 }
 
+// cameraComponent returns the first camera's component.
+func (s *scene) cameraComponent() Camera {
+	s.t.Helper()
+	entry, ok := core.NewQuery(s.w).With(Camera{}).First()
+	if !ok {
+		s.t.Fatal("no camera entity")
+	}
+	cam, _ := entry.Component[Camera]()
+	return cam
+}
+
 func (s *scene) camera(curr geom.Vector2, zoom float64) *scene {
 	return s.cameraFrom(curr, curr, zoom, true)
 }
