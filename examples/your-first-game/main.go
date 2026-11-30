@@ -44,19 +44,22 @@ const (
 	AssetEnemy  = "sprites/Panzer 4/ww2_top_view_hull2.png"
 	AssetFont   = builtin.Font
 	ReadoutSize = 18.0
+	BannerSize  = 28.0
 
 	Speed     = 100 // world units per second
 	TurnSpeed = 3   // radians per second
 
-	// The tile gives the tank a fixed landmark as the camera follows.
-	TileSize = 160 // world units per side
+	// The pad marks home; the dot grid gives camera motion a reference.
+	PadSize   = 160  // world units per side
+	GridHalf  = 2400 // world units of grid in each direction from spawn
+	dotRadius = 2.5  // world units
 
 	CameraZoom = 1.5
 
 	FireCooldown = 750 * time.Millisecond
 	BarrelLength = 64  // turret center to muzzle, world units
 	BulletSpeed  = 800 // world units per second
-	BulletRadius = 3   // world units
+	BulletRadius = 4   // world units
 	CullMargin   = 100 // world units past the view a bullet may fly
 
 	// Collision masks let bullets hit enemies and enemies hit bullets
@@ -96,14 +99,12 @@ type game struct {
 }
 
 var (
-	bulletColor = &color.RGBA{R: 245, G: 220, B: 130, A: 255}
-	tileColor   = &color.RGBA{R: 255, G: 255, B: 255, A: 255}
-
-	// The banner shows over the white start tile, so each mode picks a
-	// contrasting color.
-	bannerMenu = &color.RGBA{R: 64, G: 64, B: 64, A: 255}
-	bannerWon  = &color.RGBA{R: 40, G: 180, B: 70, A: 255}
-	bannerLost = &color.RGBA{R: 210, G: 60, B: 60, A: 255}
+	dotColor    = &color.RGBA{R: 38, G: 43, B: 51, A: 255}
+	padColor    = &color.RGBA{R: 57, G: 64, B: 77, A: 255}
+	bulletColor = &color.RGBA{R: 255, G: 215, B: 94, A: 255}
+	bannerMenu  = &color.RGBA{R: 232, G: 228, B: 218, A: 255}
+	bannerWon   = &color.RGBA{R: 60, G: 210, B: 100, A: 255}
+	bannerLost  = &color.RGBA{R: 225, G: 72, B: 77, A: 255}
 )
 
 type mode string
@@ -182,11 +183,24 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 	if _, err := g.World().NewEntity(
 		core.Transform{Position: SpawnPos},
 		sprite.Primitive{
-			Shape: sprite.ShapeRect, Rect: geom.Vector2{X: TileSize, Y: TileSize},
-			Style: sprite.Style{Color: tileColor, SortOrder: -1},
+			Shape: sprite.ShapeRect, Rect: geom.Vector2{X: PadSize, Y: PadSize},
+			Style: sprite.Style{Color: padColor, SortOrder: -1},
 		},
 	); err != nil {
 		return nil, nil, err
+	}
+	for x := -GridHalf; x <= GridHalf; x += PadSize {
+		for y := -GridHalf; y <= GridHalf; y += PadSize {
+			if _, err := g.World().NewEntity(
+				core.Transform{Position: SpawnPos.Add(geom.Vector2{X: float64(x), Y: float64(y)})},
+				sprite.Primitive{
+					Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: dotRadius, Y: dotRadius},
+					Style: sprite.Style{Color: dotColor, SortOrder: -2},
+				},
+			); err != nil {
+				return nil, nil, err
+			}
+		}
 	}
 
 	playerCollider, err := newCollider(TankRadius, playerLayer, enemyLayer)
@@ -454,7 +468,7 @@ func hudSystem(machine *state.Machine[mode], stats, camera, hull, turret, score,
 		}); err != nil {
 			return err
 		}
-		scoreText := fmt.Sprintf("score %d / %d", run.Score, WinScore)
+		scoreText := fmt.Sprintf("SCORE %d / %d", run.Score, WinScore)
 		if machine.Is(modeWon) || machine.Is(modeLost) {
 			scoreText = "SPACE: restart"
 		}
@@ -464,7 +478,7 @@ func hudSystem(machine *state.Machine[mode], stats, camera, hull, turret, score,
 
 		hullTransform, _ := hull.Component[core.Transform](ctx.World)
 		if err := banner.Update(ctx.World, func(t *core.Transform) {
-			t.Position = hullTransform.Position
+			t.Position = hullTransform.Position.Add(geom.Vector2{X: 0, Y: -110})
 		}); err != nil {
 			return err
 		}
@@ -480,6 +494,7 @@ func hudSystem(machine *state.Machine[mode], stats, camera, hull, turret, score,
 		if err := banner.Update(ctx.World, func(s *sprite.Text) {
 			s.Style.Hidden = !show
 			s.Style.Color = bannerColor
+			s.TextSize = BannerSize
 			s.Text = bannerText
 		}); err != nil {
 			return err
@@ -650,7 +665,7 @@ func spawnSystem(machine *state.Machine[mode], spawner, hull, camera, stats core
 			return nil
 		}
 		run, _ := stats.Component[game](ctx.World)
-		interval := max(SpawnEvery - SpawnShave*time.Duration(run.Score), MinSpawnEvery)
+		interval := max(SpawnEvery-SpawnShave*time.Duration(run.Score), MinSpawnEvery)
 		if err := spawner.Update(ctx.World, func(t *gametime.Timer) { t.Duration = interval }); err != nil {
 			return err
 		}
