@@ -114,3 +114,18 @@ func TestLerp(t *testing.T) {
 		t.Errorf("Vector2.Lerp with EaseInQuad(0.5) = %v, want (2.5, -2.5)", got)
 	}
 }
+
+func TestEaseNames(t *testing.T) {
+	if len(EaseNames()) != 7 {
+		t.Fatalf("EaseNames() = %v, want seven registered eases", EaseNames())
+	}
+	for _, name := range EaseNames() {
+		ease, ok := EaseByName(name)
+		if !ok || ease == nil {
+			t.Errorf("EaseByName(%q) = %v, %v, want a registered ease", name, ease, ok)
+		}
+	}
+	if ease, ok := EaseByName("unknown"); ok || ease != nil {
+		t.Errorf("EaseByName(%q) = %v, %v, want none", "unknown", ease, ok)
+	}
+}

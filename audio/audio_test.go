@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 
@@ -152,6 +153,8 @@ func TestNewPlayerValidation(t *testing.T) {
 		{name: "infinite rate", source: Track("sound"), settings: Settings{Volume: 1, PlaybackMultiplier: math.Inf(1)}, wantErr: true},
 		{name: "invalid loop", source: Track("sound"), settings: Settings{Volume: 1, Loop: LoopMode(99)}, wantErr: true},
 		{name: "invalid balance", source: Track("sound"), settings: Settings{Volume: 1, Balance: 2}, wantErr: true},
+		{name: "registered attenuation", source: Track("sound"), settings: Settings{Volume: 1, Attenuation: "easeInOutCubic"}},
+		{name: "unknown attenuation", source: Track("sound"), settings: Settings{Volume: 1, Attenuation: "bogus"}, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := NewPlayer(tc.source, tc.settings)
@@ -210,7 +213,7 @@ func TestZeroValuePlayerDoesNotPanic(t *testing.T) {
 	}
 
 	// A player whose selection is out of range (e.g. hand-built) reads empty.
-	p.source = Source{}
+	p.Source = Source{}
 	p.Index = 3
 	if got := p.Current(); got != "" {
 		t.Fatalf("out-of-range Current = %q, want empty", got)
@@ -238,5 +241,51 @@ func TestOneShotValidation(t *testing.T) {
 	transform, ok := entity.Component[core.Transform](world)
 	if !ok || transform.Position != pos {
 		t.Fatalf("transform = %+v, exists = %t", transform, ok)
+	}
+}
+
+func TestPlayerJSONRoundTrip(t *testing.T) {
+	settings := DefaultSettings()
+	settings.Bus = "music"
+	settings.Load = LoadStream
+	settings.Attenuation = "easeInQuad"
+	player, err := NewPlayer(Tracks("a", "b"), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	player.Index = 1
+	player.Paused = true
+	data, err := json.Marshal(player)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored Player
+	if err := json.Unmarshal(data, &restored); err != nil {
+		t.Fatal(err)
+	}
+	if restored.Settings != settings {
+		t.Fatalf("settings = %+v, want %+v", restored.Settings, settings)
+	}
+	if restored.Source.Len() != 2 || restored.Current() != "b" || restored.Index != 1 || !restored.Paused {
+		t.Fatalf("restored = %+v, want two tracks with b selected and paused", restored)
+	}
+	if restored.Completed() {
+		t.Fatal("runtime completion survived serialization")
+	}
+	for _, tc := range []struct{ name, payload string }{
+		{"unknown attenuation", `{"settings":{"volume":1,"attenuation":"bogus"},"index":0,"source":["a"]}`},
+		{"out of range index", `{"settings":{"volume":1},"index":5,"source":["a"]}`},
+		{"empty tracks", `{"settings":{"volume":1},"index":0,"source":[]}`},
+		{"invalid volume", `{"settings":{"volume":0},"index":0,"source":["a"]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var invalid Player
+			if err := json.Unmarshal([]byte(tc.payload), &invalid); err != nil {
+				t.Fatalf("UnmarshalJSON() = %v", err)
+			}
+			if err := invalid.Validate(); err == nil {
+				t.Fatal("Validate accepted an invalid player")
+			}
+		})
 	}
 }

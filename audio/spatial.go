@@ -111,17 +111,15 @@ func (p *spatialPass) apply(entity core.Entity, s Settings, want *Playback) erro
 		return fmt.Errorf("audio: entity %d: spatial displacement must be finite", entity.ID())
 	}
 	t := math.Min(math.Hypot(delta.X, delta.Y)/p.listener.Range, 1)
-	curve := s.Attenuation
-	if curve == nil {
-		curve = geom.EaseLinear
-	}
-	if curve(0) != 0 || curve(1) != 1 {
-		return fmt.Errorf("audio: entity %d: attenuation curve must map 0 to 0 and 1 to 1", entity.ID())
+	curve := geom.EaseLinear
+	if s.Attenuation != "" {
+		named, ok := geom.EaseByName(s.Attenuation)
+		if !ok {
+			return fmt.Errorf("audio: entity %d: attenuation ease %q is not registered in geom", entity.ID(), s.Attenuation)
+		}
+		curve = named
 	}
 	attenuation := curve(t)
-	if !finite(attenuation) || attenuation < 0 || attenuation > 1 {
-		return fmt.Errorf("audio: entity %d: attenuation curve must return finite values in [0, 1], got %v", entity.ID(), attenuation)
-	}
 	want.Volume *= 1 - attenuation
 	want.Balance = math.Max(-1, math.Min(1, s.Balance+local.X/p.listener.Range))
 	return nil

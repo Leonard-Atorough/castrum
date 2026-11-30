@@ -147,7 +147,7 @@ func (a Animator) Frames(sets Sets) ([]WeightedFrame, error) {
 		ease := geom.EaseLinear
 		if to.BlendEase != "" {
 			var known bool
-			ease, known = blendEase(to.BlendEase)
+			ease, known = geom.EaseByName(to.BlendEase)
 			if !known {
 				return nil, fmt.Errorf("animation: state %q has unknown blend ease %q", a.blend.to, to.BlendEase)
 			}
