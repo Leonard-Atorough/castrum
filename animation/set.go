@@ -168,7 +168,7 @@ func (e State) Validate() error {
 		return fmt.Errorf("invalid enter blend value")
 	}
 	if e.BlendEase != "" {
-		if _, ok := blendEase(e.BlendEase); !ok {
+		if _, ok := geom.EaseByName(e.BlendEase); !ok {
 			return fmt.Errorf("unknown blend ease %q", e.BlendEase)
 		}
 	}
@@ -196,24 +196,3 @@ const (
 	// LoopPingPong plays the state forward, then backward, repeatedly.
 	LoopPingPong
 )
-
-func blendEase(ease string) (geom.Ease, bool) {
-	switch ease {
-	case "linear":
-		return geom.EaseLinear, true
-	case "easeInQuad":
-		return geom.EaseInQuad, true
-	case "easeOutQuad":
-		return geom.EaseOutQuad, true
-	case "easeInOutQuad":
-		return geom.EaseInOutQuad, true
-	case "easeInCubic":
-		return geom.EaseInCubic, true
-	case "easeOutCubic":
-		return geom.EaseOutCubic, true
-	case "easeInOutCubic":
-		return geom.EaseInOutCubic, true
-	default:
-		return nil, false
-	}
-}

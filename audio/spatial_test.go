@@ -15,7 +15,7 @@ func TestSpatialPlayback(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		position    geom.Vector2
-		curve       geom.Ease
+		curve       string
 		bias        float64
 		wantGain    float64
 		wantBalance float64
@@ -26,7 +26,7 @@ func TestSpatialPlayback(t *testing.T) {
 		{name: "diagonal", position: geom.Vector2{X: 30, Y: 40}, wantGain: 0.5, wantBalance: 0.3},
 		{name: "range", position: geom.Vector2{X: 100}, wantBalance: 1},
 		{name: "outside range", position: geom.Vector2{X: -150}, wantBalance: -1},
-		{name: "quadratic", position: geom.Vector2{X: 50}, curve: geom.EaseInQuad, wantGain: 0.75, wantBalance: 0.5},
+		{name: "quadratic", position: geom.Vector2{X: 50}, curve: "easeInQuad", wantGain: 0.75, wantBalance: 0.5},
 		{name: "bias clamped", position: geom.Vector2{X: 50}, bias: 0.75, wantGain: 0.5, wantBalance: 1},
 		{name: "negative bias clamped", position: geom.Vector2{X: -50}, bias: -0.75, wantGain: 0.5, wantBalance: -1},
 	} {
@@ -82,7 +82,7 @@ func TestSpatialLiveUpdatesAndPause(t *testing.T) {
 	if !got.Playing || got.Restart || got.Volume != 0.75 || got.Balance != -0.5 {
 		t.Fatalf("moved listener = %+v", got)
 	}
-	if err := entity.Update(h.world, func(s *Player) { s.Settings.Attenuation = geom.EaseInQuad }); err != nil {
+	if err := entity.Update(h.world, func(s *Player) { s.Settings.Attenuation = "easeInQuad" }); err != nil {
 		t.Fatal(err)
 	}
 	h.update()
@@ -265,75 +265,29 @@ func TestSpatialErrorHoldsUntilRecovery(t *testing.T) {
 	}
 }
 
-func TestAttenuationEndpointsRevalidated(t *testing.T) {
-	endpoint := 1.0
-	curve := func(t float64) float64 {
-		if t == 1 {
-			return endpoint
-		}
-		return t
-	}
+func TestUnknownAttenuationRejected(t *testing.T) {
 	h := newAudioHarness(t)
-	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true, Attenuation: curve})
+	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true, Attenuation: "easeInQuad"})
 	if err := entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}}); err != nil {
 		t.Fatal(err)
 	}
 	*h.listener = Listener{Enabled: true, Mode: FixedPosition, Range: 100}
 	h.update()
-	endpoint = 0
-	if err := h.step(); err == nil || !strings.Contains(err.Error(), "attenuation curve") {
-		t.Fatalf("Update() = %v, want invalid endpoint error", err)
+	if got := h.lastSync(entity.ID()).want; !got.Playing || got.Volume != 0.75 {
+		t.Fatalf("registered curve playback = %+v, want attenuation applied", got)
 	}
-	if got := h.lastSync(entity.ID()).want; got.Playing || got.Restart {
-		t.Fatalf("invalid curve playback = %+v, want a hold without restart", got)
+	if err := entity.Update(h.world, func(p *Player) { p.Settings.Attenuation = "bogus" }); err == nil || !strings.Contains(err.Error(), "attenuation") {
+		t.Fatalf("Update() = %v, want unknown attenuation error", err)
 	}
-	if h.controller.sweeps != 2 {
-		t.Fatalf("sweeps = %d, want one per fully synced pass", h.controller.sweeps)
+	if got := h.player(entity).Settings.Attenuation; got != "easeInQuad" {
+		t.Fatalf("rejected write changed attenuation to %q", got)
 	}
-}
-
-func TestAttenuationClosuresValidateCapturedEndpoints(t *testing.T) {
-	factory := func(start, end float64) geom.Ease {
-		return func(t float64) float64 {
-			switch t {
-			case 0:
-				return start
-			case 1:
-				return end
-			default:
-				return t
-			}
-		}
+	if err := entity.Update(h.world, func(p *Player) { p.Settings.Attenuation = "" }); err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		name       string
-		start, end float64
-		valid      bool
-	}{
-		{name: "valid", end: 1, valid: true},
-		{name: "wrong start", start: 0.25, end: 1},
-		{name: "wrong end", end: 0.75},
-		{name: "nan endpoint", end: math.NaN()},
-		{name: "infinite endpoint", end: math.Inf(1)},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			curve := factory(tc.start, tc.end)
-			h := newAudioHarness(t)
-			entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true, Attenuation: curve})
-			if err := entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}}); err != nil {
-				t.Fatal(err)
-			}
-			*h.listener = Listener{Enabled: true, Mode: FixedPosition, Range: 100}
-			err := h.step()
-			if tc.valid {
-				if err != nil || len(h.controller.syncs) != 1 || h.controller.syncs[0].want.Volume != 0.5 {
-					t.Fatalf("valid curve: syncs=%+v err=%v", h.controller.syncs, err)
-				}
-			} else if err == nil || !strings.Contains(err.Error(), "attenuation curve") || len(h.controller.syncs) != 1 ||
-				h.controller.syncs[0].want.Playing || h.controller.syncs[0].want.Restart {
-				t.Fatalf("invalid curve: syncs=%+v err=%v", h.controller.syncs, err)
-			}
-		})
+	h.update()
+	if got := h.lastSync(entity.ID()).want; got.Volume != 0.5 || got.Restart {
+		t.Fatalf("linear default playback = %+v, want linear attenuation without restart", got)
 	}
 }
 
@@ -362,7 +316,6 @@ func TestSpatialErrors(t *testing.T) {
 		name       string
 		listener   *Listener
 		transform  *core.Transform
-		curve      geom.Ease
 		noViewport bool
 		want       string
 	}{
@@ -375,23 +328,11 @@ func TestSpatialErrors(t *testing.T) {
 		{name: "missing camera", listener: &Listener{Enabled: true, Range: 100}, want: "primary camera"},
 		{name: "missing transform", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, want: "Transform"},
 		{name: "invalid source position", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, transform: &core.Transform{Position: geom.Vector2{Y: math.Inf(1)}}, want: "position"},
-		{name: "invalid curve result", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, transform: &core.Transform{Position: geom.Vector2{X: 50}}, curve: func(t float64) float64 {
-			if t == 0.5 {
-				return math.NaN()
-			}
-			return t
-		}, want: "attenuation curve"},
-		{name: "curve above unity", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, transform: &core.Transform{Position: geom.Vector2{X: 50}}, curve: func(t float64) float64 {
-			if t == 0.5 {
-				return 2
-			}
-			return t
-		}, want: "attenuation curve"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newAudioHarness(t)
 			*h.listener = *tc.listener
-			entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true, Attenuation: tc.curve})
+			entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
 			if !tc.noViewport {
 				provideWindow(t, h.world, 100)
 			}

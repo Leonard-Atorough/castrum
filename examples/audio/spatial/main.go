@@ -61,7 +61,7 @@ func run() error {
 	listener.Position = playerStart
 
 	source, err := audio.NewPlayer(audio.Track(audioassets.Music), audio.Settings{
-		Volume: 1, Spatial: true, Attenuation: geom.EaseInOutCubic, Loop: audio.LoopTrack,
+		Volume: 1, Spatial: true, Attenuation: "easeInOutCubic", Loop: audio.LoopTrack,
 	})
 	if err != nil {
 		return err

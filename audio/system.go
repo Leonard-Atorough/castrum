@@ -18,10 +18,12 @@ import (
 // Read Finished in the post-frame phase before the frame window closes, or poll
 // [Player.Completed] when the exact frame does not matter.
 type Finished struct {
-	// Entity is the entity whose Source finished. A [OneShot]'s entity is
+	// Entity is the entity whose play finished. A [OneShot]'s entity is
 	// destroyed on the same update, so its ID identifies the play only.
 	Entity core.Entity
-	// Audio is the asset ID of the finished play.
+	// Tick is the fixed tick of the update that observed the finish.
+	Tick uint64
+	// Audio is the asset ID of the finished track.
 	Audio asset.ID
 }
 
@@ -154,12 +156,12 @@ func (s *system) Update(ctx *core.Context) error {
 		if err := p.Settings.Validate(); err != nil {
 			return fmt.Errorf("audio: entity %d: %w", e.ID(), err)
 		}
-		if p.Index < 0 || p.Index >= p.source.Len() {
-			return fmt.Errorf("audio: entity %d: track index %d out of range for %d tracks", e.ID(), p.Index, p.source.Len())
+		if p.Index < 0 || p.Index >= p.Source.Len() {
+			return fmt.Errorf("audio: entity %d: track index %d out of range for %d tracks", e.ID(), p.Index, p.Source.Len())
 		}
-		audio := p.source.At(p.Index)
+		audio := p.Source.At(p.Index)
 
-		restart := !p.synced || p.syncedRestarts != p.restarts ||
+		restart := !p.synced || p.restartPending ||
 			p.syncedIndex != p.Index ||
 			p.syncedAudio != audio
 
@@ -184,7 +186,7 @@ func (s *system) Update(ctx *core.Context) error {
 		if restart {
 			p.completed = false
 			p.synced = true
-			p.syncedRestarts = p.restarts
+			p.restartPending = false
 			p.syncedIndex = p.Index
 			p.syncedAudio = audio
 		}
@@ -192,8 +194,8 @@ func (s *system) Update(ctx *core.Context) error {
 		if !live && p.Settings.Loop != LoopTrack && !p.completed {
 			p.completed = true
 			changed = true
-			s.hub.Emit(Finished{Entity: e.Entity(), Audio: audio})
-			if p.Index+1 < p.source.Len() || p.Settings.Loop == LoopAll {
+			s.hub.Emit(Finished{Entity: e.Entity(), Tick: ctx.Tick, Audio: audio})
+			if p.Index+1 < p.Source.Len() || p.Settings.Loop == LoopAll {
 				p.Next()
 				p.completed = false
 			}

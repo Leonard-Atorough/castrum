@@ -59,3 +59,31 @@ func EaseInOutCubic(t float64) float64 {
 	t -= 1
 	return 4*math.Pow(t, 3) + 1
 }
+
+// eases holds the named curves usable wherever a curve must round-trip
+// through a format that cannot store functions, such as save files. Names are
+// matched exactly.
+var eases = map[string]Ease{
+	"linear":         EaseLinear,
+	"easeInQuad":     EaseInQuad,
+	"easeOutQuad":    EaseOutQuad,
+	"easeInOutQuad":  EaseInOutQuad,
+	"easeInCubic":    EaseInCubic,
+	"easeOutCubic":   EaseInCubic,
+	"easeInOutCubic": EaseInOutCubic,
+}
+
+// EaseNames returns the registered ease names in unspecified order.
+func EaseNames() []string {
+	names := make([]string, 0, len(eases))
+	for name := range eases {
+		names = append(names, name)
+	}
+	return names
+}
+
+// EaseByName returns the registered ease for name and whether one exists.
+func EaseByName(name string) (Ease, bool) {
+	ease, ok := eases[name]
+	return ease, ok
+}

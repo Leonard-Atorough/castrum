@@ -6,6 +6,7 @@
 package audio
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 
@@ -82,33 +83,44 @@ func (s Source) Validate() error {
 	return nil
 }
 
+// MarshalJSON encodes the source as its track sequence.
+func (s Source) MarshalJSON() ([]byte, error) {
+	return json.Marshal(s.tracks)
+}
+
+// UnmarshalJSON decodes a track sequence without validating it.
+func (s *Source) UnmarshalJSON(data []byte) error {
+	return json.Unmarshal(data, &s.tracks)
+}
+
 // Settings controls how a [Player] plays its source.
 type Settings struct {
 	// Bus selects the mixer volume bus; the zero value selects the empty-named bus.
-	Bus BusName
+	Bus BusName `json:"bus"`
 	// Volume is the finite per-player volume in (0, 1].
-	Volume float64
+	Volume float64 `json:"volume"`
 	// Loop selects how the player advances and repeats tracks. The ebitrun
 	// runner restarts the current track when its track-repeat setting changes.
-	Loop LoopMode
+	Loop LoopMode `json:"loop"`
 	// Pause selects how the player responds to a mixer-wide pause.
-	Pause PauseMode
+	Pause PauseMode `json:"pause"`
 	// Load selects eager decoding or streaming. The ebitrun runner restarts
 	// the current track when this changes.
-	Load LoadMode
+	Load LoadMode `json:"load"`
 	// PlaybackMultiplier is the finite non-negative playback rate; zero means
 	// normal speed. A runner may reject unsupported rates.
-	PlaybackMultiplier float64
+	PlaybackMultiplier float64 `json:"playbackMultiplier"`
 	// Balance attenuates the opposite stereo channel; it must be finite and
 	// from -1 to 1.
-	Balance float64
+	Balance float64 `json:"balance"`
 	// Spatial enables listener-relative volume and balance. It requires a
 	// [Listener] resource; an enabled listener also requires a [core.Transform]
 	// on the player entity.
-	Spatial bool
-	// Attenuation maps normalized distance to volume falloff. Nil is linear;
-	// a curve must map 0 to 0 and 1 to 1 and return finite values in [0, 1].
-	Attenuation geom.Ease
+	Spatial bool `json:"spatial"`
+	// Attenuation names the geom ease that maps normalized distance to
+	// volume falloff. Empty is linear; unknown names are rejected by
+	// [Settings.Validate] so the curve round-trips through serialization.
+	Attenuation string `json:"attenuation"`
 }
 
 // DefaultSettings returns settings with unity volume and zero-valued options.
@@ -136,6 +148,11 @@ func (s Settings) Validate() error {
 	if math.IsNaN(s.Balance) || s.Balance < -1 || s.Balance > 1 {
 		return fmt.Errorf("audio: settings balance must be finite and in [-1, 1], got %v", s.Balance)
 	}
+	if s.Attenuation != "" {
+		if _, ok := geom.EaseByName(s.Attenuation); !ok {
+			return fmt.Errorf("audio: settings attenuation %q is not a registered geom ease", s.Attenuation)
+		}
+	}
 	return nil
 }
 
@@ -143,21 +160,26 @@ func (s Settings) Validate() error {
 // reconciles it with a [Controller].
 //
 // Construct a player with [NewPlayer]; its zero value is not valid.
+//
+// Player serializes its desired state: settings, pause, selection, and
+// source. Runtime playback state rebuilds on the next sync after a load.
 type Player struct {
 	// Settings controls playback and may be updated while the player is active.
-	Settings Settings
+	Settings Settings `json:"settings"`
 	// Paused holds playback independently of the mixer's pause.
-	Paused bool
+	Paused bool `json:"paused"`
 	// Index is the zero-based index of the selected track in [Player.Source].
 	// Changing it restarts the selected track on the next sync. An out-of-range
-	// index errors on the next sync.
-	Index int
+	// index is rejected by [Player.Validate].
+	Index int `json:"index"`
+	// Source is the track sequence. Prefer [Player.SetSource], which validates
+	// the replacement and restarts a completed play; a field write takes
+	// effect on the next sync.
+	Source Source `json:"source"`
 
 	completed      bool
-	source         Source
 	syncedIndex    int
-	restarts       uint64
-	syncedRestarts uint64
+	restartPending bool
 	syncedAudio    asset.ID
 	synced         bool
 }
@@ -167,7 +189,7 @@ type Player struct {
 func NewPlayer(src Source, settings Settings) (Player, error) {
 	p := Player{
 		Settings: settings,
-		source:   src,
+		Source:   src,
 	}
 	err := p.Validate()
 	if err != nil {
@@ -176,21 +198,22 @@ func NewPlayer(src Source, settings Settings) (Player, error) {
 	return p, nil
 }
 
-// Validate reports an error if the player's source or settings is invalid.
+// Validate reports an error if the player's settings, source, or selection
+// is invalid.
 func (p Player) Validate() error {
 	err := p.Settings.Validate()
 	if err != nil {
 		return err
 	}
-	err = p.source.Validate()
+	err = p.Source.Validate()
 	if err != nil {
 		return err
 	}
+	if p.Index < 0 || p.Index >= p.Source.Len() {
+		return fmt.Errorf("audio: track index %d out of range for %d tracks", p.Index, p.Source.Len())
+	}
 	return nil
 }
-
-// Source returns the player's track sequence.
-func (p Player) Source() Source { return p.source }
 
 // Completed reports whether the sequence has finished without repeating.
 // Restart clears it immediately; selecting a track clears it on the next sync.
@@ -200,10 +223,10 @@ func (p Player) Completed() bool { return p.completed }
 // It returns an empty ID for a player with no tracks or an out-of-range
 // selection instead of panicking.
 func (p Player) Current() asset.ID {
-	if p.Index < 0 || p.Index >= len(p.source.tracks) {
+	if p.Index < 0 || p.Index >= len(p.Source.tracks) {
 		return ""
 	}
-	return p.source.At(p.Index)
+	return p.Source.At(p.Index)
 }
 
 // Restart selects the first track, clears completion and the player's pause,
@@ -213,27 +236,27 @@ func (p *Player) Restart() {
 	p.completed = false
 	p.Paused = false
 	p.Index = 0
-	p.restarts++
+	p.restartPending = true
 }
 
 // Next selects the next track, wrapping to the first. Changing the selection
 // restarts the track on the next sync. It does nothing for a player with no
 // tracks.
 func (p *Player) Next() {
-	if len(p.source.tracks) == 0 {
+	if len(p.Source.tracks) == 0 {
 		return
 	}
-	p.Index = (p.Index + 1) % len(p.source.tracks)
+	p.Index = (p.Index + 1) % len(p.Source.tracks)
 }
 
 // Prev selects the previous track, wrapping to the last. Changing the
 // selection restarts the track on the next sync. It does nothing for a player
 // with no tracks.
 func (p *Player) Prev() {
-	if len(p.source.tracks) == 0 {
+	if len(p.Source.tracks) == 0 {
 		return
 	}
-	p.Index = (p.Index - 1 + len(p.source.tracks)) % len(p.source.tracks)
+	p.Index = (p.Index - 1 + len(p.Source.tracks)) % len(p.Source.tracks)
 }
 
 // SetSource replaces the source and selects its first track. Playback
@@ -247,9 +270,9 @@ func (p *Player) SetSource(src Source) error {
 		return err
 	}
 	if p.completed && p.syncedAudio == src.At(0) {
-		p.restarts++
+		p.restartPending = true
 	}
-	p.source = src
+	p.Source = src
 	p.Index = 0
 	return nil
 }

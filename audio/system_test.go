@@ -109,12 +109,13 @@ func TestSystemCompletionAndRestart(t *testing.T) {
 	entity := h.spawn(Track("sound"), DefaultSettings())
 	reader := h.hub.NewReader[Finished]()
 	h.update()
+	h.ctx.Tick = 3
 	h.controller.setLive(entity.ID(), false)
 	h.update()
 	if !h.player(entity).Completed() {
 		t.Fatal("finished player was not marked completed")
 	}
-	if got, ok := reader.Next(); !ok || got != (Finished{Entity: entity, Audio: "sound"}) {
+	if got, ok := reader.Next(); !ok || got != (Finished{Entity: entity, Tick: 3, Audio: "sound"}) {
 		t.Fatalf("completion signal = %+v, %v", got, ok)
 	}
 	if _, ok := reader.Next(); ok {
@@ -146,9 +147,10 @@ func TestSystemSequenceModes(t *testing.T) {
 			if got := h.lastSync(entity.ID()); got.source != "a" || got.want.Loop != LoopNone {
 				t.Fatalf("first track = %+v", got)
 			}
+			h.ctx.Tick = 1
 			h.controller.setLive(entity.ID(), false)
 			h.update()
-			if got, ok := reader.Next(); !ok || got != (Finished{Entity: entity, Audio: "a"}) {
+			if got, ok := reader.Next(); !ok || got != (Finished{Entity: entity, Tick: 1, Audio: "a"}) {
 				t.Fatalf("first completion = %+v, %v", got, ok)
 			}
 			if _, ok := reader.Next(); ok {
@@ -162,9 +164,10 @@ func TestSystemSequenceModes(t *testing.T) {
 			if got := h.lastSync(entity.ID()); got.source != "b" || !got.want.Restart || got.want.Loop != LoopNone {
 				t.Fatalf("second track = %+v", got)
 			}
+			h.ctx.Tick = 2
 			h.controller.setLive(entity.ID(), false)
 			h.update()
-			if got, ok := reader.Next(); !ok || got != (Finished{Entity: entity, Audio: "b"}) {
+			if got, ok := reader.Next(); !ok || got != (Finished{Entity: entity, Tick: 2, Audio: "b"}) {
 				t.Fatalf("second completion = %+v, %v", got, ok)
 			}
 			player := h.player(entity)
