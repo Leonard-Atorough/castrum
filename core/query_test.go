@@ -348,18 +348,47 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 	})
 }
 
-func TestQueryGetLimitedToWithTypes(t *testing.T) {
+func TestQueryExposesAllExceptExcluded(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, queryPos{X: 1, Y: 2}, queryVel{X: 3, Y: 4})
 
 	q := NewQuery(w).With(queryPos{})
 	for e := range q.Execute() {
-		if _, ok := e.Component[queryVel](); ok {
-			t.Fatal("Get returned a component that was not in With: the prefetch must only carry requested types")
+		if v, ok := e.Component[queryVel](); !ok || v.X != 3 {
+			t.Fatalf("Component[queryVel] = %v, %v, want the stored value: entries expose all components", v, ok)
 		}
 		if p, ok := e.Component[queryPos](); !ok || p.X != 1 {
-			t.Fatalf("Get[queryPos] = %v, %v, want the stored value", p, ok)
+			t.Fatalf("Component[queryPos] = %v, %v, want the stored value", p, ok)
 		}
+	}
+
+	excluded := NewQuery(w).With(queryPos{}).Except(queryVel{})
+	for e := range excluded.Execute() {
+		if _, ok := e.Component[queryVel](); ok {
+			t.Fatal("Except-ed component must report false")
+		}
+		if p := e.ComponentPtr[queryVel](); p != nil {
+			t.Fatal("Except-ed component must have a nil pointer")
+		}
+	}
+}
+
+func TestEntryComponentPtrWritesInPlace(t *testing.T) {
+	w := NewWorld()
+	entity := mustQueryEntity(t, w, queryPos{X: 1})
+
+	q := NewQuery(w).With(queryPos{})
+	for e := range q.Execute() {
+		p := e.ComponentPtr[queryPos]()
+		if p == nil {
+			t.Fatal("nil pointer for a present component")
+		}
+		p.X = 42
+		e.MarkChanged[queryPos]()
+	}
+	got, ok := entity.Component[queryPos](w)
+	if !ok || got.X != 42 {
+		t.Fatalf("Component[queryPos] after pointer write = %v, %v, want X=42", got, ok)
 	}
 }
 
@@ -472,10 +501,10 @@ func TestEntryUsableAfterPassUntilStructuralChange(t *testing.T) {
 func TestEntryUpdateOutOfRangeMessage(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, queryPos{X: 1})
+	arch := w.archetypes.MatchInto(nil, []reflect.Type{reflect.TypeFor[queryPos]()}, nil)[0]
 	stale := Entry{
-		index:   99,
-		columns: map[reflect.Type]reflect.Value{reflect.TypeFor[queryPos](): reflect.ValueOf([]queryPos{{X: 1}})},
-		pass:    &queryPass{world: w, structVersion: w.archetypes.StructVersion()},
+		index: 99,
+		pass:  &queryPass{world: w, arch: arch, structVersion: w.archetypes.StructVersion()},
 	}
 	defer func() {
 		r := recover()
@@ -560,19 +589,31 @@ func TestEntryUpdateMutates(t *testing.T) {
 	}
 }
 
-func TestEntryUpdateUnprefetchedPanics(t *testing.T) {
+func TestEntryUpdateUnavailableTypePanics(t *testing.T) {
 	w := NewWorld()
-	if _, err := w.NewEntity(queryPos{}, queryVel{}); err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
-	defer func() {
-		if recover() == nil {
-			t.Fatal("Update on a type not listed in With should panic")
+	mustQueryEntity(t, w, queryPos{}, queryVel{})
+
+	t.Run("absent", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("Update on a type the entity lacks should panic")
+			}
+		}()
+		for entry := range NewQuery(w).With(queryPos{}).Execute() {
+			entry.Update(func(v *queryTag) { _ = v })
 		}
-	}()
-	for entry := range NewQuery(w).With(queryPos{}).Execute() {
-		entry.Update(func(v *queryVel) { v.X = 1 })
-	}
+	})
+	t.Run("excepted", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("Update on an Except-ed type should panic")
+			}
+		}()
+		q := NewQuery(w).With(queryPos{}).Except(queryVel{})
+		for entry := range q.Execute() {
+			entry.Update(func(v *queryVel) { v.X = 1 })
+		}
+	})
 }
 
 // TestWritePathValidationMatrix pins the validation contract: spawn, add,

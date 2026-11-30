@@ -63,18 +63,14 @@ const PrevTransformSystemName = "engine.prev-transform"
 // the start of the tick. castrum.New registers it first in the pre-fixed phase
 // under [PrevTransformSystemName].
 func NewPrevTransformCapture() SystemFunc {
-	var update *Query
+	var update *Query2[Transform, PrevTransform]
 	return func(ctx *Context) error {
 		if update == nil {
-			update = NewQuery(ctx.World).With(Transform{}, PrevTransform{})
+			update = NewQuery2[Transform, PrevTransform](ctx.World)
 		}
 
-		for e := range update.Execute() {
-			t, ok := e.Component[Transform]()
-			if !ok {
-				continue
-			}
-			e.SetComponent(t.snapshot())
+		for _, row := range update.Execute() {
+			*row.B = row.A.snapshot()
 		}
 		return nil
 	}

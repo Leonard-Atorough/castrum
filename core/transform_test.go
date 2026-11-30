@@ -144,7 +144,7 @@ func TestPrevCaptureSkipsEntitiesWithoutTransform(t *testing.T) {
 	runCapture(t, capture, w) // must not error or add PrevTransform to it
 }
 
-func TestEntrySetWritesThroughPrefetchedColumn(t *testing.T) {
+func TestEntrySetWritesThroughColumn(t *testing.T) {
 	w := NewWorld()
 	entity, err := w.NewEntity(
 		Transform{Position: geom.Vector2{X: 1, Y: 1}, Scale: geom.Vector2{X: 1, Y: 1}},
@@ -167,7 +167,7 @@ func TestEntrySetWritesThroughPrefetchedColumn(t *testing.T) {
 	}
 }
 
-func TestEntrySetUnprefetchedTypePanics(t *testing.T) {
+func TestEntrySetExceptedTypePanics(t *testing.T) {
 	w := NewWorld()
 	if _, err := w.NewEntity(
 		Transform{Position: geom.Vector2{X: 1, Y: 1}, Scale: geom.Vector2{X: 1, Y: 1}},
@@ -176,10 +176,10 @@ func TestEntrySetUnprefetchedTypePanics(t *testing.T) {
 		t.Fatalf("spawn: %v", err)
 	}
 
-	q := NewQuery(w).With(Transform{})
+	q := NewQuery(w).With(Transform{}).Except(PrevTransform{})
 	defer func() {
 		if recover() == nil {
-			t.Fatal("Set for a type not in With should panic")
+			t.Fatal("Set for an Except-ed type should panic")
 		}
 	}()
 	for e := range q.Execute() {
