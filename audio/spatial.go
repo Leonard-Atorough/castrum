@@ -13,7 +13,7 @@ import (
 type ListenerMode int
 
 const (
-	// FollowCamera uses the resolved primary camera's position and orientation.
+	// FollowCamera uses the primary camera entity's transform position and rotation.
 	FollowCamera ListenerMode = iota
 	// FixedPosition uses the listener's position and world axes.
 	FixedPosition
@@ -63,19 +63,15 @@ func (p *spatialPass) resolve() error {
 	case FixedPosition:
 		p.position = listener.Position
 	case FollowCamera:
-		win, err := p.ctx.World.Resource[render.Window]()
-		if err != nil {
-			return fmt.Errorf("audio: camera listener requires a viewport (render.Window resource): %w", err)
-		}
-		vp := win.Viewport()
-		view, ok, err := p.camera.Resolve(1, vp.LogicalWidth, vp.LogicalHeight)
-		if err != nil {
-			return fmt.Errorf("audio: resolve listener camera: %w", err)
-		}
+		entity, ok := p.camera.Primary()
 		if !ok {
 			return fmt.Errorf("audio: camera listener requires a primary camera")
 		}
-		p.position, p.rotation = view.Position, view.Rotation
+		transform, ok := entity.Component[core.Transform](p.ctx.World)
+		if !ok {
+			return fmt.Errorf("audio: camera listener requires a camera Transform")
+		}
+		p.position, p.rotation = transform.Position, transform.Rotation
 	default:
 		return fmt.Errorf("audio: invalid listener mode %d", listener.Mode)
 	}

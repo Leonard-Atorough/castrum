@@ -22,34 +22,52 @@ func newEngineDrawFunc(collector *render.Collector, provider *TextureProvider, f
 		if err != nil {
 			return err
 		}
-		return drawList(screen, list, provider, fonts)
+		camera, ok := collector.FoldedCamera()
+		if !ok {
+			return nil
+		}
+		return drawList(screen, camera, list, provider, fonts)
 	})
 }
 
-func drawList(screen *ebiten.Image, list render.DrawList, provider *TextureProvider, fonts *FontProvider) error {
+func drawList(screen *ebiten.Image, camera render.Camera, list render.DrawList, provider *TextureProvider, fonts *FontProvider) error {
 	var errs []error
 	for _, item := range list.Items {
-		if err := drawItem(screen, list.Camera, item, provider, fonts); err != nil {
+		if err := drawItem(screen, camera, item, provider, fonts); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func drawItem(screen *ebiten.Image, camera render.CameraView, item render.DrawItem, provider *TextureProvider, fonts *FontProvider) error {
+func drawItem(screen *ebiten.Image, camera render.Camera, item render.DrawItem, provider *TextureProvider, fonts *FontProvider) error {
+	zoom, framed := camera.Zoom()
+	if !framed {
+		return errors.New("ebitrun: draw without a framed camera")
+	}
+	rotation, _ := camera.Rotation()
 	switch p := item.Payload().(type) {
 	case render.TextureDraw:
-		return drawTexture(screen, camera, item, p, provider)
+		return drawTexture(screen, camera, zoom, rotation, item, p, provider)
 	case render.TextDraw:
-		return drawText(screen, camera, item, p, fonts)
+		return drawText(screen, camera, zoom, rotation, item, p, fonts)
 	case render.ShapeDraw:
-		return drawShape(screen, camera, item, p)
+		return drawShape(screen, camera, zoom, rotation, item, p)
 	default:
 		return fmt.Errorf("ebitrun: unknown draw item payload type: %T", p)
 	}
 }
 
-func drawTexture(screen *ebiten.Image, camera render.CameraView, item render.DrawItem, p render.TextureDraw, provider *TextureProvider) error {
+func itemGeoM(half, scale, pos geom.Vector2, rotation float64) ebiten.GeoM {
+	var geo ebiten.GeoM
+	geo.Translate(-half.X, -half.Y)
+	geo.Scale(scale.X, scale.Y)
+	geo.Rotate(rotation)
+	geo.Translate(pos.X, pos.Y)
+	return geo
+}
+
+func drawTexture(screen *ebiten.Image, camera render.Camera, zoom, rotation float64, item render.DrawItem, p render.TextureDraw, provider *TextureProvider) error {
 	var img *ebiten.Image
 	var err error
 	if p.Rect.Empty() {
@@ -61,21 +79,16 @@ func drawTexture(screen *ebiten.Image, camera render.CameraView, item render.Dra
 		return err
 	}
 
-	screenPos := camera.WorldToScreen(item.Position, screen.Bounds().Dx(), screen.Bounds().Dy())
-	scaleX := item.Scale.X * camera.Zoom
-	scaleY := item.Scale.Y * camera.Zoom
+	screenPos, _ := camera.WorldToScreen(item.Position)
+	scale := geom.Vector2{X: item.Scale.X * zoom, Y: item.Scale.Y * zoom}
 	if p.FlipH {
-		scaleX = -scaleX
+		scale.X = -scale.X
 	}
 	if p.FlipV {
-		scaleY = -scaleY
+		scale.Y = -scale.Y
 	}
-
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(-float64(img.Bounds().Dx())/2, -float64(img.Bounds().Dy())/2)
-	op.GeoM.Scale(scaleX, scaleY)
-	op.GeoM.Rotate(item.Rotation - camera.Rotation)
-	op.GeoM.Translate(screenPos.X, screenPos.Y)
+	half := geom.Vector2{X: float64(img.Bounds().Dx()) / 2, Y: float64(img.Bounds().Dy()) / 2}
+	op := &ebiten.DrawImageOptions{GeoM: itemGeoM(half, scale, screenPos, item.Rotation-rotation)}
 
 	// ScaleWithColor applies tint and opacity together.
 	if item.Color != nil {
@@ -86,24 +99,23 @@ func drawTexture(screen *ebiten.Image, camera render.CameraView, item render.Dra
 	return nil
 }
 
-func drawShape(screen *ebiten.Image, camera render.CameraView, item render.DrawItem, p render.ShapeDraw) error {
-	width, height := screen.Bounds().Dx(), screen.Bounds().Dy()
-	rotation := item.Rotation - camera.Rotation
+func drawShape(screen *ebiten.Image, camera render.Camera, zoom, rotation float64, item render.DrawItem, p render.ShapeDraw) error {
+	rot := item.Rotation - rotation
 
 	switch shape := p.Shape.(type) {
 	case sprite.RectShape:
-		center := camera.WorldToScreen(item.Position, width, height)
-		corners := rectCorners(center, shape.Size, item.Scale, camera.Zoom, rotation)
+		center, _ := camera.WorldToScreen(item.Position)
+		corners := rectCorners(center, shape.Size, item.Scale, zoom, rot)
 		var path vector.Path
 		path.MoveTo(float32(corners[0].X), float32(corners[0].Y))
 		for _, corner := range corners[1:] {
 			path.LineTo(float32(corner.X), float32(corner.Y))
 		}
 		path.Close()
-		fillOrStrokePath(screen, &path, item.Color, p, camera.Zoom)
+		fillOrStrokePath(screen, &path, item.Color, p, zoom)
 	case sprite.CircleShape:
-		center := camera.WorldToScreen(item.Position, width, height)
-		points := ellipsePoints(center, shape.Radii, item.Scale, camera.Zoom, rotation)
+		center, _ := camera.WorldToScreen(item.Position)
+		points := ellipsePoints(center, shape.Radii, item.Scale, zoom, rot)
 		var path vector.Path
 		path.MoveTo(float32(points[0].X), float32(points[0].Y))
 		for q := 1; q < 12; q += 3 {
@@ -114,13 +126,13 @@ func drawShape(screen *ebiten.Image, camera render.CameraView, item render.DrawI
 				float32(points[anchor].X), float32(points[anchor].Y))
 		}
 		path.Close()
-		fillOrStrokePath(screen, &path, item.Color, p, camera.Zoom)
+		fillOrStrokePath(screen, &path, item.Color, p, zoom)
 	case sprite.LineShape:
-		start := camera.WorldToScreen(item.Position, width, height)
-		from := offsetPoint(start, shape.From, item.Scale, camera.Zoom, rotation)
-		to := offsetPoint(start, shape.To, item.Scale, camera.Zoom, rotation)
+		start, _ := camera.WorldToScreen(item.Position)
+		from := offsetPoint(start, shape.From, item.Scale, zoom, rot)
+		to := offsetPoint(start, shape.To, item.Scale, zoom, rot)
 		vector.StrokeLine(screen, float32(from.X), float32(from.Y), float32(to.X), float32(to.Y),
-			float32(p.StrokeWidth*camera.Zoom), item.Color, true)
+			float32(p.StrokeWidth*zoom), item.Color, true)
 	default:
 		return fmt.Errorf("ebitrun: unknown shape type: %T", p.Shape)
 	}
@@ -190,22 +202,16 @@ func offsetPoint(start, offset, scale geom.Vector2, zoom, rotation float64) geom
 	return start.Add(scaled.Rotate(rotation))
 }
 
-func drawText(screen *ebiten.Image, camera render.CameraView, item render.DrawItem, p render.TextDraw, fonts *FontProvider) error {
-
+func drawText(screen *ebiten.Image, camera render.Camera, zoom, rotation float64, item render.DrawItem, p render.TextDraw, fonts *FontProvider) error {
 	face, err := fonts.Face(p.Font, p.Size)
 	if err != nil {
 		return err
 	}
 
-	screenPos := camera.WorldToScreen(item.Position, screen.Bounds().Dx(), screen.Bounds().Dy())
-	scaleX := item.Scale.X * camera.Zoom
-	scaleY := item.Scale.Y * camera.Zoom
-
-	op := &text.DrawOptions{}
-	op.GeoM.Translate(-p.Bounds.X/2, -p.Bounds.Y/2)
-	op.GeoM.Scale(scaleX, scaleY)
-	op.GeoM.Rotate(item.Rotation - camera.Rotation)
-	op.GeoM.Translate(screenPos.X, screenPos.Y)
+	screenPos, _ := camera.WorldToScreen(item.Position)
+	scale := geom.Vector2{X: item.Scale.X * zoom, Y: item.Scale.Y * zoom}
+	half := geom.Vector2{X: p.Bounds.X / 2, Y: p.Bounds.Y / 2}
+	op := &text.DrawOptions{GeoM: itemGeoM(half, scale, screenPos, item.Rotation-rotation)}
 	op.ColorScale.ScaleWithColor(item.Color)
 	text.Draw(screen, p.Text, face, op)
 	return nil
