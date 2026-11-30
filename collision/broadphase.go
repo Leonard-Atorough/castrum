@@ -25,7 +25,7 @@ type broadphase struct {
 	grid    *spatial.Grid
 	proxies map[core.EntityID]*proxy
 	world   *core.World
-	query   *core.Query
+	query   *core.Query2[Collider, core.Transform]
 	seen    map[core.EntityID]struct{}
 
 	updates    []proxyChange
@@ -54,7 +54,7 @@ func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, erro
 	}
 	if b.query == nil {
 		b.world = world
-		b.query = core.NewQuery(world).With(Collider{}, core.Transform{})
+		b.query = core.NewQuery2[Collider, core.Transform](world)
 	}
 
 	clear(b.seen)
@@ -62,19 +62,13 @@ func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, erro
 	b.changes = b.changes[:0]
 	b.changedIDs = b.changedIDs[:0]
 
-	for entry := range b.query.Execute() {
-		id := entry.ID()
-		collider, ok := entry.Component[Collider]()
-		if !ok {
-			continue
-		}
+	for e, row := range b.query.Execute() {
+		id := e.ID()
+		collider := *row.A
 		if !collider.Active {
 			continue
 		}
-		transform, ok := entry.Component[core.Transform]()
-		if !ok {
-			continue
-		}
+		transform := *row.B
 		b.seen[id] = struct{}{}
 
 		current := b.proxies[id]
