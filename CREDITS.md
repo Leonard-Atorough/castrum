@@ -10,9 +10,9 @@ Every asset shipped in this repository, acknowledged once per source.
 
 - [Music Jingles](https://kenney.nl/assets/music-jingles): `jingle-hit-00.ogg`, `jingle-hit-01.ogg`, `jingle-hit-02.ogg`
 
-## [ShapeForms](https://shapeforms.itch.io)
+## [Thimras](https://opengameart.org/content/cannon-fire) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/))
 
-- `GUNArtl_Rocket Launcher Fire_02.wav` (pending a CC0 replacement)
+- `cannon-fire.ogg`
 
 ## [Jim Hatama](https://jimhatama.itch.io)
 

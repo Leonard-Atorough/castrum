@@ -1,8 +1,8 @@
 // Command your-first-game is the companion program to the getting-started
 // tutorial. Drive the tank with the keyboard, aim with the mouse, and survive
-// waves of Panzers that speed up as the score rises. Destroy 100 to win; a
-// collision with an enemy ends the run. The game also demonstrates audio,
-// timers, collision, and camera-following text.
+// waves of Panzers that spawn ever faster as the score rises. Destroy 100
+// enemies to win; letting one reach the tank ends the run. SPACE starts a
+// run from the menu and restarts from the result screen.
 //
 // Run from this directory:
 //
@@ -30,23 +30,19 @@ import (
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/state"
 )
 
-// This example embeds its assets; the tutorial loads them from a downloaded
-// bundle in the working directory. See docs/guides/assets.md.
-//
 //go:embed sprites audio
 var files embed.FS
 
 const (
-	AssetMusic  = "audio/arpmedia-retro-arcade-game-music-577821.mp3"
-	AssetSFX    = "audio/GUNArtl_Rocket Launcher Fire_02.wav"
+	AssetMusic  = "audio/boss-fight.ogg"
+	AssetSFX    = "audio/cannon-fire.ogg"
 	AssetHull   = "sprites/T-34/ww2_top_view_hull4.png"
 	AssetTurret = "sprites/T-34/ww2_top_view_turret4.png"
 	AssetEnemy  = "sprites/Panzer 4/ww2_top_view_hull2.png"
-	// AssetFont is the font path used by the game's text sprites.
-	AssetFont = builtin.Font
-	// ReadoutSize is the font size of the reload readout.
+	AssetFont   = builtin.Font
 	ReadoutSize = 18.0
 
 	Speed     = 100 // world units per second
@@ -55,10 +51,8 @@ const (
 	// The tile gives the tank a fixed landmark as the camera follows.
 	TileSize = 160 // world units per side
 
-	// The camera follows the tank at 1.5 times the default zoom.
 	CameraZoom = 1.5
 
-	// The gun fires once per cooldown, from the barrel tip.
 	FireCooldown = 750 * time.Millisecond
 	BarrelLength = 64  // turret center to muzzle, world units
 	BulletSpeed  = 800 // world units per second
@@ -79,36 +73,47 @@ const (
 	EnemyRadius = 16 // world units
 	SpawnEvery  = 1500 * time.Millisecond
 
-	// Each kill shortens the spawn interval, down to MinSpawnEvery.
 	SpawnShave    = 12 * time.Millisecond
 	MinSpawnEvery = 300 * time.Millisecond
 
-	// Destroy WinScore enemies to win.
 	WinScore = 100
+
+	// The music bus ducks while the result screen shows.
+	musicBus = audio.BusName("music")
+	duckTo   = 0.15
+	duckOver = 1500 * time.Millisecond
 )
 
+// SpawnPos is the tank's starting point.
 var SpawnPos = geom.Vector2{X: 640, Y: 360}
 
-// bullet marks projectile entities owned by bulletsSystem.
 type bullet struct{}
 
-// enemy marks tanks that spawn outside the view and chase the player.
 type enemy struct{}
 
-// game stores the run's score and outcome on one entity.
 type game struct {
-	// Score is the number of enemies destroyed by bullets.
 	Score int
-	// Won and Lost record the outcome and stop gameplay.
-	Won  bool
-	Lost bool
 }
 
-// bulletColor is the fill color for bullet circles.
-var bulletColor = &color.RGBA{R: 245, G: 220, B: 130, A: 255}
+var (
+	bulletColor = &color.RGBA{R: 245, G: 220, B: 130, A: 255}
+	tileColor   = &color.RGBA{R: 255, G: 255, B: 255, A: 255}
 
-// tileColor is the fill color for the start tile.
-var tileColor = &color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	// The banner shows over the white start tile, so each mode picks a
+	// contrasting color.
+	bannerMenu = &color.RGBA{R: 64, G: 64, B: 64, A: 255}
+	bannerWon  = &color.RGBA{R: 40, G: 180, B: 70, A: 255}
+	bannerLost = &color.RGBA{R: 210, G: 60, B: 60, A: 255}
+)
+
+type mode string
+
+const (
+	modeMenu    mode = "menu"
+	modePlaying mode = "playing"
+	modeWon     mode = "won"
+	modeLost    mode = "lost"
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -117,7 +122,19 @@ func main() {
 }
 
 func run() error {
-	bindings := input.Bindings{
+	g, _, err := newGame()
+	if err != nil {
+		return err
+	}
+	ebitrun.New().Run(g)
+	return nil
+}
+
+func bindings() input.Bindings {
+	return input.Bindings{
+		"start": []input.Input{
+			input.KeyInput{Key: input.KeySpace}.Binding(),
+		},
 		"move_forward": []input.Input{
 			input.KeyInput{Key: input.KeyW}.Binding(),
 			input.KeyInput{Key: input.KeyArrowUp}.Binding(),
@@ -138,29 +155,30 @@ func run() error {
 			input.MouseButtonInput{Button: input.MouseButtonLeft}.Binding(),
 		},
 	}
+}
 
+func newGame() (*castrum.Game, *state.Machine[mode], error) {
+	machine := state.New[mode]().WithInitial(modeMenu)
 	g := castrum.New(
 		castrum.WithTitle("your first game"),
-		castrum.WithBindings(bindings),
+		castrum.WithBindings(bindings()),
 		castrum.WithFilesystem(files),
+		castrum.WithState(machine),
 	)
 
-	// Add the tutorial's looping background music as a streamed source.
 	music, err := audio.NewPlayer(audio.Track(AssetMusic), audio.Settings{
 		Volume: 0.5,
-		Bus:    audio.BusName("music"),
+		Bus:    musicBus,
 		Loop:   audio.LoopTrack,
 		Load:   audio.LoadStream,
-		Pause:  audio.PauseHolds,
 	})
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	if _, err := g.World().NewEntity(music); err != nil {
-		return err
+		return nil, nil, err
 	}
 
-	// A fixed landmark makes the camera's movement visible as the tank drives.
 	if _, err := g.World().NewEntity(
 		core.Transform{Position: SpawnPos},
 		sprite.Primitive{
@@ -168,22 +186,12 @@ func run() error {
 			Style: sprite.Style{Color: tileColor, SortOrder: -1},
 		},
 	); err != nil {
-		return err
+		return nil, nil, err
 	}
 
-	// The hull listens only for enemy contacts; dangerSystem uses them to
-	// detect when an enemy reaches the player.
-	playerCollider, err := collision.NewCollider(collision.Circle{Radius: TankRadius})
+	playerCollider, err := newCollider(TankRadius, playerLayer, enemyLayer)
 	if err != nil {
-		return err
-	}
-	playerCollider.Layers, err = collision.Layers(playerLayer)
-	if err != nil {
-		return err
-	}
-	playerCollider.Mask, err = collision.Mask(enemyLayer)
-	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	hull, err := g.World().NewEntity(
 		core.Transform{Position: SpawnPos},
@@ -191,145 +199,192 @@ func run() error {
 		playerCollider,
 	)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
-	// The turret is the gun, so its cooldown timer lives on the turret.
-	// Start it paused: a stopped timer means the gun is ready to fire.
 	turret, err := g.World().NewEntity(
 		core.Transform{Position: SpawnPos},
 		sprite.Sprite{Asset: AssetTurret, Style: sprite.Style{Layer: 1}},
 		gametime.NewTimer(FireCooldown, false),
 	)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
+	// A stopped timer means the gun is ready to fire.
 	if err := turret.Update(g.World(), func(t *gametime.Timer) { t.Running = false }); err != nil {
-		return err
+		return nil, nil, err
 	}
 
-	// Each completion of this running repeating timer spawns a wave.
-	spawner, err := g.World().NewEntity(
-		gametime.NewTimer(SpawnEvery, true),
-	)
+	spawner, err := g.World().NewEntity(gametime.NewTimer(SpawnEvery, true))
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
-	// Keep the score and run outcome together on one entity.
 	stats, err := g.World().NewEntity(game{})
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
-	// Show the remaining cooldown below the turret; hide the readout when
-	// the gun is ready.
-	cooldown, err := g.World().NewEntity(
-		core.Transform{Position: SpawnPos.Add(geom.Vector2{X: 0, Y: 72}), Scale: geom.Vector2{X: 1, Y: 1}},
-		sprite.Text{Asset: AssetFont, Text: "", TextSize: ReadoutSize},
+	readout, err := g.World().NewEntity(
+		core.Transform{Position: SpawnPos.Add(geom.Vector2{X: 0, Y: 72})},
+		sprite.Text{Asset: AssetFont, TextSize: ReadoutSize},
 	)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-
-	// Keep the result banner hidden until the run ends, then draw it above
-	// the game world.
 	banner, err := g.World().NewEntity(
 		core.Transform{Position: SpawnPos},
-		sprite.Sprite{Style: sprite.Style{Hidden: true, Layer: 10}},
+		sprite.Text{Asset: AssetFont, TextSize: 24, Style: sprite.Style{Layer: 10}},
 	)
 	if err != nil {
-		return err
+		return nil, nil, err
+	}
+	scoreHUD, err := g.World().NewEntity(
+		core.Transform{},
+		sprite.Text{Asset: AssetFont, TextSize: 20},
+	)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	// Load assets during setup so missing or invalid files fail before play.
-	// Textures and fonts use different asset types.
-	if _, err := g.World().MustResource[*asset.Loader]().Load[asset.TextureData](AssetHull); err != nil {
-		return err
+	// Missing assets fail here, before the first frame.
+	loader := g.World().MustResource[*asset.Loader]()
+	if _, err := loader.Load[asset.TextureData](AssetHull); err != nil {
+		return nil, nil, err
 	}
-	if _, err := g.World().MustResource[*asset.Loader]().Load[asset.TextureData](AssetTurret); err != nil {
-		return err
+	if _, err := loader.Load[asset.TextureData](AssetTurret); err != nil {
+		return nil, nil, err
 	}
-	if _, err := g.World().MustResource[*asset.Loader]().Load[asset.TextureData](AssetEnemy); err != nil {
-		return err
+	if _, err := loader.Load[asset.TextureData](AssetEnemy); err != nil {
+		return nil, nil, err
 	}
-	if err := builtin.Register(g.World().MustResource[*asset.Loader]()); err != nil {
-		return err
-	}
-
-	runner := ebitrun.New()
-	if _, err := g.World().MustResource[*asset.Loader]().Load[asset.AudioData](AssetSFX); err != nil {
-		return err
+	if err := builtin.Register(loader); err != nil {
+		return nil, nil, err
 	}
 
 	// Set the camera zoom before the follow system runs.
 	if err := g.MainCamera().Update(g.World(), func(c *core.Transform) {
 		c.Scale = geom.Vector2{X: CameraZoom, Y: CameraZoom}
 	}); err != nil {
-		return err
+		return nil, nil, err
 	}
 
-	// Use a world-space text sprite, repositioned each tick to stay at the
-	// camera's top-left as it follows the tank.
-	scoreHUD, err := g.World().NewEntity(
-		core.Transform{},
-		sprite.Text{Asset: AssetFont, Text: "", TextSize: 20},
-	)
-	if err != nil {
-		return err
+	machine.OnEnter(modePlaying, func(ctx *core.Context) error {
+		if err := clearField(ctx.World); err != nil {
+			return err
+		}
+		if err := hull.Update(ctx.World, func(t *core.Transform) {
+			t.Position = SpawnPos
+			t.Rotation = 0
+		}); err != nil {
+			return err
+		}
+		if err := turret.Update(ctx.World, func(t *gametime.Timer) { t.Running = false }); err != nil {
+			return err
+		}
+		if err := stats.Update(ctx.World, func(s *game) { s.Score = 0 }); err != nil {
+			return err
+		}
+		mixer := ctx.World.MustResource[*audio.Mixer]()
+		return mixer.Fade(musicBus, 1, duckOver)
+	})
+	for _, result := range []mode{modeWon, modeLost} {
+		machine.OnEnter(result, func(ctx *core.Context) error {
+			mixer := ctx.World.MustResource[*audio.Mixer]()
+			return mixer.Fade(musicBus, duckTo, duckOver)
+		})
 	}
 
-	if err := g.AddSystem(core.PhaseFixed, "player.hull.move", moveSystem(hull, stats)); err != nil {
-		return err
+	if err := g.AddSystem(core.PhaseFrame, "mode.controls", controlsSystem(machine)); err != nil {
+		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "player.turret", turretSystem(turret, hull)); err != nil {
-		return err
+	if err := g.AddSystem(core.PhaseFixed, "player.hull.move", moveSystem(machine, hull)); err != nil {
+		return nil, nil, err
 	}
+	if err := g.AddSystem(core.PhaseFixed, "player.turret", turretSystem(machine, turret, hull)); err != nil {
+		return nil, nil, err
+	}
+	// The renderer interpolates the camera between fixed ticks, so the
+	// follow system only records the tank's position.
 	if err := g.AddSystem(core.PhaseFixed, "camera.follow", cameraSystem(g.MainCamera(), hull)); err != nil {
-		return err
+		return nil, nil, err
 	}
-	// Run after camera.follow so the HUD uses the updated camera position.
-	if err := g.AddSystem(core.PhaseFixed, "hud.score", scoreSystem(scoreHUD, g.MainCamera(), stats)); err != nil {
-		return err
+	// The HUD runs after camera.follow so the score sits at the updated
+	// top-left of the view.
+	if err := g.AddSystem(core.PhaseFixed, "hud", hudSystem(
+		machine, stats, g.MainCamera(), hull, turret, scoreHUD, banner, readout,
+	)); err != nil {
+		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "player.fire", fireSystem(turret, stats)); err != nil {
-		return err
+	if err := g.AddSystem(core.PhaseFixed, "player.fire", fireSystem(machine, turret)); err != nil {
+		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "bullets", bulletsSystem(g.MainCamera(), stats)); err != nil {
-		return err
+	if err := g.AddSystem(core.PhaseFixed, "bullets", bulletsSystem(machine, g.MainCamera(), stats)); err != nil {
+		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "enemy.spawn", spawnSystem(spawner, hull, g.MainCamera(), stats)); err != nil {
-		return err
+	if err := g.AddSystem(core.PhaseFixed, "enemy.spawn", spawnSystem(machine, spawner, hull, g.MainCamera(), stats)); err != nil {
+		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "enemies", enemiesSystem(hull, stats)); err != nil {
-		return err
+	if err := g.AddSystem(core.PhaseFixed, "enemies", enemiesSystem(machine, hull)); err != nil {
+		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "game.danger", dangerSystem(hull, stats)); err != nil {
-		return err
+	if err := g.AddSystem(core.PhaseFixed, "game.danger", dangerSystem(machine, hull)); err != nil {
+		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "game.result", resultSystem(banner, hull, stats)); err != nil {
+	// Audio codecs are registered when the runner binds, so audio loads
+	// at startup, before the first frame but after construction. Without
+	// a runner there are no codecs and no playback, so the load waits.
+	if err := g.AddSystem(core.PhaseStartup, "load audio", func(ctx *core.Context) error {
+		backend, err := ctx.World.Resource[*audio.Backend]()
+		if err != nil {
+			return err
+		}
+		if backend.Controller() == nil {
+			return nil
+		}
+		_, err = ctx.World.MustResource[*asset.Loader]().Load[asset.AudioData](AssetSFX)
 		return err
+	}); err != nil {
+		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "reload.readout", reloadReadoutSystem(cooldown, turret, stats)); err != nil {
-		return err
-	}
+	return g, machine, nil
+}
 
-	runner.Run(g)
+func controlsSystem(machine *state.Machine[mode]) core.SystemFunc {
+	return func(ctx *core.Context) error {
+		if machine.Is(modePlaying) {
+			return nil
+		}
+		actions := ctx.World.MustResource[input.Actions]()
+		if !actions.Pressed("start") {
+			return nil
+		}
+		return machine.Request(modePlaying)
+	}
+}
+
+func clearField(world *core.World) error {
+	for _, query := range []*core.Query{
+		core.NewQuery(world).With(enemy{}),
+		core.NewQuery(world).With(bullet{}),
+	} {
+		var doomed []core.Entity
+		for e := range query.Execute() {
+			doomed = append(doomed, e.Entity())
+		}
+		if err := world.DestroyEntities(doomed); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// over reports whether the run has reached a win or loss state.
-func over(stats core.Entity, ctx *core.Context) bool {
-	run, _ := stats.Component[game](ctx.World)
-	return run.Won || run.Lost
-}
-
-func moveSystem(hull, stats core.Entity) core.SystemFunc {
+func moveSystem(machine *state.Machine[mode], hull core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
-		if over(stats, ctx) {
+		if !machine.Is(modePlaying) {
 			return nil
 		}
+		actions := ctx.World.MustResource[input.Actions]()
 		dt := ctx.DeltaTime.Seconds()
 		return hull.Update(ctx.World, func(t *core.Transform) {
 			facing := geom.Vector2{X: 0, Y: -1}.Rotate(t.Rotation)
@@ -349,28 +404,27 @@ func moveSystem(hull, stats core.Entity) core.SystemFunc {
 	}
 }
 
-func turretSystem(turret, hull core.Entity) core.SystemFunc {
+func turretSystem(machine *state.Machine[mode], turret, hull core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
+		if !machine.Is(modePlaying) {
+			return nil
+		}
 		current := ctx.World.MustResource[*input.Snapshot]()
-		hullTransform, _ := hull.Component[core.Transform](ctx.World)
 		view, err := ctx.World.Resource[*render.CameraView]()
 		if errors.Is(err, core.ErrResourceNotRegistered) {
-
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-
+		hullTransform, _ := hull.Component[core.Transform](ctx.World)
 		win, err := ctx.World.Resource[render.Window]()
 		if err != nil {
 			return err
 		}
 		vp := win.Viewport()
-
-		cursor := view.ScreenToWorld(current.Cursor(), vp.LogicalWidth, vp.LogicalHeight)
-		aim := cursor.Sub(hullTransform.Position)
-
+		aim := view.ScreenToWorld(current.Cursor(), vp.LogicalWidth, vp.LogicalHeight).
+			Sub(hullTransform.Position)
 		return turret.Update(ctx.World, func(t *core.Transform) {
 			t.Position = hullTransform.Position
 			t.Rotation = math.Atan2(aim.X, -aim.Y)
@@ -378,33 +432,6 @@ func turretSystem(turret, hull core.Entity) core.SystemFunc {
 	}
 }
 
-func scoreSystem(hud, camera, stats core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
-		run, _ := stats.Component[game](ctx.World)
-		cameraTransform, _ := camera.Component[core.Transform](ctx.World)
-		win, err := ctx.World.Resource[render.Window]()
-		if err != nil {
-			return err
-		}
-		vp := win.Viewport()
-		half := vp.Center()
-		halfW := half.X / cameraTransform.Scale.X
-		halfH := half.Y / cameraTransform.Scale.Y
-		if err := hud.Update(ctx.World, func(t *core.Transform) {
-			t.Position = cameraTransform.Position.
-				Sub(geom.Vector2{X: halfW, Y: halfH}).
-				Add(geom.Vector2{X: 80, Y: 24})
-		}); err != nil {
-			return err
-		}
-		return hud.Update(ctx.World, func(s *sprite.Text) {
-			s.Text = fmt.Sprintf("score %d / %d", run.Score, WinScore)
-		})
-	}
-}
-
-// cameraSystem centers the camera on the hull. The renderer interpolates
-// its transform to smooth the view between fixed ticks.
 func cameraSystem(camera, hull core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		hullTransform, _ := hull.Component[core.Transform](ctx.World)
@@ -414,15 +441,92 @@ func cameraSystem(camera, hull core.Entity) core.SystemFunc {
 	}
 }
 
-// fireSystem fires on a tick-latched press when the cooldown is idle. It
-// spawns a bullet at the muzzle and restarts the cooldown. Pressed preserves
-// taps that occur between fixed ticks.
-func fireSystem(turret, stats core.Entity) core.SystemFunc {
+func hudSystem(machine *state.Machine[mode], stats, camera, hull, turret, score, banner, readout core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
-		if over(stats, ctx) {
+		run, _ := stats.Component[game](ctx.World)
+		half, err := viewHalf(ctx, camera)
+		if err != nil {
+			return err
+		}
+		cameraTransform, _ := camera.Component[core.Transform](ctx.World)
+		if err := score.Update(ctx.World, func(t *core.Transform) {
+			t.Position = cameraTransform.Position.Sub(half).Add(geom.Vector2{X: 80, Y: 24})
+		}); err != nil {
+			return err
+		}
+		scoreText := fmt.Sprintf("score %d / %d", run.Score, WinScore)
+		if machine.Is(modeWon) || machine.Is(modeLost) {
+			scoreText = "SPACE: restart"
+		}
+		if err := score.Update(ctx.World, func(s *sprite.Text) { s.Text = scoreText }); err != nil {
+			return err
+		}
+
+		hullTransform, _ := hull.Component[core.Transform](ctx.World)
+		if err := banner.Update(ctx.World, func(t *core.Transform) {
+			t.Position = hullTransform.Position
+		}); err != nil {
+			return err
+		}
+		bannerText, bannerColor, show := "", bannerMenu, false
+		switch machine.Current() {
+		case modeMenu:
+			bannerText, bannerColor, show = "PRESS SPACE TO PLAY", bannerMenu, true
+		case modeWon:
+			bannerText, bannerColor, show = "YOU WIN", bannerWon, true
+		case modeLost:
+			bannerText, bannerColor, show = "GAME OVER", bannerLost, true
+		}
+		if err := banner.Update(ctx.World, func(s *sprite.Text) {
+			s.Style.Hidden = !show
+			s.Style.Color = bannerColor
+			s.Text = bannerText
+		}); err != nil {
+			return err
+		}
+
+		gun, _ := turret.Component[gametime.Timer](ctx.World)
+		turretTransform, _ := turret.Component[core.Transform](ctx.World)
+		if err := readout.Update(ctx.World, func(t *core.Transform) {
+			t.Position = turretTransform.Position.Add(geom.Vector2{X: 0, Y: 72})
+		}); err != nil {
+			return err
+		}
+		return readout.Update(ctx.World, func(s *sprite.Text) {
+			cooling := machine.Is(modePlaying) && gun.Running
+			s.Style.Hidden = !cooling
+			if cooling {
+				s.Text = fmt.Sprintf("reloading %.1fs", (gun.Duration - gun.Elapsed).Seconds())
+			}
+		})
+	}
+}
+
+// viewHalf returns half the camera's visible extent in world units. It
+// reports zero before a runner registers the window resource.
+func viewHalf(ctx *core.Context, camera core.Entity) (geom.Vector2, error) {
+	cameraTransform, _ := camera.Component[core.Transform](ctx.World)
+	win, err := ctx.World.Resource[render.Window]()
+	if errors.Is(err, core.ErrResourceNotRegistered) {
+		return geom.Vector2{}, nil
+	}
+	if err != nil {
+		return geom.Vector2{}, err
+	}
+	half := win.Viewport().Center()
+	return geom.Vector2{
+		X: half.X / cameraTransform.Scale.X,
+		Y: half.Y / cameraTransform.Scale.Y,
+	}, nil
+}
+
+// Pressed is tick-latched, so taps between fixed ticks still fire.
+func fireSystem(machine *state.Machine[mode], turret core.Entity) core.SystemFunc {
+	return func(ctx *core.Context) error {
+		if !machine.Is(modePlaying) {
 			return nil
 		}
+		actions := ctx.World.MustResource[input.Actions]()
 		if !actions.Pressed("fire") {
 			return nil
 		}
@@ -430,34 +534,35 @@ func fireSystem(turret, stats core.Entity) core.SystemFunc {
 		if gun.Running {
 			return nil
 		}
-
 		transform, _ := turret.Component[core.Transform](ctx.World)
 		tip := transform.Position.Add(geom.Vector2{X: 0, Y: -BarrelLength}.Rotate(transform.Rotation))
 		if _, err := spawnBullet(ctx.World, tip, transform.Rotation); err != nil {
 			return err
 		}
-
 		if err := turret.Update(ctx.World, func(t *gametime.Timer) { t.Restart() }); err != nil {
 			return err
 		}
-
-		_, err := audio.OneShot(ctx.World, audio.Track(AssetSFX), audio.Settings{Volume: 1, Pause: audio.PauseContinues})
+		_, err := audio.OneShot(ctx.World, audio.Track(AssetSFX), audio.Settings{
+			Volume: 1, Pause: audio.PauseContinues,
+		})
 		return err
 	}
 }
 
-// spawnBullet creates a projectile at at with the given rotation. Its
-// collision mask includes enemies only, so it cannot hit the player.
+func newCollider(radius float64, layer int, mask ...int) (collision.Collider, error) {
+	collider, err := collision.NewCollider(collision.Circle{Radius: radius})
+	if err != nil {
+		return collision.Collider{}, err
+	}
+	if collider.Layers, err = collision.Layers(layer); err != nil {
+		return collision.Collider{}, err
+	}
+	collider.Mask, err = collision.Mask(mask...)
+	return collider, err
+}
+
 func spawnBullet(world *core.World, at geom.Vector2, rotation float64) (core.Entity, error) {
-	collider, err := collision.NewCollider(collision.Circle{Radius: BulletRadius})
-	if err != nil {
-		return core.Entity{}, err
-	}
-	collider.Layers, err = collision.Layers(bulletLayer)
-	if err != nil {
-		return core.Entity{}, err
-	}
-	collider.Mask, err = collision.Mask(enemyLayer)
+	collider, err := newCollider(BulletRadius, bulletLayer, enemyLayer)
 	if err != nil {
 		return core.Entity{}, err
 	}
@@ -473,53 +578,41 @@ func spawnBullet(world *core.World, at geom.Vector2, rotation float64) (core.Ent
 }
 
 // bulletsSystem moves projectiles and destroys them on impact or beyond the
-// camera view. Bullets contact enemies only, so each hit can be scored as a
-// kill. Process hits from the bullet side: an enemy's contacts also include
-// the player, and scoring those would reward a ramming enemy.
-func bulletsSystem(camera, stats core.Entity) core.SystemFunc {
+// camera view. Hits are processed from the bullet side: an enemy's contacts
+// also include the player, and scoring those would reward a ramming enemy.
+// Structural changes are collected during the pass and applied after it.
+func bulletsSystem(machine *state.Machine[mode], camera, stats core.Entity) core.SystemFunc {
 	var live *core.Query
 	return func(ctx *core.Context) error {
 		if live == nil {
 			live = core.NewQuery(ctx.World).With(core.Transform{}, bullet{})
 		}
-		if over(stats, ctx) {
+		if !machine.Is(modePlaying) {
 			return nil
 		}
 		dt := ctx.DeltaTime.Seconds()
-
-		cameraTransform, _ := camera.Component[core.Transform](ctx.World)
-		win, err := ctx.World.Resource[render.Window]()
+		half, err := viewHalf(ctx, camera)
 		if err != nil {
 			return err
 		}
-		vp := win.Viewport()
-		half := vp.Center()
-		halfW := half.X / cameraTransform.Scale.X
-		halfH := half.Y / cameraTransform.Scale.Y
+		cameraTransform, _ := camera.Component[core.Transform](ctx.World)
 
+		var dead []core.Entity
+		kills := 0
 		for e := range live.Execute() {
-
 			contacts, hasContacts := e.Entity().Component[collision.Contacts](ctx.World)
 			if hasContacts && len(contacts.Current) > 0 {
+				struck := false
 				for _, hit := range contacts.Current {
-					other := hit.Other
-					if _, ok := other.Component[enemy](ctx.World); !ok {
+					if _, ok := hit.Other.Component[enemy](ctx.World); !ok {
 						continue
 					}
-					if err := ctx.World.DestroyEntity(other); err != nil {
-						return err
-					}
-					if err := stats.Update(ctx.World, func(s *game) {
-						s.Score++
-						if s.Score >= WinScore {
-							s.Won = true
-						}
-					}); err != nil {
-						return err
-					}
+					dead = append(dead, hit.Other)
+					kills++
+					struck = true
 				}
-				if err := ctx.World.DestroyEntity(e.Entity()); err != nil {
-					return err
+				if struck {
+					dead = append(dead, e.Entity())
 				}
 				continue
 			}
@@ -529,31 +622,35 @@ func bulletsSystem(camera, stats core.Entity) core.SystemFunc {
 			})
 
 			p, _ := e.Component[core.Transform]()
-			dx := math.Abs(p.Position.X - cameraTransform.Position.X)
-			dy := math.Abs(p.Position.Y - cameraTransform.Position.Y)
-			if dx > halfW+CullMargin || dy > halfH+CullMargin {
-				if err := ctx.World.DestroyEntity(e.Entity()); err != nil {
-					return err
-				}
+			if math.Abs(p.Position.X-cameraTransform.Position.X) > half.X+CullMargin ||
+				math.Abs(p.Position.Y-cameraTransform.Position.Y) > half.Y+CullMargin {
+				dead = append(dead, e.Entity())
 			}
+		}
+		if err := ctx.World.DestroyEntities(dead); err != nil {
+			return err
+		}
+		if kills == 0 {
+			return nil
+		}
+		if err := stats.Update(ctx.World, func(s *game) { s.Score += kills }); err != nil {
+			return err
+		}
+		run, _ := stats.Component[game](ctx.World)
+		if run.Score >= WinScore {
+			return machine.Request(modeWon)
 		}
 		return nil
 	}
 }
 
-// spawnSystem shortens the interval as the score rises, down to
-// MinSpawnEvery. Each timer completion spawns one enemy at a random point
-// just outside the camera view.
-func spawnSystem(spawner, hull, camera, stats core.Entity) core.SystemFunc {
+func spawnSystem(machine *state.Machine[mode], spawner, hull, camera, stats core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		if over(stats, ctx) {
+		if !machine.Is(modePlaying) {
 			return nil
 		}
 		run, _ := stats.Component[game](ctx.World)
-		interval := SpawnEvery - SpawnShave*time.Duration(run.Score)
-		if interval < MinSpawnEvery {
-			interval = MinSpawnEvery
-		}
+		interval := max(SpawnEvery - SpawnShave*time.Duration(run.Score), MinSpawnEvery)
 		if err := spawner.Update(ctx.World, func(t *gametime.Timer) { t.Duration = interval }); err != nil {
 			return err
 		}
@@ -564,18 +661,12 @@ func spawnSystem(spawner, hull, camera, stats core.Entity) core.SystemFunc {
 		}
 
 		hullTransform, _ := hull.Component[core.Transform](ctx.World)
-		cameraTransform, _ := camera.Component[core.Transform](ctx.World)
-		win, err := ctx.World.Resource[render.Window]()
+		half, err := viewHalf(ctx, camera)
 		if err != nil {
 			return err
 		}
-		vp := win.Viewport()
-		half := vp.Center()
-		halfW := half.X / cameraTransform.Scale.X
-		halfH := half.Y / cameraTransform.Scale.Y
-
 		angle := rand.Float64() * 2 * math.Pi
-		radius := math.Hypot(halfW, halfH) + CullMargin
+		radius := math.Hypot(half.X, half.Y) + CullMargin
 		at := hullTransform.Position.Add(geom.Vector2{
 			X: math.Cos(angle) * radius,
 			Y: math.Sin(angle) * radius,
@@ -585,19 +676,10 @@ func spawnSystem(spawner, hull, camera, stats core.Entity) core.SystemFunc {
 	}
 }
 
-// spawnEnemy creates one enemy tank on the enemy layer, with collisions
-// enabled for bullets and the player. Each enemy is a single hull entity;
-// adding a separate turret would require entity hierarchies.
+// Each enemy is a single hull entity; a separate turret would require
+// entity hierarchies.
 func spawnEnemy(world *core.World, at geom.Vector2) (core.Entity, error) {
-	collider, err := collision.NewCollider(collision.Circle{Radius: EnemyRadius})
-	if err != nil {
-		return core.Entity{}, err
-	}
-	collider.Layers, err = collision.Layers(enemyLayer)
-	if err != nil {
-		return core.Entity{}, err
-	}
-	collider.Mask, err = collision.Mask(bulletLayer, playerLayer)
+	collider, err := newCollider(EnemyRadius, enemyLayer, bulletLayer, playerLayer)
 	if err != nil {
 		return core.Entity{}, err
 	}
@@ -609,19 +691,17 @@ func spawnEnemy(world *core.World, at geom.Vector2) (core.Entity, error) {
 	)
 }
 
-// enemiesSystem moves each enemy toward the tank.
-func enemiesSystem(hull, stats core.Entity) core.SystemFunc {
+func enemiesSystem(machine *state.Machine[mode], hull core.Entity) core.SystemFunc {
 	var targets *core.Query
 	return func(ctx *core.Context) error {
 		if targets == nil {
 			targets = core.NewQuery(ctx.World).With(core.Transform{}, enemy{})
 		}
-		if over(stats, ctx) {
+		if !machine.Is(modePlaying) {
 			return nil
 		}
 		hullTransform, _ := hull.Component[core.Transform](ctx.World)
 		dt := ctx.DeltaTime.Seconds()
-
 		for e := range targets.Execute() {
 			e.Update(func(t *core.Transform) {
 				aim := hullTransform.Position.Sub(t.Position)
@@ -633,63 +713,15 @@ func enemiesSystem(hull, stats core.Entity) core.SystemFunc {
 	}
 }
 
-// dangerSystem marks the run lost when the hull contacts an enemy.
-func dangerSystem(hull, stats core.Entity) core.SystemFunc {
+func dangerSystem(machine *state.Machine[mode], hull core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
+		if !machine.Is(modePlaying) {
+			return nil
+		}
 		contacts, has := hull.Component[collision.Contacts](ctx.World)
 		if !has || len(contacts.Current) == 0 {
 			return nil
 		}
-		return stats.Update(ctx.World, func(s *game) { s.Lost = true })
-	}
-}
-
-// resultSystem hides the banner during play and displays the result over
-// the tank when the run ends.
-func resultSystem(banner, hull, stats core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
-		run, _ := stats.Component[game](ctx.World)
-		if !run.Won && !run.Lost {
-			return banner.Update(ctx.World, func(s *sprite.Text) { s.Style.Hidden = true })
-		}
-		hullTransform, _ := hull.Component[core.Transform](ctx.World)
-		if err := banner.Update(ctx.World, func(t *core.Transform) {
-			t.Position = hullTransform.Position
-		}); err != nil {
-			return err
-		}
-		text := "GAME OVER"
-		if run.Won {
-			text = "YOU WIN"
-		}
-		return banner.Update(ctx.World, func(s *sprite.Text) {
-			s.Style.Hidden = false
-			s.Text = text
-		})
-	}
-}
-
-// reloadReadoutSystem shows the remaining time while the cooldown runs and
-// hides the readout when the gun is ready.
-func reloadReadoutSystem(readout, turret, stats core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
-		if over(stats, ctx) {
-			return readout.Update(ctx.World, func(s *sprite.Text) { s.Style.Hidden = true })
-		}
-		gun, _ := turret.Component[gametime.Timer](ctx.World)
-		turretTransform, _ := turret.Component[core.Transform](ctx.World)
-		if err := readout.Update(ctx.World, func(t *core.Transform) {
-			t.Position = turretTransform.Position.Add(geom.Vector2{X: 0, Y: 72})
-		}); err != nil {
-			return err
-		}
-		return readout.Update(ctx.World, func(s *sprite.Text) {
-			if gun.Running {
-				s.Style.Hidden = false
-				s.Text = fmt.Sprintf("reloading %.1fs", (gun.Duration - gun.Elapsed).Seconds())
-			} else {
-				s.Style.Hidden = true
-			}
-		})
+		return machine.Request(modeLost)
 	}
 }
