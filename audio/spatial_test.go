@@ -118,16 +118,6 @@ func TestSpatialLiveUpdatesAndPause(t *testing.T) {
 	}
 }
 
-func provideWindow(t *testing.T, world *core.World, size int) {
-	t.Helper()
-	err := world.Provide(func(*core.World) (render.Window, error) {
-		return render.NewStaticWindow(render.Viewport{LogicalWidth: size, LogicalHeight: size, WindowWidth: size, WindowHeight: size}), nil
-	})
-	if err != nil {
-		t.Fatalf("provide window: %v", err)
-	}
-}
-
 func TestDisabledListenerDoesNotRequireTransform(t *testing.T) {
 	h := newAudioHarness(t)
 	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true, Balance: 0.5})
@@ -140,7 +130,6 @@ func TestDisabledListenerDoesNotRequireTransform(t *testing.T) {
 func TestSpatialCameraFollow(t *testing.T) {
 	h := newAudioHarness(t)
 	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
-	provideWindow(t, h.world, 100)
 	if err := entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 100, Y: 150}}); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +137,7 @@ func TestSpatialCameraFollow(t *testing.T) {
 		t.Fatal(err)
 	}
 	camera, err := h.world.NewEntity(
-		render.Camera{Primary: true, Bounds: geom.RectFromMinMax(geom.Vector2{}, geom.Vector2{X: 200, Y: 200})},
+		render.Camera{Primary: true},
 		core.Transform{Position: geom.Vector2{X: 300, Y: 100}, Rotation: math.Pi / 2},
 	)
 	if err != nil {
@@ -156,15 +145,16 @@ func TestSpatialCameraFollow(t *testing.T) {
 	}
 	*h.listener = Listener{Enabled: true, Range: 100}
 	h.update()
-	// Bounds clamp the user camera to x=150; rotation makes (0, 50)
-	// camera-right. The source is then moved to isolate that axis.
+	// The listener tracks the camera transform, not a bounds-clamped view.
+	// Rotation puts the source 50 units camera-right and 150 forward, past
+	// Range, so only the balance survives.
 	if err := entity.Update(h.world, func(tr *core.Transform) { tr.Position.X = 150 }); err != nil {
 		t.Fatal(err)
 	}
 	h.update()
 	got := h.lastSync(entity.ID()).want
-	if math.Abs(got.Volume-0.5) > 1e-12 || math.Abs(got.Balance-0.5) > 1e-12 || got.Restart {
-		t.Fatalf("camera-follow playback = %+v, want volume 0.5 and right balance 0.5", got)
+	if got.Volume != 0 || math.Abs(got.Balance-0.5) > 1e-12 || got.Restart {
+		t.Fatalf("camera-follow playback = %+v, want volume 0 and right balance 0.5", got)
 	}
 	if err := camera.Update(h.world, func(tr *core.Transform) { tr.Position.X = 100 }); err != nil {
 		t.Fatal(err)
@@ -313,18 +303,16 @@ func TestSpatialNilListener(t *testing.T) {
 
 func TestSpatialErrors(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		listener   *Listener
-		transform  *core.Transform
-		noViewport bool
-		want       string
+		name      string
+		listener  *Listener
+		transform *core.Transform
+		want      string
 	}{
 		{name: "zero range", listener: &Listener{Enabled: true, Mode: FixedPosition}, want: "range"},
 		{name: "infinite range", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: math.Inf(1)}, want: "range"},
 		{name: "nan range", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: math.NaN()}, want: "range"},
 		{name: "invalid mode", listener: &Listener{Enabled: true, Mode: ListenerMode(9), Range: 100}, want: "mode"},
 		{name: "invalid listener position", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100, Position: geom.Vector2{X: math.NaN()}}, want: "listener position"},
-		{name: "missing viewport", listener: &Listener{Enabled: true, Range: 100}, noViewport: true, want: "viewport"},
 		{name: "missing camera", listener: &Listener{Enabled: true, Range: 100}, want: "primary camera"},
 		{name: "missing transform", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, want: "Transform"},
 		{name: "invalid source position", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, transform: &core.Transform{Position: geom.Vector2{Y: math.Inf(1)}}, want: "position"},
@@ -333,9 +321,6 @@ func TestSpatialErrors(t *testing.T) {
 			h := newAudioHarness(t)
 			*h.listener = *tc.listener
 			entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
-			if !tc.noViewport {
-				provideWindow(t, h.world, 100)
-			}
 			if tc.transform != nil {
 				if err := entity.AddComponent(h.world, *tc.transform); err != nil {
 					t.Fatal(err)

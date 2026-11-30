@@ -82,6 +82,34 @@ func (c Camera) Center() (geom.Vector2, bool) {
 	return rect.Center(), true
 }
 
+// Position returns the folded framing's world-space position after
+// interpolation and bounds clamping. It reports false before a framing has
+// been folded.
+func (c Camera) Position() (geom.Vector2, bool) {
+	if !c.framed {
+		return geom.Vector2{}, false
+	}
+	return c.view.Position, true
+}
+
+// Zoom returns the folded framing's zoom. It reports false before a framing
+// has been folded.
+func (c Camera) Zoom() (float64, bool) {
+	if !c.framed {
+		return 0, false
+	}
+	return c.view.Zoom, true
+}
+
+// Rotation returns the folded framing's rotation in radians. It reports
+// false before a framing has been folded.
+func (c Camera) Rotation() (float64, bool) {
+	if !c.framed {
+		return 0, false
+	}
+	return c.view.Rotation, true
+}
+
 // Validate reports an error if the camera's anchor lies outside the viewport.
 func (c Camera) Validate() error {
 	if math.IsNaN(c.Anchor.X) || c.Anchor.X < -0.5 || c.Anchor.X > 0.5 {
@@ -205,6 +233,28 @@ func NewCameraResolver(world *core.World) *CameraResolver {
 	}
 }
 
+// Primary returns the world's primary camera entity, preferring user
+// cameras over the engine camera.
+func (r *CameraResolver) Primary() (core.Entity, bool) {
+	entry, ok := r.primary()
+	if !ok {
+		return core.Entity{}, false
+	}
+	return entry.Entity(), true
+}
+
+// FoldedCamera returns the primary camera's component with the framing
+// folded by the most recent fold pass. It reports false when no primary
+// camera is available or before the first fold.
+func (r *CameraResolver) FoldedCamera() (Camera, bool) {
+	entry, ok := r.primary()
+	if !ok {
+		return Camera{}, false
+	}
+	cam, _ := entry.Component[Camera]()
+	return cam, cam.framed
+}
+
 func (r *CameraResolver) primary() (core.Entry, bool) {
 	entry, ok := r.userCamera.First()
 	if !ok {
@@ -222,14 +272,7 @@ func (r *CameraResolver) Resolve(alpha float64, width, height int) (CameraView, 
 	if !ok {
 		return CameraView{}, false, nil
 	}
-	cam, _ := entry.Component[Camera]()
-	transform, _ := entry.Component[core.Transform]()
-	prev, _ := entry.Component[core.PrevTransform]()
-	view, err := resolveCamera(cam, prev, transform, alpha, width, height)
-	if err != nil {
-		return CameraView{}, false, err
-	}
-	return view, true, nil
+	return r.resolveEntry(entry, alpha, width, height)
 }
 
 // fold resolves the primary camera's view like [CameraResolver.Resolve] and
@@ -240,6 +283,17 @@ func (r *CameraResolver) fold(alpha float64, width, height int) (CameraView, boo
 	if !ok {
 		return CameraView{}, false, nil
 	}
+	view, _, err := r.resolveEntry(entry, alpha, width, height)
+	if err != nil {
+		return CameraView{}, false, err
+	}
+	cam, _ := entry.Component[Camera]()
+	cam.fold(view, width, height)
+	entry.SetComponent(cam)
+	return view, true, nil
+}
+
+func (r *CameraResolver) resolveEntry(entry core.Entry, alpha float64, width, height int) (CameraView, bool, error) {
 	cam, _ := entry.Component[Camera]()
 	transform, _ := entry.Component[core.Transform]()
 	prev, _ := entry.Component[core.PrevTransform]()
@@ -247,8 +301,6 @@ func (r *CameraResolver) fold(alpha float64, width, height int) (CameraView, boo
 	if err != nil {
 		return CameraView{}, false, err
 	}
-	cam.fold(view, width, height)
-	entry.SetComponent(cam)
 	return view, true, nil
 }
 
@@ -318,7 +370,6 @@ func cameraZoom(prev, curr geom.Vector2, alpha float64) (float64, error) {
 		{"previous", prev},
 		{"current", curr},
 	} {
-
 		if math.IsInf(s.scale.X, 0) || math.IsInf(s.scale.Y, 0) ||
 			math.IsNaN(s.scale.X) || math.IsNaN(s.scale.Y) {
 			return 0, fmt.Errorf("camera zoom (Transform.Scale) must be finite, %s scale %v", s.when, s.scale)

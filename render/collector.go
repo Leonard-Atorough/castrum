@@ -225,6 +225,12 @@ func (c *Collector) assetLoader(ctx *core.Context) (*asset.Loader, error) {
 	return c.loader, nil
 }
 
+// FoldedCamera returns the primary camera's component with the framing
+// folded by the most recent successful [Collector.Collect] with a camera.
+func (c *Collector) FoldedCamera() (Camera, bool) {
+	return c.camera.FoldedCamera()
+}
+
 func (c *Collector) collectImage(ctx *core.Context, viewport geom.Rect, alpha float64, s sprite.Sprite, prev core.PrevTransform, tr core.Transform) error {
 	if s.Asset == "" {
 		// Style without a picture: legal, not drawn.
