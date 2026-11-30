@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Spawn entities owned by scene instances (#132)
 
 ### Changed
+- **breaking:** Standardise camera component and remove CameraView from the public API (#329)
 - Migrate engine consumers to folded camera (#327)
 - **breaking:** Make selection a declarative field and continue Set Source on the playing track (#319)
 - DrawItem handling refactored to separate drawables (#301)
