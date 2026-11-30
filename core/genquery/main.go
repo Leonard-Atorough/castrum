@@ -1,5 +1,5 @@
-// Command genquery generates query_typed_gen.go: the typed query rows and
-// queries for arities 1..-max.
+// Command genquery generates typed query rows and queries for arities 1
+// through the maximum selected with -max.
 package main
 
 import (
@@ -50,13 +50,13 @@ func writeArity(b *strings.Builder, n int) {
 	var fields, rowInit, cols, tickFill, whereParams, whereCall, touch, mark strings.Builder
 	typeRefs := make([]string, n)
 	for i, l := range ls {
-		fmt.Fprintf(&fields, "\t%s *%s\n", l, l)
+		fmt.Fprintf(&fields, "\t// %s points to the component of type %s in this row.\n\t%s *%s\n", l, l, l, l)
 		fmt.Fprintf(&rowInit, "%s: &col%s[index], ", l, l)
 		fmt.Fprintf(&cols, "\t\t\tcol%s := ecs.TypedView[%s](arch.Column(types[%d]))\n", l, l, i)
 		fmt.Fprintf(&tickFill, "\t\t\t\tq.base.tickCols[%d] = tickCols{added: arch.AddedTicks(types[%d]), changed: arch.ChangedTicks(types[%d])}\n", i, i, i)
 		fmt.Fprintf(&whereParams, ", %s *%s", strings.ToLower(l), l)
 		fmt.Fprintf(&whereCall, "&col%s[index], ", l)
-		fmt.Fprintf(&touch, "// Touch%s stamps the row's change tick for the %s component.\nfunc (r %s[%s]) Touch%s() { r.arch.StampChanged(reflect.TypeFor[%s](), r.idx, r.tick) }\n\n", l, l, row, args, l, l)
+		fmt.Fprintf(&touch, "// Touch%s stamps the current pass tick on the component of type %s when it implements [TrackChanges].\nfunc (r %s[%s]) Touch%s() { r.arch.StampChanged(reflect.TypeFor[%s](), r.idx, r.tick) }\n\n", l, l, row, args, l, l)
 		fmt.Fprintf(&mark, "\tr.arch.StampChanged(reflect.TypeFor[%s](), r.idx, r.tick)\n", l)
 		typeRefs[i] = fmt.Sprintf("reflect.TypeFor[%s]()", l)
 	}
@@ -69,22 +69,22 @@ func writeArity(b *strings.Builder, n int) {
 	}
 
 	fmt.Fprintf(b, "// %s[%s] is a typed row yielded by [%s]: pointers into the matched\n// archetype's columns, valid for the current pass.\ntype %s[%s] struct {\n%s\tarch *ecs.Archetype\n\tidx  int\n\ttick uint64\n}\n\n", row, params, query, row, params, fields.String())
-	fmt.Fprintf(b, "// MarkChanged stamps the row's change tick for every component type in the row.\nfunc (r %s[%s]) MarkChanged() {\n%s}\n\n", row, args, mark.String())
+	fmt.Fprintf(b, "// MarkChanged stamps the current pass tick on every tracked component in the row.\nfunc (r %s[%s]) MarkChanged() {\n%s}\n\n", row, args, mark.String())
 	b.WriteString(touch.String())
 
-	fmt.Fprintf(b, "// %s[%s] selects entities that have the given component types and\n// iterates them as typed rows. Configure it with [%s.Without],\n// [%s.Where], [%s.Added], and [%s.Changed], then iterate with\n// [%s.Execute]. Filter changes between passes take effect on the next pass.\ntype %s[%s] struct {\n\tbase  queryBase\n\twhere func(%s) bool\n}\n\n", query, params, query, query, query, query, query, query, params, whereSig)
-	fmt.Fprintf(b, "// New%s creates a query over world matching entities with components %s.\nfunc New%s[%s](w *World) *%s[%s] {\n\tq := &%s[%s]{}\n\tq.base.world = w\n\tq.base.with = []reflect.Type{%s}\n\tq.base.tickCols = make([]tickCols, %d)\n\treturn q\n}\n\n", query, args, query, params, query, args, query, args, strings.Join(typeRefs, ", "), n)
-	fmt.Fprintf(b, "// Without excludes entities that have component T.\nfunc (q *%s[%s]) Without[T any]() *%s[%s] {\n\tq.base.addWithout(reflect.TypeFor[T]())\n\treturn q\n}\n\n", query, args, query, args)
-	fmt.Fprintf(b, "// Added filters matches to rows whose component of one of the query's types was\n// added after the tick of the last pass. At least one type must implement\n// [TrackChanges]; a query that has never executed admits every row on its first pass.\nfunc (q *%s[%s]) Added() *%s[%s] {\n\tq.base.requireTracked(\"Added\")\n\tq.base.added = true\n\treturn q\n}\n\n", query, args, query, args)
-	fmt.Fprintf(b, "// Changed filters matches to rows whose component of one of the query's types was\n// written after the tick of the last pass; additions count as changes. At least\n// one type must implement [TrackChanges]. A query that has never executed admits\n// every row on its first pass.\nfunc (q *%s[%s]) Changed() *%s[%s] {\n\tq.base.requireTracked(\"Changed\")\n\tq.base.changed = true\n\treturn q\n}\n\n", query, args, query, args)
-	fmt.Fprintf(b, "// Where sets a per-row predicate, replacing any previous predicate.\nfunc (q *%s[%s]) Where(fn func(%s) bool) *%s[%s] {\n\tq.where = fn\n\treturn q\n}\n\n", query, args, whereSig, query, args)
+	fmt.Fprintf(b, "// %s[%s] selects entities with all specified component types and\n// iterates them as typed rows. Configure it with [%s.Without], [%s.Where],\n// [%s.Added], and [%s.Changed], then iterate with [%s.Execute]. Filter changes\n// between passes take effect on the next pass. Added and Changed filters admit all\n// candidates on the first pass and combine with OR.\ntype %s[%s] struct {\n\tbase  queryBase\n\twhere func(%s) bool\n}\n\n", query, params, query, query, query, query, query, query, params, whereSig)
+	fmt.Fprintf(b, "// New%s creates a query over [World] that requires all specified component types.\nfunc New%s[%s](w *World) *%s[%s] {\n\tq := &%s[%s]{}\n\tq.base.world = w\n\tq.base.with = []reflect.Type{%s}\n\tq.base.tickCols = make([]tickCols, %d)\n\treturn q\n}\n\n", query, query, params, query, args, query, args, strings.Join(typeRefs, ", "), n)
+	fmt.Fprintf(b, "// Without excludes entities with a component of type T.\nfunc (q *%s[%s]) Without[T any]() *%s[%s] {\n\tq.base.addWithout(reflect.TypeFor[T]())\n\treturn q\n}\n\n", query, args, query, args)
+	fmt.Fprintf(b, "// Added matches rows whose tracked query component was added after the tick\n// recorded by the previous pass. At least one query component must implement\n// [TrackChanges].\nfunc (q *%s[%s]) Added() *%s[%s] {\n\tq.base.requireTracked(\"Added\")\n\tq.base.added = true\n\treturn q\n}\n\n", query, args, query, args)
+	fmt.Fprintf(b, "// Changed matches rows whose tracked query component was stamped as changed\n// after the tick recorded by the previous pass; additions count as changes. At\n// least one query component must implement [TrackChanges].\nfunc (q *%s[%s]) Changed() *%s[%s] {\n\tq.base.requireTracked(\"Changed\")\n\tq.base.changed = true\n\treturn q\n}\n\n", query, args, query, args)
+	fmt.Fprintf(b, "// Where sets a per-row predicate, replacing any previous predicate. Passing\n// nil clears it.\nfunc (q *%s[%s]) Where(fn func(%s) bool) *%s[%s] {\n\tq.where = fn\n\treturn q\n}\n\n", query, args, whereSig, query, args)
 
 	fmt.Fprintf(b, `// Execute yields matching rows in stable order while the world's structure is
 // unchanged. Breaking the range stops the pass, and the query can be executed
 // again immediately. Each completed pass records its starting [World.Tick] as the
-// query's Added/Changed watermark, even when stopped early. Rows may be written
-// in place through their pointers; stamp such writes with [%s.MarkChanged] or a
-// Touch method when change detection matters.
+// query's change-filter watermark, even when stopped early. Rows may be written
+// in place through their pointers; call [%s.MarkChanged] when change detection
+// must observe those writes.
 //
 // Do not spawn or destroy entities, or add or remove components, during a pass.
 // A query cannot be executed recursively; use a separate query for nested iteration.
