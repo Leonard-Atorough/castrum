@@ -226,14 +226,13 @@ func run() error {
 		return err
 	}
 
-	var spin *core.Query
+	var spin *core.Query2[core.Transform, rotation]
 	if err := g.AddSystem(core.PhaseFixed, "bar", func(ctx *core.Context) error {
 		if spin == nil {
-			spin = core.NewQuery(ctx.World).With(core.Transform{}, rotation(0))
+			spin = core.NewQuery2[core.Transform, rotation](ctx.World)
 		}
-		for e := range spin.Execute() {
-			speed, _ := e.Component[rotation]()
-			e.Update(func(t *core.Transform) { t.Rotation += float64(speed) })
+		for _, comps := range spin.Execute() {
+			comps.A.Rotation += float64(*comps.B)
 		}
 		return nil
 	}); err != nil {

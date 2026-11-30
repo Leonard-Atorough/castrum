@@ -30,7 +30,7 @@ type queryPass struct {
 }
 
 // view returns the entry's typed column for T, or nil when the entity lacks T
-// or T is excluded with [Query.Except].
+// or T is excluded with [Query.Omit].
 func (e Entry) view[T any]() []T {
 	typ := reflect.TypeFor[T]()
 	if e.pass.except[typ] {
@@ -57,7 +57,7 @@ func (e Entry) Entity() Entity {
 
 // ChangedOn returns the world change ticks at which the visited entity's
 // component of type T was added and most recently written. The entity must
-// have T and T must not be excluded with [Query.Except], and T must implement
+// have T and T must not be excluded with [Query.Omit], and T must implement
 // [TrackChanges]; otherwise it panics. The ticks are comparable with
 // [World.Tick].
 func (e Entry) ChangedOn[T any]() (added, changed uint64) {
@@ -74,7 +74,7 @@ func (e Entry) ChangedOn[T any]() (added, changed uint64) {
 }
 
 // Component returns the visited entity's component of type T. It reports
-// false for types the entity lacks or that are excluded with [Query.Except].
+// false for types the entity lacks or that are excluded with [Query.Omit].
 func (e Entry) Component[T any]() (T, bool) {
 	e.checkLive()
 	view := e.view[T]()
@@ -87,7 +87,7 @@ func (e Entry) Component[T any]() (T, bool) {
 
 // ComponentPtr returns a pointer to the visited entity's component of type T
 // for in-place reads and writes, or nil if the entity lacks T or T is excluded
-// with [Query.Except]. Writes through the pointer are not stamped; use
+// with [Query.Omit]. Writes through the pointer are not stamped; use
 // [Entry.MarkChanged] when change detection matters.
 func (e Entry) ComponentPtr[T any]() *T {
 	e.checkLive()
@@ -111,13 +111,13 @@ func (e Entry) MarkChanged[T any]() {
 }
 
 // Query selects entities by component presence and optional predicates.
-// Configure it with [Query.Require], [Query.Without], [Query.Except],
+// Configure it with [Query.Require], [Query.Exclude], [Query.Omit],
 // [Query.Where], [Query.Added], and [Query.Changed], then iterate its results
 // with [Query.Execute]. Filter changes between passes take effect on the next
 // execution.
 //
 // Each entry exposes every component of its entity except types excluded with
-// [Query.Except]. Added and Changed compare component change ticks of the
+// [Query.Omit]. Added and Changed compare component change ticks of the
 // [Query.Require] types against this query's watermark, independently of other
 // queries. On the first pass, the change filters admit every row; other
 // filters still apply. Keep change-detection queries across ticks so their
@@ -148,7 +148,7 @@ func NewQuery(world *World) *Query {
 // Require adds component types that an entity must have to match. Pass zero
 // values as type markers; nil and pointer values cause a panic. Require only
 // selects matches; entry component access is not limited to these types, use
-// [Query.Except] to hide columns.
+// [Query.Omit] to hide columns.
 func (q *Query) Require(components ...any) *Query {
 	for _, c := range components {
 		typ := reflect.TypeOf(c)
@@ -164,9 +164,9 @@ func (q *Query) Require(components ...any) *Query {
 	return q
 }
 
-// Without adds component types that an entity must not have to match. Pass
+// Exclude adds component types that an entity must not have to match. Pass
 // zero values as type markers; nil and pointer values cause a panic.
-func (q *Query) Without(components ...any) *Query {
+func (q *Query) Exclude(components ...any) *Query {
 	for _, c := range components {
 		typ := reflect.TypeOf(c)
 		if typ == nil {
@@ -181,12 +181,12 @@ func (q *Query) Without(components ...any) *Query {
 	return q
 }
 
-// Except removes component types from the entries' accessible columns: an
+// Omit removes component types from the entries' accessible columns: an
 // entity that has them still matches, but [Entry.Component] reports false and
 // the write methods panic for them. Pass zero values as type markers; nil and
-// pointer values cause a panic. Except affects access only; use [Query.Without]
+// pointer values cause a panic. Omit affects access only; use [Query.Exclude]
 // to exclude entities from matching.
-func (q *Query) Except(components ...any) *Query {
+func (q *Query) Omit(components ...any) *Query {
 	for _, c := range components {
 		typ := reflect.TypeOf(c)
 		if typ == nil {
@@ -206,7 +206,7 @@ func (q *Query) Except(components ...any) *Query {
 // Where sets a predicate that an entity must satisfy to match, replacing any
 // previous predicate. It runs for each candidate on every pass and can access
 // any of the entity's components through [Entry.Component], except types
-// excluded with [Query.Except]. Use [Query.Require] or [Query.Without] for
+// excluded with [Query.Omit]. Use [Query.Require] or [Query.Exclude] for
 // component-presence filters.
 func (q *Query) Where(predicate func(e Entry) bool) *Query {
 	q.where = predicate

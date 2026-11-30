@@ -148,13 +148,7 @@ func newGame() (*castrum.Game, *runState, error) {
 	}
 	result := makeResultScene()
 
-	world := game.World()
-	if err := addRoundSystems(game, director, hub, panel, state, result,
-		core.NewQuery(world).With(scoreLabel{}, spr.Text{}),
-		core.NewQuery(world).With(clockLabel{}, gametime.Timer{}, spr.Text{}),
-		core.NewQuery(world).With(pilot{}, core.Transform{}),
-		core.NewQuery(world).With(core.Transform{}, pulseDrone{}),
-	); err != nil {
+	if err := addRoundSystems(game, director, hub, panel, state, result); err != nil {
 		return nil, nil, err
 	}
 	if err := game.SetGroupEnabled(roundGroup, false); err != nil {
@@ -202,8 +196,21 @@ func newGame() (*castrum.Game, *runState, error) {
 	return game, state, nil
 }
 
-func addRoundSystems(game *castrum.Game, director *scene.Director, hub *signal.Hub, panel *debug.Panel, state *runState, result scene.Scene, scoreQuery, clockQuery, playerQuery, droneQuery *core.Query) error {
+func addRoundSystems(
+	game *castrum.Game,
+	director *scene.Director,
+	hub *signal.Hub,
+	panel *debug.Panel,
+	state *runState,
+	result scene.Scene,
+) error {
 	world := game.World()
+	// Typed queries are built once and reused across passes; rows are written
+	// in place through their component pointers.
+	playerQuery := core.NewQuery2[pilot, core.Transform](world)
+	droneQuery := core.NewQuery2[core.Transform, pulseDrone](world)
+	scoreQuery := core.NewQuery2[scoreLabel, spr.Text](world)
+	clockQuery := core.NewQuery3[clockLabel, gametime.Timer, spr.Text](world)
 	coreEvents := hub.NewReader[collision.Entered]()
 
 	// Score signals are resolved before clock completions, so a core collected
@@ -216,7 +223,7 @@ func addRoundSystems(game *castrum.Game, director *scene.Director, hub *signal.H
 			name: "round.player-motion",
 			run: func(ctx *core.Context) error {
 				actions := ctx.World.MustResource[input.Actions]()
-				for entry := range playerQuery.Execute() {
+				for _, row := range playerQuery.Execute() {
 					direction := geom.Vector2{
 						X: actions.Axis("move_x"),
 						Y: actions.Axis("move_y"),
@@ -224,11 +231,10 @@ func addRoundSystems(game *castrum.Game, director *scene.Director, hub *signal.H
 					if direction.Length() > 1 {
 						direction = direction.Normalize()
 					}
-					entry.Update(func(t *core.Transform) {
-						t.Position = t.Position.Add(direction.Mul(playerSpeed * ctx.DeltaTime.Seconds()))
-						t.Position.X = math.Max(42, math.Min(screenWidth-42, t.Position.X))
-						t.Position.Y = math.Max(104, math.Min(screenHeight-42, t.Position.Y))
-					})
+					t := row.B
+					t.Position = t.Position.Add(direction.Mul(playerSpeed * ctx.DeltaTime.Seconds()))
+					t.Position.X = math.Max(42, math.Min(screenWidth-42, t.Position.X))
+					t.Position.Y = math.Max(104, math.Min(screenHeight-42, t.Position.Y))
 				}
 				return nil
 			},
@@ -236,16 +242,12 @@ func addRoundSystems(game *castrum.Game, director *scene.Director, hub *signal.H
 		{
 			name: "round.pulse-motion",
 			run: func(ctx *core.Context) error {
-				for entry := range droneQuery.Execute() {
-					drone, _ := entry.Component[pulseDrone]()
-					drone.phase += ctx.DeltaTime.Seconds() * 1.5
-					entry.SetComponent(drone)
-					entry.Update(func(t *core.Transform) {
-						t.Position = geom.Vector2{
-							X: screenWidth/2 + math.Cos(drone.phase)*235,
-							Y: 275 + math.Sin(drone.phase*1.7)*115,
-						}
-					})
+				for _, row := range droneQuery.Execute() {
+					row.B.phase += ctx.DeltaTime.Seconds() * 1.5
+					row.A.Position = geom.Vector2{
+						X: screenWidth/2 + math.Cos(row.B.phase)*235,
+						Y: 275 + math.Sin(row.B.phase*1.7)*115,
+					}
 				}
 				return nil
 			},
@@ -253,12 +255,12 @@ func addRoundSystems(game *castrum.Game, director *scene.Director, hub *signal.H
 		{
 			name: "round.collision-events",
 			run: func(ctx *core.Context) error {
-				player, ok := playerQuery.First()
+				player, _, ok := playerQuery.First()
 				if !ok {
 					return nil
 				}
 				return coreEvents.Consume(ctx, func(_ *core.Context, event collision.Entered) error {
-					if !state.active || state.finished || event.Entity != player.Entity() {
+					if !state.active || state.finished || event.Entity != player {
 						return nil
 					}
 					other := event.Other
@@ -294,10 +296,8 @@ func addRoundSystems(game *castrum.Game, director *scene.Director, hub *signal.H
 				}
 				state.score++
 				panel.Message(fmt.Sprintf("CORE RECOVERED  %d / %d", state.score, coreGoal))
-				if entry, ok := scoreQuery.First(); ok {
-					entry.Update(func(x *spr.Text) {
-						x.Text = fmt.Sprintf("CORES  %d / %d", state.score, coreGoal)
-					})
+				if _, row, ok := scoreQuery.First(); ok {
+					row.B.Text = fmt.Sprintf("CORES  %d / %d", state.score, coreGoal)
 				}
 				if state.score == coreGoal {
 					hub.Emit(roundEnded{won: true})
@@ -319,16 +319,13 @@ func addRoundSystems(game *castrum.Game, director *scene.Director, hub *signal.H
 		{
 			name: "round.clock-display",
 			run: func(_ *core.Context) error {
-				for entry := range clockQuery.Execute() {
-					clock, _ := entry.Component[gametime.Timer]()
-					seconds := int(math.Ceil(max(0, clock.Duration-clock.Elapsed).Seconds()))
+				for _, row := range clockQuery.Execute() {
+					seconds := int(math.Ceil(max(0, row.B.Duration-row.B.Elapsed).Seconds()))
 					if seconds == state.displayedSeconds {
 						continue
 					}
 					state.displayedSeconds = seconds
-					entry.Update(func(x *spr.Text) {
-						x.Text = fmt.Sprintf("TIME  %02d", seconds)
-					})
+					row.C.Text = fmt.Sprintf("TIME  %02d", seconds)
 				}
 				return nil
 			},

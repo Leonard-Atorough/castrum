@@ -47,7 +47,7 @@ func music(t *testing.T, g interface {
 	World() *core.World
 }) audio.Player {
 	t.Helper()
-	entry, ok := core.NewQuery(g.World()).With(audio.Player{}).First()
+	entry, ok := core.NewQuery(g.World()).Require(audio.Player{}).First()
 	if !ok {
 		t.Fatal("no audio player was spawned")
 	}

@@ -378,19 +378,20 @@ func controlsSystem(machine *state.Machine[mode]) core.SystemFunc {
 }
 
 func clearField(world *core.World) error {
-	for _, query := range []*core.Query{
-		core.NewQuery(world).With(enemy{}),
-		core.NewQuery(world).With(bullet{}),
-	} {
-		var doomed []core.Entity
-		for e := range query.Execute() {
-			doomed = append(doomed, e.Entity())
-		}
-		if err := world.DestroyEntities(doomed); err != nil {
-			return err
-		}
+	if err := destroyMatching(world, core.NewQuery1[enemy](world)); err != nil {
+		return err
 	}
-	return nil
+	return destroyMatching(world, core.NewQuery1[bullet](world))
+}
+
+// destroyMatching collects the entities matched by q and destroys them after
+// the pass, since structural changes are not allowed during iteration.
+func destroyMatching[A any](world *core.World, q *core.Query1[A]) error {
+	var doomed []core.Entity
+	for ent, _ := range q.Execute() {
+		doomed = append(doomed, ent)
+	}
+	return world.DestroyEntities(doomed)
 }
 
 func moveSystem(machine *state.Machine[mode], hull core.Entity) core.SystemFunc {
@@ -589,10 +590,10 @@ func spawnBullet(world *core.World, at geom.Vector2, rotation float64) (core.Ent
 // also include the player, and scoring those would reward a ramming enemy.
 // Structural changes are collected during the pass and applied after it.
 func bulletsSystem(machine *state.Machine[mode], camera, stats core.Entity) core.SystemFunc {
-	var live *core.Query
+	var live *core.Query2[core.Transform, bullet]
 	return func(ctx *core.Context) error {
 		if live == nil {
-			live = core.NewQuery(ctx.World).With(core.Transform{}, bullet{})
+			live = core.NewQuery2[core.Transform, bullet](ctx.World)
 		}
 		if !machine.Is(modePlaying) {
 			return nil
@@ -606,8 +607,8 @@ func bulletsSystem(machine *state.Machine[mode], camera, stats core.Entity) core
 
 		var dead []core.Entity
 		kills := 0
-		for e := range live.Execute() {
-			contacts, hasContacts := e.Entity().Component[collision.Contacts](ctx.World)
+		for ent, row := range live.Execute() {
+			contacts, hasContacts := ent.Component[collision.Contacts](ctx.World)
 			if hasContacts && len(contacts.Current) > 0 {
 				struck := false
 				for _, hit := range contacts.Current {
@@ -619,19 +620,16 @@ func bulletsSystem(machine *state.Machine[mode], camera, stats core.Entity) core
 					struck = true
 				}
 				if struck {
-					dead = append(dead, e.Entity())
+					dead = append(dead, ent)
 				}
 				continue
 			}
 
-			e.Update(func(t *core.Transform) {
-				t.Position = t.Position.Add(geom.Vector2{X: 0, Y: -1}.Rotate(t.Rotation).Mul(BulletSpeed * dt))
-			})
+			row.A.Position = row.A.Position.Add(geom.Vector2{X: 0, Y: -1}.Rotate(row.A.Rotation).Mul(BulletSpeed * dt))
 
-			p, _ := e.Component[core.Transform]()
-			if math.Abs(p.Position.X-cameraTransform.Position.X) > half.X+CullMargin ||
-				math.Abs(p.Position.Y-cameraTransform.Position.Y) > half.Y+CullMargin {
-				dead = append(dead, e.Entity())
+			if math.Abs(row.A.Position.X-cameraTransform.Position.X) > half.X+CullMargin ||
+				math.Abs(row.A.Position.Y-cameraTransform.Position.Y) > half.Y+CullMargin {
+				dead = append(dead, ent)
 			}
 		}
 		if err := ctx.World.DestroyEntities(dead); err != nil {
@@ -699,22 +697,21 @@ func spawnEnemy(world *core.World, at geom.Vector2) (core.Entity, error) {
 }
 
 func enemiesSystem(machine *state.Machine[mode], hull core.Entity) core.SystemFunc {
-	var targets *core.Query
+	var targets *core.Query2[core.Transform, enemy]
 	return func(ctx *core.Context) error {
 		if targets == nil {
-			targets = core.NewQuery(ctx.World).With(core.Transform{}, enemy{})
+			targets = core.NewQuery2[core.Transform, enemy](ctx.World)
 		}
 		if !machine.Is(modePlaying) {
 			return nil
 		}
 		hullTransform, _ := hull.Component[core.Transform](ctx.World)
 		dt := ctx.DeltaTime.Seconds()
-		for e := range targets.Execute() {
-			e.Update(func(t *core.Transform) {
-				aim := hullTransform.Position.Sub(t.Position)
-				t.Rotation = math.Atan2(aim.X, -aim.Y)
-				t.Position = t.Position.Add(aim.Normalize().Mul(EnemySpeed * dt))
-			})
+		for _, row := range targets.Execute() {
+			t := row.A
+			aim := hullTransform.Position.Sub(t.Position)
+			t.Rotation = math.Atan2(aim.X, -aim.Y)
+			t.Position = t.Position.Add(aim.Normalize().Mul(EnemySpeed * dt))
 		}
 		return nil
 	}

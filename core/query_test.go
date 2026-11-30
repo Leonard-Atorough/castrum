@@ -103,7 +103,7 @@ func TestQueryWithoutExcludes(t *testing.T) {
 
 	q := NewQuery(w).
 		Require(queryPos{}).
-		Without(queryVel{})
+		Exclude(queryVel{})
 
 	var got []EntityID
 	for e := range q.Execute() {
@@ -307,16 +307,16 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 		generation := world.archetypes.Generation()
 		q.Require(queryVel{})
 		check(t, q, NewQuery(world).Require(queryPos{}, queryVel{}), []EntityID{both.ID(), tagged.ID()})
-		q.Without(queryTag{})
-		check(t, q, NewQuery(world).Require(queryPos{}, queryVel{}).Without(queryTag{}), []EntityID{both.ID()})
+		q.Exclude(queryTag{})
+		check(t, q, NewQuery(world).Require(queryPos{}, queryVel{}).Exclude(queryTag{}), []EntityID{both.ID()})
 		if got := world.archetypes.Generation(); got != generation {
 			t.Fatalf("world generation changed from %d to %d during reconfiguration", generation, got)
 		}
 
 		q = NewQuery(world).Require(queryPos{})
 		ids(q)
-		q.Without(queryVel{})
-		check(t, q, NewQuery(world).Require(queryPos{}).Without(queryVel{}), []EntityID{posOnly.ID()})
+		q.Exclude(queryVel{})
+		check(t, q, NewQuery(world).Require(queryPos{}).Exclude(queryVel{}), []EntityID{posOnly.ID()})
 
 		for _, tc := range []struct {
 			name      string
@@ -327,8 +327,8 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 			{"Require", func(q *Query) { q.Require(queryVel{}, nil) }, func() *Query {
 				return NewQuery(world).Require(queryPos{}, queryVel{})
 			}, []EntityID{both.ID(), tagged.ID()}},
-			{"Without", func(q *Query) { q.Without(queryVel{}, nil) }, func() *Query {
-				return NewQuery(world).Require(queryPos{}).Without(queryVel{})
+			{"Without", func(q *Query) { q.Exclude(queryVel{}, nil) }, func() *Query {
+				return NewQuery(world).Require(queryPos{}).Exclude(queryVel{})
 			}, []EntityID{posOnly.ID()}},
 		} {
 			t.Run(tc.name+" partial panic", func(t *testing.T) {
@@ -362,7 +362,7 @@ func TestQueryExposesAllExceptExcluded(t *testing.T) {
 		}
 	}
 
-	excluded := NewQuery(w).Require(queryPos{}).Except(queryVel{})
+	excluded := NewQuery(w).Require(queryPos{}).Omit(queryVel{})
 	for e := range excluded.Execute() {
 		if _, ok := e.Component[queryVel](); ok {
 			t.Fatal("Except-ed component must report false")
@@ -551,7 +551,7 @@ func TestWithoutPointerMarkerPanics(t *testing.T) {
 			t.Error("pointer marker in Without should panic")
 		}
 	}()
-	NewQuery(w).Without(&queryPos{})
+	NewQuery(w).Exclude(&queryPos{})
 }
 
 func TestEntryComponentPtrMutates(t *testing.T) {
@@ -596,7 +596,7 @@ func TestEntryUnavailableType(t *testing.T) {
 		}
 	})
 	t.Run("excepted", func(t *testing.T) {
-		q := NewQuery(w).Require(queryPos{}).Except(queryVel{})
+		q := NewQuery(w).Require(queryPos{}).Omit(queryVel{})
 		for entry := range q.Execute() {
 			if p := entry.ComponentPtr[queryVel](); p != nil {
 				t.Fatal("pointer for an Except-ed type should be nil")
