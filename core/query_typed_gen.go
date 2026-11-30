@@ -105,6 +105,7 @@ func (q *Query1[A]) Execute() iter.Seq2[Entity, Row1[A]] {
 				}
 				entity := NewEntity(id)
 				if q.where != nil && !q.where(entity, &colA[index]) {
+					q.base.checkStructural()
 					return true
 				}
 				if !yield(entity, Row1[A]{A: &colA[index], arch: arch, idx: index, tick: tick}) {
@@ -244,6 +245,7 @@ func (q *Query2[A, B]) Execute() iter.Seq2[Entity, Row2[A, B]] {
 				}
 				entity := NewEntity(id)
 				if q.where != nil && !q.where(entity, &colA[index], &colB[index]) {
+					q.base.checkStructural()
 					return true
 				}
 				if !yield(entity, Row2[A, B]{A: &colA[index], B: &colB[index], arch: arch, idx: index, tick: tick}) {
@@ -391,6 +393,7 @@ func (q *Query3[A, B, C]) Execute() iter.Seq2[Entity, Row3[A, B, C]] {
 				}
 				entity := NewEntity(id)
 				if q.where != nil && !q.where(entity, &colA[index], &colB[index], &colC[index]) {
+					q.base.checkStructural()
 					return true
 				}
 				if !yield(entity, Row3[A, B, C]{A: &colA[index], B: &colB[index], C: &colC[index], arch: arch, idx: index, tick: tick}) {
@@ -546,6 +549,7 @@ func (q *Query4[A, B, C, D]) Execute() iter.Seq2[Entity, Row4[A, B, C, D]] {
 				}
 				entity := NewEntity(id)
 				if q.where != nil && !q.where(entity, &colA[index], &colB[index], &colC[index], &colD[index]) {
+					q.base.checkStructural()
 					return true
 				}
 				if !yield(entity, Row4[A, B, C, D]{A: &colA[index], B: &colB[index], C: &colC[index], D: &colD[index], arch: arch, idx: index, tick: tick}) {
@@ -709,6 +713,7 @@ func (q *Query5[A, B, C, D, E]) Execute() iter.Seq2[Entity, Row5[A, B, C, D, E]]
 				}
 				entity := NewEntity(id)
 				if q.where != nil && !q.where(entity, &colA[index], &colB[index], &colC[index], &colD[index], &colE[index]) {
+					q.base.checkStructural()
 					return true
 				}
 				if !yield(entity, Row5[A, B, C, D, E]{A: &colA[index], B: &colB[index], C: &colC[index], D: &colD[index], E: &colE[index], arch: arch, idx: index, tick: tick}) {
@@ -880,6 +885,7 @@ func (q *Query6[A, B, C, D, E, F]) Execute() iter.Seq2[Entity, Row6[A, B, C, D, 
 				}
 				entity := NewEntity(id)
 				if q.where != nil && !q.where(entity, &colA[index], &colB[index], &colC[index], &colD[index], &colE[index], &colF[index]) {
+					q.base.checkStructural()
 					return true
 				}
 				if !yield(entity, Row6[A, B, C, D, E, F]{A: &colA[index], B: &colB[index], C: &colC[index], D: &colD[index], E: &colE[index], F: &colF[index], arch: arch, idx: index, tick: tick}) {

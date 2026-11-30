@@ -198,6 +198,23 @@ func TestTypedQueryReentrantPanics(t *testing.T) {
 	}
 }
 
+func TestTypedQueryWhereStructuralChangePanics(t *testing.T) {
+	w := NewWorld()
+	mustQueryEntity(t, w, queryPos{X: 1})
+	other := mustQueryEntity(t, w, queryPos{X: 2})
+	q := NewQuery1[queryPos](w).Where(func(ent Entity, p *queryPos) bool {
+		_ = w.DestroyEntity(other)
+		return false
+	})
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("structural change inside Where should panic")
+		}
+	}()
+	for range q.Execute() {
+	}
+}
+
 func TestTypedQueryAritySmoke(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, queryPos{}, queryVel{}, queryTag{}, trackHealth{}, trackMana{}, queryExtra{})

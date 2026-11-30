@@ -167,7 +167,7 @@ func BenchmarkQuery2(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{}, spr.Sprite{})
+			query := core.NewQuery(world).With(core.Transform{}, spr.Primitive{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -195,7 +195,7 @@ func BenchmarkQuery3(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{}, spr.Sprite{}, benchTag{})
+			query := core.NewQuery(world).With(core.Transform{}, spr.Primitive{}, benchTag{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
