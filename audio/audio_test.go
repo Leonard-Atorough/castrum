@@ -167,31 +167,34 @@ func TestPlayerSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if player.Current() != "a" || player.Index() != 0 {
-		t.Fatalf("initial selection = %q at %d", player.Current(), player.Index())
+	if player.Current() != "a" || player.Index != 0 {
+		t.Fatalf("initial selection = %q at %d", player.Current(), player.Index)
 	}
 	player.Prev()
-	if player.Current() != "b" || player.Index() != 1 {
-		t.Fatalf("previous selection = %q at %d", player.Current(), player.Index())
+	if player.Current() != "b" || player.Index != 1 {
+		t.Fatalf("previous selection = %q at %d", player.Current(), player.Index)
 	}
 	player.Next()
-	if player.Current() != "a" || player.Index() != 0 {
-		t.Fatalf("next selection = %q at %d", player.Current(), player.Index())
+	if player.Current() != "a" || player.Index != 0 {
+		t.Fatalf("next selection = %q at %d", player.Current(), player.Index)
 	}
-	if err := player.Seek(1); err != nil {
-		t.Fatal(err)
+	player.Index = 1
+	if player.Current() != "b" {
+		t.Fatalf("field selection = %q, want b", player.Current())
 	}
-	if err := player.Seek(2); err == nil || player.Current() != "b" || player.Index() != 1 {
-		t.Fatalf("invalid seek: selection = %q at %d, error = %v", player.Current(), player.Index(), err)
+	player.Index = 2
+	if player.Current() != "" {
+		t.Fatalf("out-of-range selection = %q, want empty", player.Current())
 	}
+	player.Index = 1
 	if err := player.SetSource(Source{}); err == nil || player.Current() != "b" {
 		t.Fatalf("invalid source replacement: selection = %q, error = %v", player.Current(), err)
 	}
 	if err := player.SetSource(Track("c")); err != nil {
 		t.Fatal(err)
 	}
-	if player.Current() != "c" || player.Index() != 0 {
-		t.Fatalf("replacement selection = %q at %d", player.Current(), player.Index())
+	if player.Current() != "c" || player.Index != 0 {
+		t.Fatalf("replacement selection = %q at %d", player.Current(), player.Index)
 	}
 }
 
@@ -202,86 +205,15 @@ func TestZeroValuePlayerDoesNotPanic(t *testing.T) {
 	}
 	p.Next()
 	p.Prev()
-	if p.Index() != 0 {
-		t.Fatalf("zero-value Next/Prev moved the selection to %d", p.Index())
+	if p.Index != 0 {
+		t.Fatalf("zero-value Next/Prev moved the selection to %d", p.Index)
 	}
 
 	// A player whose selection is out of range (e.g. hand-built) reads empty.
 	p.source = Source{}
-	p.current = 3
+	p.Index = 3
 	if got := p.Current(); got != "" {
 		t.Fatalf("out-of-range Current = %q, want empty", got)
-	}
-}
-
-func TestPlayerTrackEdits(t *testing.T) {
-	source := Tracks("a", "b", "c")
-	player, err := NewPlayer(source, DefaultSettings())
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := player
-	if err := player.Seek(1); err != nil {
-		t.Fatal(err)
-	}
-	if err := player.Append(""); err == nil {
-		t.Fatal("append accepted empty track")
-	}
-	if err := player.Insert(0, ""); err == nil {
-		t.Fatal("insert accepted empty track")
-	}
-	if player.Source().Len() != 3 || player.Current() != "b" || player.Index() != 1 {
-		t.Fatalf("invalid track edits changed selection or source: %+v", player)
-	}
-	if err := player.Insert(0, "x"); err != nil {
-		t.Fatal(err)
-	}
-	if player.Current() != "b" || player.Index() != 2 {
-		t.Fatalf("insert before selection = %q at %d", player.Current(), player.Index())
-	}
-	if err := player.Remove(0); err != nil {
-		t.Fatal(err)
-	}
-	if player.Current() != "b" || player.Index() != 1 {
-		t.Fatalf("remove before selection = %q at %d", player.Current(), player.Index())
-	}
-	if err := player.Remove(1); err != nil {
-		t.Fatal(err)
-	}
-	if player.Current() != "c" || player.Index() != 1 {
-		t.Fatalf("remove current selection = %q at %d", player.Current(), player.Index())
-	}
-	if err := player.Remove(1); err != nil {
-		t.Fatal(err)
-	}
-	if player.Current() != "a" || player.Index() != 0 {
-		t.Fatalf("remove last selection = %q at %d", player.Current(), player.Index())
-	}
-	if err := player.Remove(0); err == nil || player.Source().Len() != 1 {
-		t.Fatalf("remove final track: length = %d, error = %v", player.Source().Len(), err)
-	}
-	if source.Len() != 3 || source.At(0) != "a" || source.At(1) != "b" || source.At(2) != "c" ||
-		other.Source().At(0) != "a" || other.Source().At(1) != "b" || other.Source().At(2) != "c" {
-		t.Fatal("editing player changed another source or player")
-	}
-}
-
-func TestPlayerAppendDoesNotChangeOtherPlayers(t *testing.T) {
-	tracks := make([]asset.ID, 2, 8)
-	copy(tracks, []asset.ID{"a", "b"})
-	first, err := NewPlayer(Source{tracks: tracks}, DefaultSettings())
-	if err != nil {
-		t.Fatal(err)
-	}
-	second := first
-	if err := first.Append("first"); err != nil {
-		t.Fatal(err)
-	}
-	if err := second.Append("second"); err != nil {
-		t.Fatal(err)
-	}
-	if first.Source().At(2) != "first" || second.Source().At(2) != "second" {
-		t.Fatal("appending to one player changed another player's source")
 	}
 }
 

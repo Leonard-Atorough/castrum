@@ -154,13 +154,13 @@ func (s *system) Update(ctx *core.Context) error {
 		if err := p.Settings.Validate(); err != nil {
 			return fmt.Errorf("audio: entity %d: %w", e.ID(), err)
 		}
-		if p.current < 0 || p.current >= p.source.Len() {
-			return fmt.Errorf("audio: entity %d: track index %d out of range for %d tracks", e.ID(), p.current, p.source.Len())
+		if p.Index < 0 || p.Index >= p.source.Len() {
+			return fmt.Errorf("audio: entity %d: track index %d out of range for %d tracks", e.ID(), p.Index, p.source.Len())
 		}
-		audio := p.source.At(p.current)
+		audio := p.source.At(p.Index)
 
 		restart := !p.synced || p.syncedRestarts != p.restarts ||
-			p.syncedSelection != p.selectionVersion ||
+			p.syncedIndex != p.Index ||
 			p.syncedAudio != audio
 
 		want := fold(p, mixer)
@@ -185,7 +185,7 @@ func (s *system) Update(ctx *core.Context) error {
 			p.completed = false
 			p.synced = true
 			p.syncedRestarts = p.restarts
-			p.syncedSelection = p.selectionVersion
+			p.syncedIndex = p.Index
 			p.syncedAudio = audio
 		}
 		changed := restart
@@ -193,7 +193,7 @@ func (s *system) Update(ctx *core.Context) error {
 			p.completed = true
 			changed = true
 			s.hub.Emit(Finished{Entity: e.Entity(), Audio: audio})
-			if p.current+1 < p.source.Len() || p.Settings.Loop == LoopAll {
+			if p.Index+1 < p.source.Len() || p.Settings.Loop == LoopAll {
 				p.Next()
 				p.completed = false
 			}
