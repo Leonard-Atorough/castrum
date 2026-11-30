@@ -54,7 +54,7 @@ func TestRestartClearsTheField(t *testing.T) {
 }
 
 func score(world *core.World) core.Entry {
-	entry, ok := core.NewQuery(world).With(game{}).First()
+	entry, ok := core.NewQuery(world).Require(game{}).First()
 	if !ok {
 		panic("no stats entity")
 	}

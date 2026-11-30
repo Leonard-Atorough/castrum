@@ -176,7 +176,7 @@ func TestEntryMarkChangedExceptedTypePanics(t *testing.T) {
 		t.Fatalf("spawn: %v", err)
 	}
 
-	q := NewQuery(w).Require(Transform{}).Except(PrevTransform{})
+	q := NewQuery(w).Require(Transform{}).Omit(PrevTransform{})
 	for e := range q.Execute() {
 		if p := e.ComponentPtr[PrevTransform](); p != nil {
 			t.Fatal("pointer for an Except-ed type should be nil")

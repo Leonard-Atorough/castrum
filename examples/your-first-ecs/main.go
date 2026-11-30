@@ -14,24 +14,21 @@ import (
 
 	"github.com/Leonard-Atorough/castrum"
 	"github.com/Leonard-Atorough/castrum/core"
-	"github.com/Leonard-Atorough/castrum/debug"
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
 // transformQuery and panel are declared at package level so the Rotate
 // system can use them.
 var (
-	transformQuery *core.Query
-	panel          *debug.Panel
+	transformQuery *core.Query1[core.Transform]
 )
 
 func Rotate(ctx *core.Context) error {
-	for entry := range transformQuery.Execute() {
-		entry.Update(func(transform *core.Transform) {
-			transform.Rotation += ctx.DeltaTime.Seconds() * 2
-		})
+	for _, comps := range transformQuery.Execute() {
+		comps.A.Rotation += ctx.DeltaTime.Seconds() * 2
 	}
 	return nil
 }
@@ -55,11 +52,11 @@ func main() {
 	}
 
 	// Build the query once and reuse it across frames.
-	transformQuery = core.NewQuery(g.World()).
-		With(core.Transform{}).
-		Where(func(entry core.Entry) bool {
-			return entry.ID() == box.ID()
-		})
+	transformQuery = core.NewQuery1[core.Transform](g.World()).Without[render.Camera]().Where(
+		func(ent core.Entity, a *core.Transform) bool {
+			return ent.ID() == box.ID()
+		},
+	)
 
 	if err := g.AddSystem(core.PhaseFrame, "box-rotation", Rotate); err != nil {
 		panic(err)

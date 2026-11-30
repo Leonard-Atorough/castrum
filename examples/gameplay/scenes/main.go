@@ -112,16 +112,13 @@ func newGame() (*demo, error) {
 
 	// Scene entities use ordinary components, so one fixed system can move
 	// field obstacles regardless of how or when they were spawned.
-	moving := core.NewQuery(g.World()).With(core.Transform{}, drift{})
+	moving := core.NewQuery2[core.Transform, drift](g.World())
 	if err := g.AddSystem(core.PhaseFixed, "drift", func(ctx *core.Context) error {
-		for entity := range moving.Execute() {
-			motion, _ := entity.Component[drift]()
-			entity.Update(func(t *core.Transform) {
-				t.Position.X += motion.speed * ctx.DeltaTime.Seconds()
-				if t.Position.X > 1300 {
-					t.Position.X = -120
-				}
-			})
+		for _, comps := range moving.Execute() {
+			comps.A.Position.X += comps.B.speed * ctx.DeltaTime.Seconds()
+			if comps.A.Position.X > 1300 {
+				comps.A.Position.X = -120
+			}
 		}
 		return nil
 	}); err != nil {
