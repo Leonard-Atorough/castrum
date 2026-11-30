@@ -97,7 +97,8 @@ func (s *Source) UnmarshalJSON(data []byte) error {
 type Settings struct {
 	// Bus selects the mixer volume bus; the zero value selects the empty-named bus.
 	Bus BusName `json:"bus"`
-	// Volume is the finite per-player volume in (0, 1].
+	// Volume is the finite per-player volume in [0, 1]. Zero is silence;
+	// use mixer levels for muting.
 	Volume float64 `json:"volume"`
 	// Loop selects how the player advances and repeats tracks. The ebitrun
 	// runner restarts the current track when its track-repeat setting changes.
@@ -130,8 +131,8 @@ func DefaultSettings() Settings {
 
 // Validate reports an error for invalid numeric or enum settings.
 func (s Settings) Validate() error {
-	if math.IsNaN(s.Volume) || s.Volume <= 0 || s.Volume > 1 {
-		return fmt.Errorf("audio: settings volume must be finite and in (0, 1], got %v", s.Volume)
+	if math.IsNaN(s.Volume) || s.Volume < 0 || s.Volume > 1 {
+		return fmt.Errorf("audio: settings volume must be finite and in [0, 1], got %v", s.Volume)
 	}
 	if math.IsNaN(s.PlaybackMultiplier) || math.IsInf(s.PlaybackMultiplier, 0) || s.PlaybackMultiplier < 0 {
 		return fmt.Errorf("audio: settings playback multiplier must be finite and not negative (0 is the normal rate), got %v", s.PlaybackMultiplier)

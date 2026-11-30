@@ -52,11 +52,12 @@ These examples embed shared recordings. Audio output is required to hear the beh
 
 | Project | What it teaches | What to try or observe | Before reading | Guide |
 | --- | --- | --- | --- | --- |
-| [Playback](audio/playback) | Eager one-shots versus persistent streamed music | SPACE plays an effect; P pauses music and R restarts it | Audio players and sources | [Audio](../docs/unreleased/guides/audio.md) |
-| [Playlist](audio/playlist) | Completion-driven sequencing, manual selection, sequence repeat, and post-frame signals | N/P changes tracks, R toggles repeat, SPACE pauses; observe exhaustion and the completion count | Playback example and signals | [Playlist example](../docs/unreleased/guides/audio.md#run-the-playlist-example) |
-| [Mixing](audio/mixing) | Master/group volume and global pause policies | Adjust volumes with arrows; ENTER pauses the mixer and SPACE plays an effect that continues through pause | Playback example | [Audio](../docs/unreleased/guides/audio.md) |
-| [Balance](audio/balance) | Live per-source stereo balance and preservation across pause/restart | Adjust balance with LEFT/RIGHT or 1/2/3; SPACE pauses and R restarts | Playback example; stereo output | [Audio](../docs/unreleased/guides/audio.md) |
-| [Spatial](audio/spatial) | A moving listener, a stationary spatial source, and a supplied attenuation curve | Move the listener marker with WASD/arrows and hear the source change with position | Transforms and audio sources/listeners | [Audio](../docs/unreleased/guides/audio.md) |
+| [Playback](audio/playback) | A persistent streamed player with declarative pause, restart, and live settings | P pauses, R restarts, and UP/DOWN changes the volume | Audio players and sources | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
+| [One-shot](audio/oneshot) | Fire-and-forget effects on engine-owned entities, observed through Finished signals | SPACE fires a sting; tap it repeatedly to overlap plays and watch the finish counter | Playback example | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
+| [Playlist](audio/playlist) | Track selection, sequence looping, and source swaps that continue playback | N/P select, R toggles repeat, and S swaps the source without interrupting the current track | One-shot example | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
+| [Mixing](audio/mixing) | Mixer buses, fades, global pause policies, and per-player balance | Adjust volumes with arrows, Q/A balances, F fades the music bus, ENTER pauses; SPACE effects play through the pause | Playback example | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
+| [Spatial](audio/spatial) | Listener-relative playback with named attenuation curves | Move the listener with WASD/arrows, switch curves with 1/2/3, and SPACE fires a spatial one-shot | Transforms and audio players/listeners | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
+| [State audio](audio/state-audio) | Music driven by a state machine through enter hooks, source swaps, and mixer ducks | SPACE toggles explore/combat; the music, stings, and bus level follow the mode | The state example and playback example | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
 
 ## Integrated games
 

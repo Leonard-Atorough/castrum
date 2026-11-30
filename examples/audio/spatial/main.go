@@ -1,4 +1,9 @@
-// Command spatial demonstrates positional audio with a movable camera.
+// Command spatial demonstrates listener-relative playback with named
+// attenuation curves.
+//
+// Run from this directory:
+//
+//	go run .
 package main
 
 import (
@@ -7,6 +12,7 @@ import (
 	"github.com/Leonard-Atorough/castrum"
 	"github.com/Leonard-Atorough/castrum/audio"
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/debug"
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	audioassets "github.com/Leonard-Atorough/castrum/examples/audio"
 	"github.com/Leonard-Atorough/castrum/geom"
@@ -15,8 +21,18 @@ import (
 )
 
 const (
-	moveSpeed = 200
+	moveSpeed   = 200
+	sourceRange = 800
 )
+
+var attenuationCurves = []struct {
+	key  input.Key
+	name string
+}{
+	{input.Key1, "linear"},
+	{input.Key2, "easeInQuad"},
+	{input.Key3, "easeInOutCubic"},
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -35,16 +51,15 @@ func run() error {
 			input.KeyPairInput{Negative: input.KeyArrowUp, Positive: input.KeyArrowDown}.Binding(),
 		},
 	}
-
-	game := castrum.New(
-		castrum.WithTitle("Spatial Audio"),
+	g := castrum.New(
+		castrum.WithTitle("castrum - spatial audio"),
 		castrum.WithFilesystem(audioassets.Files),
 		castrum.WithBindings(bindings),
 	)
 
-	playerStart := geom.Vector2{X: -200}
-	player, err := game.World().NewEntity(
-		core.Transform{Position: playerStart},
+	start := geom.Vector2{X: -200}
+	listenerEntity, err := g.World().NewEntity(
+		core.Transform{Position: start},
 		sprite.Primitive{
 			Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 20, Y: 20},
 			Style: sprite.Style{Color: &color.RGBA{G: 200, B: 255, A: 255}},
@@ -53,20 +68,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
-
-	listener := game.World().MustResource[*audio.Listener]()
-	listener.Range = 800
+	listener := g.World().MustResource[*audio.Listener]()
+	listener.Range = sourceRange
 	listener.Enabled = true
 	listener.Mode = audio.FixedPosition
-	listener.Position = playerStart
+	listener.Position = start
 
-	source, err := audio.NewPlayer(audio.Track(audioassets.Music), audio.Settings{
-		Volume: 1, Spatial: true, Attenuation: "easeInOutCubic", Loop: audio.LoopTrack,
+	source, err := audio.NewPlayer(audio.Track(audioassets.Stage1), audio.Settings{
+		Volume: 1, Spatial: true, Load: audio.LoadStream,
+		Loop: audio.LoopTrack, Attenuation: attenuationCurves[0].name,
 	})
 	if err != nil {
 		return err
 	}
-	_, err = game.World().NewEntity(
+	sourceEntity, err := g.World().NewEntity(
 		source,
 		core.Transform{},
 		sprite.Primitive{
@@ -78,36 +93,50 @@ func run() error {
 		return err
 	}
 
-	if err := game.AddSystem(core.PhaseFixed, "player.move", movementSystem(listener, player)); err != nil {
+	panel := g.World().MustResource[*debug.Panel]()
+	panel.Status("controls", "WASD/arrows: move the listener   1/2/3: attenuation curve   SPACE: spatial one-shot")
+	if err := g.AddSystem(core.PhaseFixed, "listener controls", listenerSystem(listener, listenerEntity, sourceEntity)); err != nil {
 		return err
 	}
-
-	runner := ebitrun.New()
-
-	runner.Run(game)
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 	return nil
 }
 
-func movementSystem(l *audio.Listener, p core.Entity) core.SystemFunc {
+func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
-		dir := geom.Vector2{
-			X: actions.Axis("move_x"),
-			Y: actions.Axis("move_y"),
-		}
-
+		dir := geom.Vector2{X: actions.Axis("move_x"), Y: actions.Axis("move_y")}
 		if !dir.IsZero() {
 			dir = dir.Normalize()
 		}
-
 		var position geom.Vector2
-		if err := p.Update(ctx.World, func(t *core.Transform) {
+		if err := listenerEntity.Update(ctx.World, func(t *core.Transform) {
 			t.Position = t.Position.Add(dir.Mul(moveSpeed * ctx.DeltaTime.Seconds()))
 			position = t.Position
 		}); err != nil {
 			return err
 		}
 		l.Position = position
+
+		current := ctx.World.MustResource[*input.Snapshot]()
+		for _, curve := range attenuationCurves {
+			if !current.KeyPressed(curve.key) {
+				continue
+			}
+			if err := sourceEntity.Update(ctx.World, func(p *audio.Player) {
+				p.Settings.Attenuation = curve.name
+			}); err != nil {
+				return err
+			}
+			panel := ctx.World.MustResource[*debug.Panel]()
+			panel.Status("attenuation", "attenuation: "+curve.name)
+		}
+		if current.KeyPressed(input.KeySpace) {
+			if _, err := audio.OneShotAt(ctx.World, audio.Track(audioassets.Hit00),
+				audio.Settings{Volume: 1, Spatial: true}, l.Position); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 }
