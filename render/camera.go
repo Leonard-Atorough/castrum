@@ -12,7 +12,11 @@ import (
 //
 // Its [core.Transform] supplies the position, rotation, and uniform zoom;
 // zero scale components mean 1. The [Collector] selects a primary camera,
-// preferring user-spawned cameras over the engine camera.
+// preferring user-spawned cameras over the engine camera, and folds the
+// resolved framing into the component each display frame. Read the framing
+// through the [Camera.ScreenToWorld], [Camera.WorldToScreen],
+// [Camera.VisibleRect], and [Camera.Center] getters; before the first
+// collection, they report false.
 type Camera struct {
 	// Primary marks this camera as eligible for rendering.
 	Primary bool
@@ -22,6 +26,60 @@ type Camera struct {
 	// Bounds limits the camera view to a world-space rectangle. An empty
 	// rectangle means the view is unbounded.
 	Bounds geom.Rect
+
+	// The collector folds the resolved framing here each display frame.
+	// A zero view reports no framing through the getters.
+	view      CameraView
+	viewportW int
+	viewportH int
+	framed    bool
+}
+
+func (c *Camera) fold(view CameraView, width, height int) {
+	c.view = view
+	c.viewportW = width
+	c.viewportH = height
+	c.framed = true
+}
+
+// ScreenToWorld converts a point on the collected viewport to world
+// coordinates using the folded framing. It reports false before a framing
+// has been folded, such as headless or on the first frame.
+func (c Camera) ScreenToWorld(screen geom.Vector2) (geom.Vector2, bool) {
+	if !c.framed {
+		return geom.Vector2{}, false
+	}
+	return c.view.ScreenToWorld(screen, c.viewportW, c.viewportH), true
+}
+
+// WorldToScreen projects a world-space point onto the collected viewport
+// using the folded framing, rounded to the nearest pixel. It reports false
+// before a framing has been folded.
+func (c Camera) WorldToScreen(world geom.Vector2) (geom.Vector2, bool) {
+	if !c.framed {
+		return geom.Vector2{}, false
+	}
+	return c.view.WorldToScreen(world, c.viewportW, c.viewportH), true
+}
+
+// VisibleRect returns the axis-aligned world-space rectangle the folded
+// framing can see. It is a conservative culling rectangle: a rotated view
+// may see less. It reports false before a framing has been folded.
+func (c Camera) VisibleRect() (geom.Rect, bool) {
+	if !c.framed {
+		return geom.Rect{}, false
+	}
+	return c.view.cullRect(c.viewportW, c.viewportH), true
+}
+
+// Center returns the world-space center of the visible rectangle. It
+// reports false before a framing has been folded.
+func (c Camera) Center() (geom.Vector2, bool) {
+	rect, ok := c.VisibleRect()
+	if !ok {
+		return geom.Vector2{}, false
+	}
+	return rect.Center(), true
 }
 
 // Validate reports an error if the camera's anchor lies outside the viewport.
@@ -147,15 +205,20 @@ func NewCameraResolver(world *core.World) *CameraResolver {
 	}
 }
 
+func (r *CameraResolver) primary() (core.Entry, bool) {
+	entry, ok := r.userCamera.First()
+	if !ok {
+		entry, ok = r.engineCamera.First()
+	}
+	return entry, ok
+}
+
 // Resolve returns the primary camera's bounds-clamped view, interpolated by
 // alpha for the given logical viewport. An alpha of 1 uses current transforms.
 // The boolean is false when no primary camera is available. If several cameras
 // are eligible, the first in query order wins.
 func (r *CameraResolver) Resolve(alpha float64, width, height int) (CameraView, bool, error) {
-	entry, ok := r.userCamera.First()
-	if !ok {
-		entry, ok = r.engineCamera.First()
-	}
+	entry, ok := r.primary()
 	if !ok {
 		return CameraView{}, false, nil
 	}
@@ -169,7 +232,27 @@ func (r *CameraResolver) Resolve(alpha float64, width, height int) (CameraView, 
 	return view, true, nil
 }
 
-// CameraView is the resolved framing of a camera for one collected frame.
+// fold resolves the primary camera's view like [CameraResolver.Resolve] and
+// folds it into the camera's component for the framing getters. The
+// collector calls it once per display frame; Resolve stays side-effect free.
+func (r *CameraResolver) fold(alpha float64, width, height int) (CameraView, bool, error) {
+	entry, ok := r.primary()
+	if !ok {
+		return CameraView{}, false, nil
+	}
+	cam, _ := entry.Component[Camera]()
+	transform, _ := entry.Component[core.Transform]()
+	prev, _ := entry.Component[core.PrevTransform]()
+	view, err := resolveCamera(cam, prev, transform, alpha, width, height)
+	if err != nil {
+		return CameraView{}, false, err
+	}
+	cam.fold(view, width, height)
+	entry.SetComponent(cam)
+	return view, true, nil
+}
+
+// CameraView is the resolved framing of a camera for a viewport.
 //
 // A [Collector] publishes it as the world's *CameraView resource after
 // successful collection. Systems see the most recently collected view.

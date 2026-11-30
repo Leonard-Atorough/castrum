@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 
@@ -434,5 +435,87 @@ func TestCameraZoom(t *testing.T) {
 		if _, err := cameraZoom(tc.prev, tc.curr, 0.5); err == nil {
 			t.Errorf("%s should fail validation", tc.name)
 		}
+	}
+}
+
+func TestCameraFramingGetters(t *testing.T) {
+	var fresh Camera
+	_, s2w := fresh.ScreenToWorld(geom.Vector2{})
+	_, w2s := fresh.WorldToScreen(geom.Vector2{})
+	_, rect := fresh.VisibleRect()
+	_, center := fresh.Center()
+	if s2w || w2s || rect || center {
+		t.Error("getters reported framing on a zero camera")
+	}
+
+	cam := Camera{Primary: true}
+	cam.fold(CameraView{Position: geom.Vector2{X: 10, Y: 20}, Zoom: 2}, 100, 50)
+	if got, ok := cam.ScreenToWorld(geom.Vector2{X: 50, Y: 25}); !ok || !got.AlmostEqual(geom.Vector2{X: 10, Y: 20}, 1e-9) {
+		t.Errorf("ScreenToWorld(center) = %v, %v; want (10, 20), true", got, ok)
+	}
+	if got, ok := cam.WorldToScreen(geom.Vector2{X: 10, Y: 20}); !ok || got != (geom.Vector2{X: 50, Y: 25}) {
+		t.Errorf("WorldToScreen(position) = %v, %v; want (50, 25), true", got, ok)
+	}
+	if got, ok := cam.Center(); !ok || !got.AlmostEqual(geom.Vector2{X: 10, Y: 20}, 1e-9) {
+		t.Errorf("Center() = %v, %v; want (10, 20), true", got, ok)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		rotation float64
+		min, max geom.Vector2
+	}{
+		{"axis-aligned", 0, geom.Vector2{X: -15, Y: 7.5}, geom.Vector2{X: 35, Y: 32.5}},
+		{"rotated", math.Pi / 2, geom.Vector2{X: -2.5, Y: -5}, geom.Vector2{X: 22.5, Y: 45}},
+	} {
+		cam := Camera{}
+		cam.fold(CameraView{Position: geom.Vector2{X: 10, Y: 20}, Zoom: 2, Rotation: tc.rotation}, 100, 50)
+		got, ok := cam.VisibleRect()
+		if !ok || !got.Min.AlmostEqual(tc.min, 1e-9) || !got.Max.AlmostEqual(tc.max, 1e-9) {
+			t.Errorf("%s VisibleRect() = %v, %v; want min %v max %v", tc.name, got, ok, tc.min, tc.max)
+		}
+	}
+}
+
+func TestCollectFoldsFramingIntoCamera(t *testing.T) {
+	s := newScene(t).cameraFrom(geom.Vector2{}, geom.Vector2{X: 10, Y: 0}, 1, true)
+	s.collect(1)
+	cam := s.cameraComponent()
+
+	world, ok := cam.ScreenToWorld(geom.Vector2{X: 50, Y: 50})
+	if !ok || !world.AlmostEqual(geom.Vector2{X: 10, Y: 0}, 1e-9) {
+		t.Errorf("ScreenToWorld(center) = %v, %v; want the camera position (10, 0), true", world, ok)
+	}
+	if center, ok := cam.Center(); !ok || !center.AlmostEqual(geom.Vector2{X: 10, Y: 0}, 1e-9) {
+		t.Errorf("Center() = %v, %v; want (10, 0), true", center, ok)
+	}
+
+	s = newScene(t).cameraFrom(geom.Vector2{}, geom.Vector2{X: 10, Y: 0}, 1, false)
+	s.collect(0)
+	if _, ok := s.cameraComponent().ScreenToWorld(geom.Vector2{X: 50, Y: 50}); ok {
+		t.Error("a non-primary camera should report no framing")
+	}
+}
+
+func TestCameraFramingDoesNotSerialize(t *testing.T) {
+	cam := Camera{
+		Primary: true,
+		Anchor:  geom.Vector2{X: -0.5, Y: -0.5},
+		Bounds:  geom.RectFromMinMax(geom.Vector2{}, geom.Vector2{X: 200, Y: 100}),
+	}
+	cam.fold(CameraView{Position: geom.Vector2{X: 10, Y: 20}, Zoom: 2}, 800, 600)
+	data, err := json.Marshal(cam)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Camera
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.framed {
+		t.Error("framing survived serialization")
+	}
+	if !back.Primary || back.Anchor != cam.Anchor || back.Bounds != cam.Bounds {
+		t.Errorf("declared fields = %+v; want them preserved", back)
 	}
 }
