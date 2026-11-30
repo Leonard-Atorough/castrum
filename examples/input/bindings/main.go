@@ -9,7 +9,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"image/color"
 	"math"
@@ -81,7 +80,6 @@ func run() error {
 		castrum.WithBindings(tankBindings()),
 	)
 
-	// The engine camera frames the world; a follow system moves it.
 	camera := g.MainCamera()
 	if err := camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
@@ -89,10 +87,6 @@ func run() error {
 		return err
 	}
 
-	// The tank: a hull the bindings drive, and a turret barrel that
-	// aims at the mouse. A zero scale reads as unscaled. The barrel is
-	// a line shape anchored at the position - zero From pivots it on
-	// the hull's center.
 	body, err := g.World().NewEntity(
 		core.Transform{
 			Position: geom.Vector2{X: screenW / 2, Y: screenH / 2},
@@ -114,9 +108,6 @@ func run() error {
 		return err
 	}
 
-	// A sparse field to roam: the gap must exceed the circles' width
-	// or the field reads as a solid mass, and the viewport culls
-	// whatever is off screen.
 	for i := range fieldSize {
 		for j := range fieldSize {
 			pos := geom.Vector2{X: float64(i * fieldGap), Y: float64(j * fieldGap)}
@@ -132,12 +123,10 @@ func run() error {
 		}
 	}
 
-	// Simulation follows the tank; presentation zoom runs once per frame,
-	// including while the simulation is paused.
 	if err := g.AddSystem(core.PhaseFixed, "input.tank_body", tankBodySystem(body)); err != nil {
 		return err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "input.turret", turretSystem(turret, body)); err != nil {
+	if err := g.AddSystem(core.PhaseFixed, "input.turret", turretSystem(turret, body, camera)); err != nil {
 		return err
 	}
 	if err := g.AddSystem(core.PhaseFixed, "input.camera", cameraSystem(camera, body)); err != nil {
@@ -161,8 +150,6 @@ func run() error {
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
 
-	// g.Run is the canonical entry: the guard against a second run
-	// lives on the game, not the runner.
 	runner.Run(g)
 	return nil
 }
@@ -204,9 +191,6 @@ func zoomSystem(camera core.Entity, panel *debug.Panel) core.SystemFunc {
 	}
 }
 
-// tankBodySystem drives the hull like a tank: the bindings move it
-// along its facing and turn it in place, independent of where the
-// turret aims.
 func tankBodySystem(body core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
@@ -234,31 +218,15 @@ func tankBodySystem(body core.Entity) core.SystemFunc {
 	}
 }
 
-// turretSystem mounts the barrel on the hull and aims it at the
-// mouse. The cursor is raw input - read straight from the snapshot,
-// not through bindings - and projects to world space through the same
-// camera view the renderer frames with. Rotation 0 faces screen-up,
-// so the aim angle is atan2(x, -y) of the direction to the cursor.
-func turretSystem(turret, body core.Entity) core.SystemFunc {
+func turretSystem(turret, body, camera core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		current := ctx.World.MustResource[*input.Snapshot]()
 		hull, _ := body.Component[core.Transform](ctx.World)
-		view, err := ctx.World.Resource[*render.CameraView]()
-		if errors.Is(err, core.ErrResourceNotRegistered) {
-
+		cam, _ := camera.Component[render.Camera](ctx.World)
+		world, framed := cam.ScreenToWorld(current.Cursor())
+		if !framed {
 			return nil
 		}
-		if err != nil {
-			return err
-		}
-
-		win, err := ctx.World.Resource[render.Window]()
-		if err != nil {
-			return err
-		}
-		vp := win.Viewport()
-
-		world := view.ScreenToWorld(current.Cursor(), vp.LogicalWidth, vp.LogicalHeight)
 		aim := world.Sub(hull.Position)
 
 		return turret.Update(ctx.World, func(t *core.Transform) {

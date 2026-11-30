@@ -4,7 +4,6 @@ package render
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -18,10 +17,8 @@ import (
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
-// DrawList contains the camera view and sorted draw items for one frame.
+// DrawList contains the sorted draw items for one frame.
 type DrawList struct {
-	// Camera is the resolved primary camera view.
-	Camera CameraView
 	// Items is the sorted set of drawables.
 	// When returned by [Collector.Collect], the slice is collector-owned; copy it
 	// before modifying it or retaining it across later collection calls.
@@ -47,9 +44,6 @@ type Collector struct {
 	texts      *core.Query
 	animators  *core.Query
 	working    []workingItem
-	// view is the published [CameraView] resource; successful collection
-	// with a camera updates it.
-	view *CameraView
 	// SortedItems is the storage behind the items returned by [Collector.Collect].
 	SortedItems []DrawItem
 }
@@ -119,9 +113,8 @@ func interpolate(prev core.PrevTransform, tr core.Transform, alpha float64) (geo
 // layer.
 //
 // If no primary camera is available, Collect returns an empty list without an
-// error. A successful collection with a camera publishes a [CameraView] and
-// folds the framing into the primary camera's component; failure or absence
-// of a camera leaves the previously published view unchanged.
+// error. Otherwise the resolved framing is folded into the primary camera's
+// [Camera] component for the framing getters, before items are collected.
 // It returns an error if camera, resource, asset, or animation resolution fails.
 func (c *Collector) Collect(ctx *core.Context, alpha float64) (DrawList, error) {
 	if c.win == nil {
@@ -140,7 +133,7 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (DrawList, error) 
 		return DrawList{}, nil
 	}
 
-	viewport := camera.aabb
+	viewport, _ := camera.VisibleRect()
 	c.working = c.working[:0]
 
 	if err := collectAll(c.images, func(_ core.Entry, s sprite.Sprite, prev core.PrevTransform, tr core.Transform) error {
@@ -207,11 +200,7 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (DrawList, error) 
 		c.SortedItems = append(c.SortedItems, item.DrawItem)
 	}
 
-	if err := c.initializeView(ctx.World); err != nil {
-		return DrawList{}, err
-	}
-	*c.view = camera
-	return DrawList{Camera: camera, Items: c.SortedItems}, nil
+	return DrawList{Items: c.SortedItems}, nil
 }
 
 func (c *Collector) assetLoader(ctx *core.Context) (*asset.Loader, error) {
@@ -413,28 +402,6 @@ func (c *Collector) stage(viewport geom.Rect, layer uint8, sortOrder int8, posit
 		sortOrder: sortOrder,
 		worldY:    position.Y,
 	})
-}
-
-func (c *Collector) initializeView(world *core.World) error {
-	if c.view != nil {
-		return nil
-	}
-	existing, err := world.Resource[*CameraView]()
-	if err == nil {
-		c.view = existing
-		return nil
-	}
-	if !errors.Is(err, core.ErrResourceNotRegistered) {
-		return fmt.Errorf("castrum: collect: resolve existing camera view: %w", err)
-	}
-	view := &CameraView{}
-	if err := world.Provide(func(*core.World) (*CameraView, error) {
-		return view, nil
-	}); err != nil {
-		return fmt.Errorf("castrum: collect: provide camera view resource: %w", err)
-	}
-	c.view = view
-	return nil
 }
 
 func textureItem(style sprite.Style, rotation float64, scale geom.Vector2, texture asset.ID, region image.Rectangle) DrawItem {

@@ -2,7 +2,6 @@ package render
 
 import (
 	"bytes"
-	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -277,37 +276,39 @@ func TestCollectCameraResolution(t *testing.T) {
 		s := newScene(t).
 			cameraFrom(geom.Vector2{}, geom.Vector2{X: 10, Y: 0}, 1, true).
 			cameraFrom(geom.Vector2{X: 100, Y: 0}, geom.Vector2{X: 200, Y: 0}, 1, true)
-		list := s.collect(0.5)
-		if want := (geom.Vector2{X: 5, Y: 0}); !list.Camera.Position.AlmostEqual(want, 1e-9) {
-			t.Errorf("camera position = %v, want %v from the first primary", list.Camera.Position, want)
+		s.collect(0.5)
+		cam, ok := NewCameraResolver(s.w).FoldedCamera()
+		if !ok {
+			t.Fatal("no folded camera")
+		}
+		position, framed := cam.Position()
+		if !framed || !position.AlmostEqual(geom.Vector2{X: 5, Y: 0}, 1e-9) {
+			t.Errorf("camera position = %v, %v; want (5, 0) from the first primary", position, framed)
 		}
 	})
 
 	t.Run("the engine camera fills in only without a user primary", func(t *testing.T) {
 		s := newScene(t)
-		if list := s.collect(0); len(list.Items) != 0 || list.Camera != (CameraView{}) {
+		if list := s.collect(0); len(list.Items) != 0 {
 			t.Fatalf("no-camera list = %+v, want empty", list)
 		}
 		if _, err := SpawnEngineCamera(s.w); err != nil {
 			t.Fatalf("spawn engine camera: %v", err)
 		}
-		list := s.collect(0)
-		if list.Camera.Position != (geom.Vector2{}) || list.Camera.Zoom != 1 {
-			t.Fatalf("engine camera view = %+v, want origin zoom 1", list.Camera)
+		s.collect(0)
+		cam, ok := NewCameraResolver(s.w).FoldedCamera()
+		position, framed := cam.Position()
+		zoom, zoomed := cam.Zoom()
+		if !ok || !framed || !zoomed || position != (geom.Vector2{}) || zoom != 1 {
+			t.Fatalf("engine camera framing = (%v, %v), want origin zoom 1", position, zoom)
 		}
 		s.camera(geom.Vector2{X: 30, Y: 30}, 2)
-		list = s.collect(0)
-		if list.Camera.Position != (geom.Vector2{X: 30, Y: 30}) || list.Camera.Zoom != 2 {
-			t.Fatalf("user camera should win: view = %+v, want (30, 30) zoom 2", list.Camera)
-		}
-		win, err := s.w.Resource[Window]()
-		if err != nil {
-			t.Fatal(err)
-		}
-		vp := win.Viewport()
-		view, ok, err := NewCameraResolver(s.w).Resolve(0, vp.LogicalWidth, vp.LogicalHeight)
-		if err != nil || !ok || view != list.Camera {
-			t.Fatalf("resolved camera = %+v, %v, %v; want collected view %+v", view, ok, err, list.Camera)
+		s.collect(0)
+		cam, _ = NewCameraResolver(s.w).FoldedCamera()
+		position, _ = cam.Position()
+		zoom, _ = cam.Zoom()
+		if position != (geom.Vector2{X: 30, Y: 30}) || zoom != 2 {
+			t.Fatalf("user camera should win: framing = (%v, %v), want (30, 30) zoom 2", position, zoom)
 		}
 	})
 
@@ -351,12 +352,14 @@ func TestCollectCameraInterpolation(t *testing.T) {
 			{0.5, geom.Vector2{X: 5, Y: 2}},
 			{1, geom.Vector2{X: 10, Y: 4}},
 		} {
-			list := s.collectWith(c, tc.alpha)
-			if !list.Camera.Position.AlmostEqual(tc.want, 1e-9) {
-				t.Errorf("alpha %v: camera position = %v, want %v", tc.alpha, list.Camera.Position, tc.want)
+			s.collectWith(c, tc.alpha)
+			cam := s.cameraComponent()
+			got, framed := cam.Position()
+			if !framed || !got.AlmostEqual(tc.want, 1e-9) {
+				t.Errorf("alpha %v: camera position = %v, %v; want %v", tc.alpha, got, framed, tc.want)
 			}
-			if list.Camera.Zoom != 2 {
-				t.Errorf("alpha %v: camera zoom = %v, want 2", tc.alpha, list.Camera.Zoom)
+			if zoom, zoomed := cam.Zoom(); !zoomed || zoom != 2 {
+				t.Errorf("alpha %v: camera zoom = %v, %v; want 2", tc.alpha, zoom, zoomed)
 			}
 		}
 	})
@@ -389,9 +392,10 @@ func TestCollectCameraInterpolation(t *testing.T) {
 					{0.5, tc.wantMid},
 					{1, tc.curr},
 				} {
-					list := s.collectWith(c, a.alpha)
-					if math.Abs(list.Camera.Rotation-a.want) > 1e-9 {
-						t.Errorf("alpha %v: camera rotation = %v, want %v", a.alpha, list.Camera.Rotation, a.want)
+					s.collectWith(c, a.alpha)
+					got, framed := s.cameraComponent().Rotation()
+					if !framed || math.Abs(got-a.want) > 1e-9 {
+						t.Errorf("alpha %v: camera rotation = %v, %v; want %v", a.alpha, got, framed, a.want)
 					}
 				}
 			})
@@ -407,11 +411,12 @@ func TestCollectCameraClamping(t *testing.T) {
 		tr := core.Transform{Position: geom.Vector2{X: 10, Y: 50}, Scale: unitScale}
 		prev := core.PrevTransform{Position: tr.Position, Scale: tr.Scale}
 		s.addCamera(Camera{Primary: true, Bounds: bounds}, tr, prev)
-		list := s.collect(1)
+		s.collect(1)
 		// A 100x100 view in 200x100 bounds: x clamps into [50, 150], y pins
 		// to the only fitting value.
-		if want := (geom.Vector2{X: 50, Y: 50}); list.Camera.Position != want {
-			t.Errorf("clamped position = %v, want %v", list.Camera.Position, want)
+		got, framed := s.cameraComponent().Position()
+		if !framed || got != (geom.Vector2{X: 50, Y: 50}) {
+			t.Errorf("clamped position = %v, %v; want (50, 50)", got, framed)
 		}
 	})
 
@@ -421,9 +426,10 @@ func TestCollectCameraClamping(t *testing.T) {
 		tr := core.Transform{Position: geom.Vector2{X: 10, Y: 50}, Scale: geom.Vector2{X: 0.5, Y: 0.5}}
 		prev := core.PrevTransform{Position: tr.Position, Scale: tr.Scale}
 		s.addCamera(Camera{Primary: true, Bounds: bounds}, tr, prev)
-		list := s.collect(1)
-		if want := (geom.Vector2{X: 100, Y: 50}); list.Camera.Position != want {
-			t.Errorf("pinned position = %v, want %v", list.Camera.Position, want)
+		s.collect(1)
+		got, framed := s.cameraComponent().Position()
+		if !framed || got != (geom.Vector2{X: 100, Y: 50}) {
+			t.Errorf("pinned position = %v, %v; want (100, 50)", got, framed)
 		}
 	})
 
@@ -432,66 +438,14 @@ func TestCollectCameraClamping(t *testing.T) {
 		tr := core.Transform{Rotation: math.Pi / 4, Scale: unitScale}
 		prev := core.PrevTransform{Rotation: tr.Rotation, Scale: tr.Scale}
 		s.addCamera(Camera{Primary: true, Bounds: bounds}, tr, prev)
-		list := s.collect(1)
+		s.collect(1)
 		// At 45 degrees the 100x100 view occupies ~141 world units per
 		// axis: x clamps into the shrunk window while y, which cannot fit
 		// the 100-unit bounds, pins to the bounds center.
 		want := geom.Vector2{X: 50 * (math.Cos(math.Pi/4) + math.Sin(math.Pi/4)), Y: 50}
-		if !list.Camera.Position.AlmostEqual(want, 1e-9) {
-			t.Errorf("rotated clamped position = %v, want %v", list.Camera.Position, want)
-		}
-	})
-}
-
-func TestCollectCameraViewResource(t *testing.T) {
-	t.Run("a successful collect publishes and updates the view", func(t *testing.T) {
-		s := newScene(t).cameraFrom(geom.Vector2{X: 10, Y: 10}, geom.Vector2{X: 20, Y: 20}, 1, true)
-		c := s.collector()
-		s.collectWith(c, 0)
-		view, err := s.w.Resource[*CameraView]()
-		if err != nil {
-			t.Fatalf("resolve view resource: %v", err)
-		}
-		if want := (geom.Vector2{X: 10, Y: 10}); view.Position != want {
-			t.Errorf("resource position = %v, want %v", view.Position, want)
-		}
-		s.collectWith(c, 1)
-		if want := (geom.Vector2{X: 20, Y: 20}); view.Position != want {
-			t.Errorf("resource position after update = %v, want %v", view.Position, want)
-		}
-		// A second collector adopts the same resource instead of failing.
-		s.collect(1)
-	})
-
-	t.Run("a failed collect keeps the previous view and registers none on first failure", func(t *testing.T) {
-		s := newScene(t).cameraFrom(geom.Vector2{}, geom.Vector2{X: 10, Y: 0}, 1, true)
-		s.texture("tex.png", geom.Vector2{}, spr.Style{})
-		c := s.collector()
-		s.collectWith(c, 0)
-		view, err := s.w.Resource[*CameraView]()
-		if err != nil {
-			t.Fatalf("resolve view resource: %v", err)
-		}
-		if want := (geom.Vector2{}); view.Position != want {
-			t.Fatalf("first view position = %v, want %v", view.Position, want)
-		}
-
-		s.texture("missing.png", geom.Vector2{}, spr.Style{})
-		if _, err := c.Collect(s.ctx, 1); err == nil {
-			t.Fatal("second Collect should fail on the missing texture")
-		}
-		if view.Position != (geom.Vector2{}) {
-			t.Errorf("failed Collect published the failed frame's view %v; want it to keep the drawn frame's",
-				view.Position)
-		}
-
-		broken := newScene(t).camera(geom.Vector2{}, 1)
-		broken.texture("missing.png", geom.Vector2{}, spr.Style{})
-		if _, err := broken.tryCollect(0); err == nil {
-			t.Fatal("broken Collect should fail")
-		}
-		if _, err := broken.w.Resource[*CameraView](); !errors.Is(err, core.ErrResourceNotRegistered) {
-			t.Errorf("failed first Collect registered a view: %v, want ErrResourceNotRegistered", err)
+		got, framed := s.cameraComponent().Position()
+		if !framed || !got.AlmostEqual(want, 1e-9) {
+			t.Errorf("rotated clamped position = %v, %v; want %v", got, framed, want)
 		}
 	})
 }
@@ -646,8 +600,8 @@ func TestCollectCulling(t *testing.T) {
 		s.texture("tex.png", geom.Vector2{X: 90, Y: 90}, spr.Style{})
 
 		list := s.collect(0.5)
-		if want := math.Pi / 4; math.Abs(list.Camera.Rotation-want) > 1e-9 {
-			t.Errorf("Camera.Rotation = %v, want %v", list.Camera.Rotation, want)
+		if rotation, framed := s.cameraComponent().Rotation(); !framed || math.Abs(rotation-math.Pi/4) > 1e-9 {
+			t.Errorf("Camera.Rotation = %v, %v; want %v", rotation, framed, math.Pi/4)
 		}
 		items := wantItems(t, list, 1)
 		if items[0].Position.X != 65 {
