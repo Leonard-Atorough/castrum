@@ -76,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **breaking:** Registration strategy - declaration-driven systems, instance-driven features (#159)
 
 ### Documentation
+- Add getting started guides and ECS example (#314)
 - Remove old v0.3.0 archive (#208)
 - Provide unified, correct documentation on time-control and "time" in castrum (#161)
 - Document the unreleased playlist API (#144)
