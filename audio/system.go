@@ -137,10 +137,10 @@ func (s *system) Update(ctx *core.Context) error {
 	spatial := spatialPass{ctx: ctx, camera: s.camera}
 	var spatialErr error
 	if s.players == nil {
-		s.players = core.NewQuery(ctx.World).With(Player{})
+		s.players = core.NewQuery(ctx.World).Require(Player{})
 	}
 	if s.oneshots == nil {
-		s.oneshots = core.NewQuery(ctx.World).With(Player{}, oneshot{})
+		s.oneshots = core.NewQuery(ctx.World).Require(Player{}, oneshot{})
 	}
 	if s.hub == nil {
 		resolved, err := ctx.World.Resource[*signal.Hub]()
@@ -152,7 +152,10 @@ func (s *system) Update(ctx *core.Context) error {
 
 	var done []core.Entity
 	for e := range s.players.Execute() {
-		p, _ := e.Component[Player]()
+		p := e.ComponentPtr[Player]()
+		if p == nil {
+			continue
+		}
 		if err := p.Settings.Validate(); err != nil {
 			return fmt.Errorf("audio: entity %d: %w", e.ID(), err)
 		}
@@ -165,7 +168,7 @@ func (s *system) Update(ctx *core.Context) error {
 			p.syncedIndex != p.Index ||
 			p.syncedAudio != audio
 
-		want := fold(p, mixer)
+		want := fold(*p, mixer)
 		if err := spatial.apply(e.Entity(), p.Settings, &want); err != nil {
 			if spatialErr == nil {
 				spatialErr = err
@@ -190,18 +193,13 @@ func (s *system) Update(ctx *core.Context) error {
 			p.syncedIndex = p.Index
 			p.syncedAudio = audio
 		}
-		changed := restart
 		if !live && p.Settings.Loop != LoopTrack && !p.completed {
 			p.completed = true
-			changed = true
 			s.hub.Emit(Finished{Entity: e.Entity(), Tick: ctx.Tick, Audio: audio})
 			if p.Index+1 < p.Source.Len() || p.Settings.Loop == LoopAll {
 				p.Next()
 				p.completed = false
 			}
-		}
-		if changed {
-			e.SetComponent(p)
 		}
 	}
 

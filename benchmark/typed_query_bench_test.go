@@ -54,7 +54,7 @@ func BenchmarkTypedQuery2Write(b *testing.B) {
 			for range b.N {
 				for _, row := range query.Execute() {
 					row.A.Position.X += row.B.Radii.X
-					row.TouchA()
+					row.MarkChanged()
 				}
 			}
 		})
@@ -75,15 +75,13 @@ func BenchmarkQuery2Write(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{}, spr.Primitive{})
+			query := core.NewQuery(world).Require(core.Transform{}, spr.Primitive{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
 				for e := range query.Execute() {
 					p, _ := e.Component[spr.Primitive]()
-					e.Update(func(t *core.Transform) {
-						t.Position.X += p.Radii.X
-					})
+					e.ComponentPtr[core.Transform]().Position.X += p.Radii.X
 				}
 			}
 		})

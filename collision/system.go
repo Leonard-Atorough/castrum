@@ -140,14 +140,12 @@ func (s *system) reconcileContacts(world *core.World) error {
 	}
 
 	s.attachEntities = s.attachEntities[:0]
-	s.orphanNoTransf.Each(func(e core.Entity, _ *Contacts, _ *Collider) bool {
+	for e := range s.orphanNoTransf.Execute() {
 		s.attachEntities = append(s.attachEntities, e)
-		return true
-	})
-	s.orphanNoColl.Each(func(e core.Entity, _ *Contacts) bool {
+	}
+	for e := range s.orphanNoColl.Execute() {
 		s.attachEntities = append(s.attachEntities, e)
-		return true
-	})
+	}
 	{
 		for _, entity := range s.attachEntities {
 			if err := entity.RemoveComponent[Contacts](world); err != nil {

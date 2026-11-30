@@ -141,7 +141,7 @@ func BenchmarkQuery1(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{})
+			query := core.NewQuery(world).Require(core.Transform{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -167,7 +167,7 @@ func BenchmarkQuery2(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{}, spr.Primitive{})
+			query := core.NewQuery(world).Require(core.Transform{}, spr.Primitive{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -195,7 +195,7 @@ func BenchmarkQuery3(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{}, spr.Primitive{}, benchTag{})
+			query := core.NewQuery(world).Require(core.Transform{}, spr.Primitive{}, benchTag{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -225,7 +225,7 @@ func BenchmarkQueryWhere(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	query := core.NewQuery(world).With(core.Transform{}, spr.Sprite{}, spr.Primitive{}).Where(func(e core.Entry) bool {
+	query := core.NewQuery(world).Require(core.Transform{}, spr.Sprite{}, spr.Primitive{}).Where(func(e core.Entry) bool {
 		p, ok := e.Component[spr.Primitive]()
 		return ok && p.Shape != spr.ShapeNone
 	})
@@ -258,7 +258,7 @@ func BenchmarkQueryConstruct(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		query := core.NewQuery(world).With(core.Transform{}, spr.Sprite{})
+		query := core.NewQuery(world).Require(core.Transform{}, spr.Sprite{})
 		for e := range query.Execute() {
 			sinkEnt = e.ID()
 		}

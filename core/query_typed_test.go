@@ -136,11 +136,11 @@ func TestTypedQueryChangedWatermark(t *testing.T) {
 	w.AdvanceTick()
 	for _, row := range writers.Execute() {
 		row.A.X += 1
-		row.TouchB() // trackHealth is the tracked type
+		row.MarkChanged()
 	}
 	w.AdvanceTick()
 	if n := count(); n != 1 {
-		t.Fatalf("pass after write+TouchB matched %d rows, want 1", n)
+		t.Fatalf("pass after write+MarkChanged matched %d rows, want 1", n)
 	}
 	w.AdvanceTick()
 	if n := count(); n != 0 {

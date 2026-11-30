@@ -55,45 +55,6 @@ func (e Entry) Entity() Entity {
 	return NewEntity(e.entityID)
 }
 
-// SetComponent overwrites the visited entity's component of type T. The entity
-// must have T and T must not be excluded with [Query.Except]; otherwise it
-// panics. The write bypasses [Validatable]. If T implements [TrackChanges], it
-// stamps the row with the [World.Tick] captured at the start of the pass.
-func (e Entry) SetComponent[T any](value T) {
-	e.checkLive()
-	typ := reflect.TypeFor[T]()
-	col := e.view[T]()
-	if col == nil {
-		panic(fmt.Sprintf("castrum: Entry.Set: type %v is not available on this entry (absent or excluded with Except)", typ))
-	}
-	col[e.index] = value
-	e.pass.arch.StampChanged(typ, e.index, e.pass.tick)
-}
-
-// Update applies fn to the visited entity's component of type T and writes
-// the result back. The entity must have T and T must not be excluded with
-// [Query.Except]; otherwise it panics. Like [Entry.SetComponent], the write
-// bypasses [Validatable] and stamps the row's change tick when T implements
-// [TrackChanges].
-func (e Entry) Update[T any](fn func(*T)) {
-	e.checkLive()
-	typ := reflect.TypeFor[T]()
-	view := e.view[T]()
-	var value T
-
-	if view == nil {
-		panic(fmt.Sprintf("castrum: Entry.Update: type %v is not available on this entry (absent or excluded with Except)", typ))
-	}
-	if e.index >= len(view) {
-		panic(fmt.Sprintf("castrum: Entry.Update: row %d is out of range for type %v", e.index, typ))
-	}
-
-	value = view[e.index]
-	fn(&value)
-	view[e.index] = value
-	e.pass.arch.StampChanged(typ, e.index, e.pass.tick)
-}
-
 // ChangedOn returns the world change ticks at which the visited entity's
 // component of type T was added and most recently written. The entity must
 // have T and T must not be excluded with [Query.Except], and T must implement
@@ -127,7 +88,7 @@ func (e Entry) Component[T any]() (T, bool) {
 // ComponentPtr returns a pointer to the visited entity's component of type T
 // for in-place reads and writes, or nil if the entity lacks T or T is excluded
 // with [Query.Except]. Writes through the pointer are not stamped; use
-// [Entry.Update] or [Entry.MarkChanged] when change detection matters.
+// [Entry.MarkChanged] when change detection matters.
 func (e Entry) ComponentPtr[T any]() *T {
 	e.checkLive()
 	view := e.view[T]()
@@ -138,7 +99,7 @@ func (e Entry) ComponentPtr[T any]() *T {
 }
 
 // MarkChanged stamps the row's change tick for component type T, as if T were
-// written through [Entry.SetComponent] or [Entry.Update]. It panics if T is
+// written through [Entry.ComponentPtr]. It panics if T is
 // not available on this entry.
 func (e Entry) MarkChanged[T any]() {
 	e.checkLive()
@@ -150,14 +111,14 @@ func (e Entry) MarkChanged[T any]() {
 }
 
 // Query selects entities by component presence and optional predicates.
-// Configure it with [Query.With], [Query.Without], [Query.Except],
+// Configure it with [Query.Require], [Query.Without], [Query.Except],
 // [Query.Where], [Query.Added], and [Query.Changed], then iterate its results
 // with [Query.Execute]. Filter changes between passes take effect on the next
 // execution.
 //
 // Each entry exposes every component of its entity except types excluded with
 // [Query.Except]. Added and Changed compare component change ticks of the
-// [Query.With] types against this query's watermark, independently of other
+// [Query.Require] types against this query's watermark, independently of other
 // queries. On the first pass, the change filters admit every row; other
 // filters still apply. Keep change-detection queries across ticks so their
 // watermark is retained.
@@ -184,18 +145,18 @@ func NewQuery(world *World) *Query {
 	return &Query{world: world}
 }
 
-// With adds component types that an entity must have to match. Pass zero
-// values as type markers; nil and pointer values cause a panic. With only
+// Require adds component types that an entity must have to match. Pass zero
+// values as type markers; nil and pointer values cause a panic. Require only
 // selects matches; entry component access is not limited to these types, use
 // [Query.Except] to hide columns.
-func (q *Query) With(components ...any) *Query {
+func (q *Query) Require(components ...any) *Query {
 	for _, c := range components {
 		typ := reflect.TypeOf(c)
 		if typ == nil {
-			panic("castrum: With: cannot provide nil type to query, component types must be non-nil")
+			panic("castrum: Require: cannot provide nil type to query, component types must be non-nil")
 		}
 		if typ.Kind() == reflect.Pointer {
-			panic("castrum: With: pointer types are not allowed, component types must be non-pointer")
+			panic("castrum: Require: pointer types are not allowed, component types must be non-pointer")
 		}
 		q.with = append(q.with, typ)
 		q.matchValid = false
@@ -245,14 +206,14 @@ func (q *Query) Except(components ...any) *Query {
 // Where sets a predicate that an entity must satisfy to match, replacing any
 // previous predicate. It runs for each candidate on every pass and can access
 // any of the entity's components through [Entry.Component], except types
-// excluded with [Query.Except]. Use [Query.With] or [Query.Without] for
+// excluded with [Query.Except]. Use [Query.Require] or [Query.Without] for
 // component-presence filters.
 func (q *Query) Where(predicate func(e Entry) bool) *Query {
 	q.where = predicate
 	return q
 }
 
-// Added filters matches to entities whose component of one of the [Query.With]
+// Added filters matches to entities whose component of one of the [Query.Require]
 // types was added after the tick of this query's last [Query.Execute] pass.
 // At least one With type must implement [TrackChanges]; other With types are ignored by
 // the filter, and a With set with no tracked type causes a panic.
@@ -264,7 +225,7 @@ func (q *Query) Added() *Query {
 }
 
 // Changed filters matches to entities whose component of one of the
-// [Query.With] types was written after the tick of this query's last
+// [Query.Require] types was written after the tick of this query's last
 // [Query.Execute] pass; additions count as changes. At least one With type
 // must implement [TrackChanges]; other With types are ignored by the filter, and a With set
 // with no tracked type causes a panic.
@@ -286,7 +247,7 @@ func (q *Query) requireTrackedWith(filter string) {
 			return
 		}
 	}
-	panic(fmt.Sprintf("castrum: %s: no type in With implements TrackChanges", filter))
+	panic(fmt.Sprintf("castrum: %s: no type in Require implements TrackChanges", filter))
 }
 
 func (q *Query) matchesChange(a *ecs.Archetype, index int) bool {

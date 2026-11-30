@@ -55,7 +55,7 @@ func BenchmarkQueryChanged(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(benchTracked{}).Changed()
+			query := core.NewQuery(world).Require(benchTracked{}).Changed()
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -82,7 +82,7 @@ func BenchmarkQueryChangedWithWrite(b *testing.B) {
 				}
 				pool = append(pool, e)
 			}
-			query := core.NewQuery(world).With(benchTracked{}).Changed()
+			query := core.NewQuery(world).Require(benchTracked{}).Changed()
 			for range query.Execute() {
 				sinkI++
 			}
