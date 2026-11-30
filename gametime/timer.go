@@ -249,7 +249,7 @@ type timerSystem struct {
 
 func (s *timerSystem) Update(ctx *core.Context) error {
 	if s.timers == nil {
-		s.timers = core.NewQuery(ctx.World).With(Timer{})
+		s.timers = core.NewQuery(ctx.World).Require(Timer{})
 	}
 	if s.groups == nil {
 		groups, err := ctx.World.Resource[*Groups]()
@@ -271,58 +271,60 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 		if groupErr != nil {
 			break
 		}
-		e.Update(func(t *Timer) {
-			if t.HasCompleted() {
-				t.Running = false
-				return
-			}
-			if !t.Running {
-				return
+		t := e.ComponentPtr[Timer]()
+		if t == nil {
+			continue
+		}
+		if t.HasCompleted() {
+			t.Running = false
+			continue
+		}
+		if !t.Running {
+			continue
+		}
+
+		dt := ctx.DeltaTime
+		if t.Group != "" {
+			if s.groups.Paused(t.Group) {
+				continue
 			}
 
-			dt := ctx.DeltaTime
-			if t.Group != "" {
-				if s.groups.Paused(t.Group) {
-					return
+			scale := s.groups.Scale(t.Group)
+			if scale != 1 {
+				contribution := float64(dt) * scale
+				if math.IsNaN(contribution) || math.IsInf(contribution, 0) ||
+					contribution >= -float64(math.MinInt64) || contribution < float64(math.MinInt64) {
+					groupErr = fmt.Errorf("timer group %q scale %v: tick contribution %v is not representable",
+						t.Group, scale, contribution)
+					continue
 				}
-
-				scale := s.groups.Scale(t.Group)
-				if scale != 1 {
-					contribution := float64(dt) * scale
-					if math.IsNaN(contribution) || math.IsInf(contribution, 0) ||
-						contribution >= -float64(math.MinInt64) || contribution < float64(math.MinInt64) {
-						groupErr = fmt.Errorf("timer group %q scale %v: tick contribution %v is not representable",
-							t.Group, scale, contribution)
-						return
-					}
-					dt = time.Duration(contribution)
-				}
+				dt = time.Duration(contribution)
 			}
+		}
 
-			if dt >= t.Duration-t.Elapsed {
-				t.CompletedOn = ctx.Tick
-				if t.Repeating {
-					// Reduce before adding so valid completions cannot overflow.
-					elapsed, step := t.Elapsed%t.Duration, dt%t.Duration
-					if step >= t.Duration-elapsed {
-						t.Elapsed = step - (t.Duration - elapsed)
-					} else {
-						t.Elapsed = elapsed + step
-						if t.Elapsed < 0 {
-							t.Elapsed += t.Duration
-						}
-					}
+		if dt >= t.Duration-t.Elapsed {
+			t.CompletedOn = ctx.Tick
+			if t.Repeating {
+				// Reduce before adding so valid completions cannot overflow.
+				elapsed, step := t.Elapsed%t.Duration, dt%t.Duration
+				if step >= t.Duration-elapsed {
+					t.Elapsed = step - (t.Duration - elapsed)
 				} else {
-					t.Elapsed = t.Duration
-					t.Running = false
+					t.Elapsed = elapsed + step
+					if t.Elapsed < 0 {
+						t.Elapsed += t.Duration
+					}
 				}
 			} else {
-				t.Elapsed += dt
+				t.Elapsed = t.Duration
+				t.Running = false
 			}
-			if t.CompletedOn == ctx.Tick {
-				s.hub.Emit(Completed{Entity: e.Entity(), Tick: ctx.Tick})
-			}
-		})
+		} else {
+			t.Elapsed += dt
+		}
+		if t.CompletedOn == ctx.Tick {
+			s.hub.Emit(Completed{Entity: e.Entity(), Tick: ctx.Tick})
+		}
 	}
 	return groupErr
 }

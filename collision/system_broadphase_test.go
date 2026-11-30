@@ -135,7 +135,7 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 			for e := range sys.ensure.Execute() {
 				t.Errorf("collider-only entity %d is eligible for transient Contacts", e.ID())
 			}
-			for e := range core.NewQuery(world).With(Contacts{}).Execute() {
+			for e := range core.NewQuery(world).Require(Contacts{}).Execute() {
 				t.Errorf("collider-only entity %d received Contacts", e.ID())
 			}
 		})

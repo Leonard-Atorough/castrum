@@ -53,7 +53,7 @@ func writeArity(b *strings.Builder, n int) {
 	row := fmt.Sprintf("Row%d", n)
 	query := fmt.Sprintf("Query%d", n)
 
-	var fields, rowInit, cols, tickFill, whereParams, whereCall, touch, mark strings.Builder
+	var fields, rowInit, cols, tickFill, whereParams, whereCall, mark strings.Builder
 	typeRefs := make([]string, n)
 	for i, l := range ls {
 		fmt.Fprintf(&fields, "\t// %s points to the component of type %s in this row.\n\t%s *%s\n", l, l, l, l)
@@ -62,21 +62,15 @@ func writeArity(b *strings.Builder, n int) {
 		fmt.Fprintf(&tickFill, "\t\t\t\tq.base.tickCols[%d] = tickCols{added: arch.AddedTicks(types[%d]), changed: arch.ChangedTicks(types[%d])}\n", i, i, i)
 		fmt.Fprintf(&whereParams, ", %s *%s", strings.ToLower(l), l)
 		fmt.Fprintf(&whereCall, "&col%s[index], ", l)
-		fmt.Fprintf(&touch, "// Touch%s stamps the current pass tick on the component of type %s when it implements [TrackChanges].\nfunc (r %s[%s]) Touch%s() { r.arch.StampChanged(reflect.TypeFor[%s](), r.idx, r.tick) }\n\n", l, l, row, args, l, l)
 		fmt.Fprintf(&mark, "\tr.arch.StampChanged(reflect.TypeFor[%s](), r.idx, r.tick)\n", l)
 		typeRefs[i] = fmt.Sprintf("reflect.TypeFor[%s]()", l)
 	}
 	whereSig := "ent Entity" + whereParams.String() // "ent Entity, a *A, b *B"
 	whereCallStr := "entity, " + strings.TrimSuffix(whereCall.String(), ", ")
 	rowInitStr := rowInit.String() // keeps the trailing ", " before arch
-	rowArgs := make([]string, n)
-	for i, l := range ls {
-		rowArgs[i] = "row." + l
-	}
 
 	fmt.Fprintf(b, "// %s[%s] is a typed row yielded by [%s]: pointers into the matched\n// archetype's columns, valid for the current pass.\ntype %s[%s] struct {\n%s\tarch *ecs.Archetype\n\tidx  int\n\ttick uint64\n}\n\n", row, params, query, row, params, fields.String())
 	fmt.Fprintf(b, "// MarkChanged stamps the current pass tick on every tracked component in the row.\nfunc (r %s[%s]) MarkChanged() {\n%s}\n\n", row, args, mark.String())
-	b.WriteString(touch.String())
 
 	fmt.Fprintf(b, "// %s[%s] selects entities with all specified component types and\n// iterates them as typed rows. Configure it with [%s.Without], [%s.Where],\n// [%s.Added], and [%s.Changed], then iterate with [%s.Execute]. Filter changes\n// between passes take effect on the next pass. Added and Changed filters admit all\n// candidates on the first pass and combine with OR.\ntype %s[%s] struct {\n\tbase  queryBase\n\twhere func(%s) bool\n}\n\n", query, params, query, query, query, query, query, query, params, whereSig)
 	fmt.Fprintf(b, "// New%s creates a query over [World] that requires all specified component types.\nfunc New%s[%s](w *World) *%s[%s] {\n\tq := &%s[%s]{}\n\tq.base.world = w\n\tq.base.with = []reflect.Type{%s}\n\tq.base.tickCols = make([]tickCols, %d)\n\treturn q\n}\n\n", query, query, params, query, args, query, args, strings.Join(typeRefs, ", "), n)
@@ -131,6 +125,5 @@ func (q *%s[%s]) Execute() iter.Seq2[Entity, %s[%s]] {
 
 `, row, query, args, row, args, row, args, cols.String(), tickFill.String(), whereCallStr, row, args, rowInitStr)
 
-	fmt.Fprintf(b, "// Each calls fn for each matching row until fn returns false.\nfunc (q *%s[%s]) Each(fn func(%s) bool) {\n\tfor e, row := range q.Execute() {\n\t\tif !fn(%s) {\n\t\t\tbreak\n\t\t}\n\t}\n}\n\n", query, args, whereSig, strings.Join(append([]string{"e"}, rowArgs...), ", "))
 	fmt.Fprintf(b, "// First returns the first matching row and whether a match exists. Like an\n// early-stopped [%s.Execute] pass, it advances the watermark.\nfunc (q *%s[%s]) First() (Entity, %s[%s], bool) {\n\tfor e, row := range q.Execute() {\n\t\treturn e, row, true\n\t}\n\treturn Entity{}, %s[%s]{}, false\n}\n\n", query, query, args, row, args, row, args)
 }

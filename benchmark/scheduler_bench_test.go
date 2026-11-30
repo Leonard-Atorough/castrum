@@ -52,13 +52,11 @@ func BenchmarkAdvanceSimpleSystem(b *testing.B) {
 			var moveQuery *core.Query
 			move := func(ctx *core.Context) error {
 				if moveQuery == nil {
-					moveQuery = core.NewQuery(ctx.World).With(core.Transform{})
+					moveQuery = core.NewQuery(ctx.World).Require(core.Transform{})
 				}
 				dt := ctx.DeltaTime.Seconds()
 				for e := range moveQuery.Execute() {
-					e.Update(func(t *core.Transform) {
-						t.Position.X += 10 * dt
-					})
+					e.ComponentPtr[core.Transform]().Position.X += 10 * dt
 				}
 				return nil
 			}
