@@ -9,7 +9,7 @@ Source on `main` follows the engine's development API. Release tags preserve sou
 | Project | What it teaches | What to try or observe | Before reading | Guide |
 | --- | --- | --- | --- | --- |
 | [Starter](../templates/starter) | Minimal project structure, input bindings, fixed-tick movement, and the runner | Move the blue square with WASD; use this as your project scaffold | Basic Go | [Starter instructions](../templates/starter/README.md) |
-| [Your first game](your-first-game) | A complete tutorial game combining movement, aiming, combat, audio, timers, and collision | Drive and aim the tank, survive enemy waves, and watch the score and reload display | Starter structure and basic entities/systems | [Your first game](../docs/unreleased/getting-started/your-first-game.md) |
+| [Your first game](your-first-game) | The capstone tutorial game: movement, aiming, combat, audio, timers, collision, camera, and a state machine with restart | Drive and aim the tank, survive enemy waves; SPACE starts and restarts runs | All getting-started chapters | [Your first game](../docs/unreleased/getting-started/your-first-game.md) |
 
 The tutorial is a complete game, not the shortest introduction to each API it uses. Use the focused examples below when you only need one feature.
 
