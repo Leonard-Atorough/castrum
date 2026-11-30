@@ -124,15 +124,15 @@ type Archetype struct {
 	archetypeID
 	key       key
 	entityIDs []EntityID
-	columns   map[reflect.Type][]any
+	columns   map[reflect.Type]reflect.Value
 	tracks    map[reflect.Type]*changeTicks
 }
 
 func newArchetype(id archetypeID, key key) *Archetype {
-	columns := make(map[reflect.Type][]any, len(key))
+	columns := make(map[reflect.Type]reflect.Value, len(key))
 	var tracks map[reflect.Type]*changeTicks
 	for _, typ := range key {
-		columns[typ] = make([]any, 0, initialColumnCapacity)
+		columns[typ] = newColumn(typ, initialColumnCapacity)
 		if isTracked(typ) {
 			if tracks == nil {
 				tracks = make(map[reflect.Type]*changeTicks, len(key))
@@ -176,7 +176,7 @@ func (a *Archetype) Len() int {
 func (a *Archetype) insertEntity(entityID EntityID) int {
 	a.entityIDs = append(a.entityIDs, entityID)
 	for typ, col := range a.columns {
-		a.columns[typ] = append(col, nil)
+		a.columns[typ] = appendZero(col, typ)
 	}
 	for _, tr := range a.tracks {
 		tr.added = append(tr.added, 0)
@@ -189,10 +189,7 @@ func (a *Archetype) insertEntities(entityIDs []EntityID) int {
 	start := len(a.entityIDs)
 	a.entityIDs = append(a.entityIDs, entityIDs...)
 	for typ, col := range a.columns {
-		oldLen := len(col)
-		col = slices.Grow(col, len(entityIDs))
-		col = col[:oldLen+len(entityIDs)]
-		a.columns[typ] = col
+		a.columns[typ] = appendZeros(col, typ, len(entityIDs))
 	}
 	for _, tr := range a.tracks {
 		oldLen := len(tr.added)
@@ -217,11 +214,7 @@ func (a *Archetype) removeEntity(index int) (movedID EntityID, moved bool) {
 	a.entityIDs = a.entityIDs[:lastIndex]
 
 	for typ, col := range a.columns {
-		if index != lastIndex {
-			col[index] = col[lastIndex]
-		}
-		col[lastIndex] = nil
-		a.columns[typ] = col[:lastIndex]
+		a.columns[typ] = swapRemove(col, typ, index, lastIndex)
 	}
 	for _, tr := range a.tracks {
 		if index != lastIndex {
@@ -285,37 +278,38 @@ func (a *Archetype) setTicks(typ reflect.Type, index int, pair tickPair) {
 }
 
 func (a *Archetype) setComponent(index int, typ reflect.Type, value any) bool {
-	if index < 0 {
-		return false
-	}
 	col, ok := a.columns[typ]
-	if !ok || index >= len(col) {
+	if !ok || index < 0 || index >= col.Len() {
 		return false
 	}
 	valueType := reflect.TypeOf(value)
 	if valueType == nil || !valueType.AssignableTo(typ) {
 		return false
 	}
-	col[index] = value
+	col.Index(index).Set(reflect.ValueOf(value))
 	return true
 }
 
-func (a *Archetype) component(index int, typ reflect.Type) any {
-	if index < 0 {
-		return nil
-	}
+// hasComponent reports whether the row has a stored value for typ, without
+// boxing it.
+func (a *Archetype) hasComponent(index int, typ reflect.Type) bool {
 	col, ok := a.columns[typ]
-	if !ok || index >= len(col) {
-		return nil
-	}
-	return col[index]
+	return ok && index >= 0 && index < col.Len()
 }
 
-// Column returns the backing slice for typ, or nil if the type is absent.
-// The slice aliases archetype storage; do not append to it or retain it across
-// structural changes, which may move rows or reallocate the column. Writes
-// to tracked components must also call [Archetype.StampChanged].
-func (a *Archetype) Column(typ reflect.Type) []any {
+func (a *Archetype) component(index int, typ reflect.Type) any {
+	if !a.hasComponent(index, typ) {
+		return nil
+	}
+	return a.columns[typ].Index(index).Interface()
+}
+
+// Column returns the typed slice backing typ, or an invalid Value if the type
+// is absent. Use [TypedView] for a typed view. The column aliases archetype
+// storage; do not retain it across structural changes, which may move rows or
+// reallocate the column. Writes to tracked components must also call
+// [Archetype.StampChanged].
+func (a *Archetype) Column(typ reflect.Type) reflect.Value {
 	return a.columns[typ]
 }
 

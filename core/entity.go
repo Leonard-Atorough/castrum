@@ -35,12 +35,7 @@ func (e Entity) ID() EntityID {
 // Component returns the entity's component of type T. It reports false if
 // the entity does not exist or has no component of that type.
 func (e Entity) Component[T any](w *World) (T, bool) {
-	value, ok := w.archetypes.Component(e.id, reflect.TypeFor[T]())
-	if !ok {
-		var zero T
-		return zero, false
-	}
-	return value.(T), true
+	return w.archetypes.ComponentAs[T](e.id)
 }
 
 // HasComponent reports whether the entity has a component of type T. A

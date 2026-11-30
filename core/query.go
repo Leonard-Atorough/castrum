@@ -17,7 +17,7 @@ import (
 type Entry struct {
 	entityID EntityID
 	index    int
-	columns  map[reflect.Type][]any
+	columns  map[reflect.Type]reflect.Value
 	pass     *queryPass
 }
 
@@ -51,11 +51,11 @@ func (e Entry) Entity() Entity {
 func (e Entry) SetComponent[T any](value T) {
 	e.checkLive()
 	typ := reflect.TypeFor[T]()
-	column, ok := e.columns[typ]
+	col, ok := e.columns[typ]
 	if !ok {
 		panic(fmt.Sprintf("castrum: Entry.Set: type %v was not listed in With", typ))
 	}
-	column[e.index] = value
+	ecs.TypedView[T](col)[e.index] = value
 	e.pass.arch.StampChanged(typ, e.index, e.pass.tick)
 }
 
@@ -66,19 +66,20 @@ func (e Entry) SetComponent[T any](value T) {
 func (e Entry) Update[T any](fn func(*T)) {
 	e.checkLive()
 	typ := reflect.TypeFor[T]()
-	column, ok := e.columns[typ]
+	col, ok := e.columns[typ]
 	var value T
 
 	if !ok {
 		panic(fmt.Sprintf("castrum: Entry.Update: type %v was not listed in With", typ))
 	}
-	if e.index >= len(column) {
+	view := ecs.TypedView[T](col)
+	if e.index >= len(view) {
 		panic(fmt.Sprintf("castrum: Entry.Update: row %d is out of range for type %v", e.index, typ))
 	}
 
-	value = column[e.index].(T)
+	value = view[e.index]
 	fn(&value)
-	column[e.index] = value
+	view[e.index] = value
 	e.pass.arch.StampChanged(typ, e.index, e.pass.tick)
 }
 
@@ -104,13 +105,17 @@ func (e Entry) ChangedOn[T any]() (added, changed uint64) {
 // false for types not listed in [Query.With], even if the entity has them.
 func (e Entry) Component[T any]() (T, bool) {
 	e.checkLive()
-	v, ok := e.columns[reflect.TypeFor[T]()]
-	if !ok || e.index >= len(v) {
+	col, ok := e.columns[reflect.TypeFor[T]()]
+	if !ok {
 		var zero T
 		return zero, false
 	}
-	val, ok := v[e.index].(T)
-	return val, ok
+	view := ecs.TypedView[T](col)
+	if e.index >= len(view) {
+		var zero T
+		return zero, false
+	}
+	return view[e.index], true
 }
 
 // Query selects entities by component presence and optional predicates.
@@ -132,7 +137,7 @@ type Query struct {
 	changed bool
 
 	matches    []*ecs.Archetype
-	columns    map[reflect.Type][]any
+	columns    map[reflect.Type]reflect.Value
 	pass       queryPass
 	generation uint64
 	matchValid bool
@@ -145,7 +150,7 @@ type Query struct {
 func NewQuery(world *World) *Query {
 	return &Query{
 		world:   world,
-		columns: make(map[reflect.Type][]any),
+		columns: make(map[reflect.Type]reflect.Value),
 	}
 }
 

@@ -474,7 +474,7 @@ func TestEntryUpdateOutOfRangeMessage(t *testing.T) {
 	mustQueryEntity(t, w, queryPos{X: 1})
 	stale := Entry{
 		index:   99,
-		columns: map[reflect.Type][]any{reflect.TypeFor[queryPos](): {queryPos{X: 1}}},
+		columns: map[reflect.Type]reflect.Value{reflect.TypeFor[queryPos](): reflect.ValueOf([]queryPos{{X: 1}})},
 		pass:    &queryPass{world: w, structVersion: w.archetypes.StructVersion()},
 	}
 	defer func() {

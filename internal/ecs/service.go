@@ -136,7 +136,7 @@ func (s *Service) Create(entityID EntityID, types []reflect.Type, values []any) 
 	arch := s.store.getOrCreate(types...)
 	index := arch.insertEntity(entityID)
 	for i, t := range types {
-		arch.columns[t][index] = values[i]
+		arch.setComponent(index, t, values[i])
 		arch.stampAdded(t, index, s.tick)
 	}
 	s.locations[entityID] = Location{
@@ -179,9 +179,10 @@ func (s *Service) CreateBatch(ids []EntityID, types []reflect.Type, values []any
 	start := arch.insertEntities(ids)
 	end := start + len(ids)
 	for j, t := range types {
-		col := arch.columns[t]
+		rv := arch.columns[t]
+		v := reflect.ValueOf(values[j])
 		for i := start; i < end; i++ {
-			col[i] = values[j]
+			rv.Index(i).Set(v)
 		}
 		arch.stampAddedRange(t, start, end, s.tick)
 	}
@@ -427,6 +428,26 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 	}
 }
 
+// ComponentAs returns the value of type T on entityID. It reports false if
+// the entity or component does not exist. Unlike [Service.Component] it does
+// not box the value.
+func (s *Service) ComponentAs[T any](entityID EntityID) (T, bool) {
+	var zero T
+	loc, exists := s.locations[entityID]
+	if !exists {
+		return zero, false
+	}
+	arch, ok := s.store.get(loc.ArchetypeID)
+	if !ok {
+		return zero, false
+	}
+	view := TypedView[T](arch.columns[reflect.TypeFor[T]()])
+	if loc.Index < 0 || loc.Index >= len(view) {
+		return zero, false
+	}
+	return view[loc.Index], true
+}
+
 // Component returns the value of type t on entityID. It reports false if the
 // entity or component does not exist.
 func (s *Service) Component(entityID EntityID, t reflect.Type) (any, bool) {
@@ -450,7 +471,7 @@ func (s *Service) HasComponent(entityID EntityID, t reflect.Type) bool {
 		return false
 	}
 
-	return arch.component(loc.Index, t) != nil
+	return arch.hasComponent(loc.Index, t)
 }
 
 // SetComponent replaces the value of an existing component on entityID.
@@ -470,7 +491,7 @@ func (s *Service) SetComponent(entityID EntityID, t reflect.Type, value any) err
 	if err := validateComponent(value); err != nil {
 		return err
 	}
-	if arch.component(loc.Index, t) == nil {
+	if !arch.hasComponent(loc.Index, t) {
 		return fmt.Errorf("component of type %v not found for entity with ID %d", t, entityID)
 	}
 
