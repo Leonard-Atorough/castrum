@@ -8,7 +8,6 @@ package audio
 import (
 	"fmt"
 	"math"
-	"slices"
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
@@ -149,16 +148,18 @@ type Player struct {
 	Settings Settings
 	// Paused holds playback independently of the mixer's pause.
 	Paused bool
+	// Index is the zero-based index of the selected track in [Player.Source].
+	// Changing it restarts the selected track on the next sync. An out-of-range
+	// index errors on the next sync.
+	Index int
 
-	completed        bool
-	source           Source
-	current          int
-	selectionVersion uint64
-	restarts         uint64
-	syncedRestarts   uint64
-	syncedAudio      asset.ID
-	syncedSelection  uint64
-	synced           bool
+	completed      bool
+	source         Source
+	syncedIndex    int
+	restarts       uint64
+	syncedRestarts uint64
+	syncedAudio    asset.ID
+	synced         bool
 }
 
 // NewPlayer returns a player with the first track selected.
@@ -199,14 +200,11 @@ func (p Player) Completed() bool { return p.completed }
 // It returns an empty ID for a player with no tracks or an out-of-range
 // selection instead of panicking.
 func (p Player) Current() asset.ID {
-	if p.current < 0 || p.current >= len(p.source.tracks) {
+	if p.Index < 0 || p.Index >= len(p.source.tracks) {
 		return ""
 	}
-	return p.source.At(p.current)
+	return p.source.At(p.Index)
 }
-
-// Index returns the selected track's index in the source.
-func (p Player) Index() int { return p.current }
 
 // Restart selects the first track, clears completion and the player's pause,
 // and requests a restart on the next audio system update. A mixer-wide pause
@@ -214,100 +212,45 @@ func (p Player) Index() int { return p.current }
 func (p *Player) Restart() {
 	p.completed = false
 	p.Paused = false
-	p.current = 0
+	p.Index = 0
 	p.restarts++
 }
 
-// Next selects the next track, wrapping to the first, and requests a restart.
-// It does nothing for a player with no tracks.
+// Next selects the next track, wrapping to the first. Changing the selection
+// restarts the track on the next sync. It does nothing for a player with no
+// tracks.
 func (p *Player) Next() {
 	if len(p.source.tracks) == 0 {
 		return
 	}
-	p.current = (p.current + 1) % len(p.source.tracks)
-	p.selectionVersion++
+	p.Index = (p.Index + 1) % len(p.source.tracks)
 }
 
-// Prev selects the previous track, wrapping to the last, and requests a restart.
-// It does nothing for a player with no tracks.
+// Prev selects the previous track, wrapping to the last. Changing the
+// selection restarts the track on the next sync. It does nothing for a player
+// with no tracks.
 func (p *Player) Prev() {
 	if len(p.source.tracks) == 0 {
 		return
 	}
-	p.current = (p.current - 1 + len(p.source.tracks)) % len(p.source.tracks)
-	p.selectionVersion++
+	p.Index = (p.Index - 1 + len(p.source.tracks)) % len(p.source.tracks)
 }
 
-// Seek selects track i and requests a restart. The index selects a track, not
-// a position within one. It returns an error without changing the selection
-// if i is out of range.
-func (p *Player) Seek(i int) error {
-	if i >= 0 && i < len(p.source.tracks) {
-		p.current = i
-		p.selectionVersion++
-		return nil
-	}
-	return fmt.Errorf("audio: index out of range")
-}
-
-// SetSource replaces the source, selects its first track, and requests a
-// restart. It returns an error without changing the player if src is invalid.
+// SetSource replaces the source and selects its first track. Playback
+// continues from its current position when the new source starts with the
+// track the audio system last synced; otherwise the play restarts from the
+// beginning. A completed play always restarts. It returns an error without
+// changing the player if src is invalid.
 func (p *Player) SetSource(src Source) error {
 	err := src.Validate()
 	if err != nil {
 		return err
 	}
+	if p.completed && p.syncedAudio == src.At(0) {
+		p.restarts++
+	}
 	p.source = src
-	p.current = 0
-	p.selectionVersion++
-	return nil
-}
-
-// Append adds a track after the existing sequence. It returns an error
-// without changing the player if id is empty.
-func (p *Player) Append(id asset.ID) error {
-	if id == "" {
-		return fmt.Errorf("audio: track is empty")
-	}
-	p.source.tracks = append(slices.Clone(p.source.tracks), id)
-	return nil
-}
-
-// Insert adds a track at i, preserving the current selection. It returns an
-// error without changing the player if id is empty or i is negative or greater
-// than the source length.
-func (p *Player) Insert(i int, id asset.ID) error {
-	if i < 0 || i > len(p.source.tracks) {
-		return fmt.Errorf("audio: index out of range")
-	}
-	if id == "" {
-		return fmt.Errorf("audio: track is empty")
-	}
-	if len(p.source.tracks) > 0 && i <= p.current {
-		p.current++
-	}
-	p.source.tracks = slices.Insert(slices.Clone(p.source.tracks), i, id)
-	return nil
-}
-
-// Remove removes the track at i. Removing the selected track selects the next
-// track, or the previous one at the end, and requests a restart. It returns an
-// error if i is out of range or the source has only one track.
-func (p *Player) Remove(i int) error {
-	if i < 0 || i >= len(p.source.tracks) {
-		return fmt.Errorf("audio: index out of range")
-	}
-	if len(p.source.tracks) == 1 {
-		return fmt.Errorf("audio: cannot remove the final track")
-	}
-	selected := i == p.current
-	p.source.tracks = slices.Delete(slices.Clone(p.source.tracks), i, i+1)
-	if i < p.current || p.current >= len(p.source.tracks) {
-		p.current--
-	}
-	if selected {
-		p.selectionVersion++
-	}
+	p.Index = 0
 	return nil
 }
 
