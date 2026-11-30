@@ -148,7 +148,8 @@ func TestNewPlayerValidation(t *testing.T) {
 		{name: "default settings", source: Track("sound"), settings: DefaultSettings()},
 		{name: "empty source", settings: DefaultSettings(), wantErr: true},
 		{name: "empty track ID", source: Tracks("a", ""), settings: DefaultSettings(), wantErr: true},
-		{name: "zero volume", source: Track("sound"), wantErr: true},
+		{name: "zero volume", source: Track("sound")},
+		{name: "negative volume", source: Track("sound"), settings: Settings{Volume: -0.1}, wantErr: true},
 		{name: "nan volume", source: Track("sound"), settings: Settings{Volume: math.NaN()}, wantErr: true},
 		{name: "infinite rate", source: Track("sound"), settings: Settings{Volume: 1, PlaybackMultiplier: math.Inf(1)}, wantErr: true},
 		{name: "invalid loop", source: Track("sound"), settings: Settings{Volume: 1, Loop: LoopMode(99)}, wantErr: true},
@@ -276,7 +277,7 @@ func TestPlayerJSONRoundTrip(t *testing.T) {
 		{"unknown attenuation", `{"settings":{"volume":1,"attenuation":"bogus"},"index":0,"source":["a"]}`},
 		{"out of range index", `{"settings":{"volume":1},"index":5,"source":["a"]}`},
 		{"empty tracks", `{"settings":{"volume":1},"index":0,"source":[]}`},
-		{"invalid volume", `{"settings":{"volume":0},"index":0,"source":["a"]}`},
+		{"invalid volume", `{"settings":{"volume":1.5},"index":0,"source":["a"]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var invalid Player

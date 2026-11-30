@@ -1,5 +1,5 @@
-// Command mixing demonstrates master/group volume and global pause policies.
-// Music holds during a global pause; OneShot effects continue through it.
+// Command mixing demonstrates mixer buses, fades, pause policies, and
+// per-player balance.
 //
 // Run from this directory:
 //
@@ -8,9 +8,9 @@ package main
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/Leonard-Atorough/castrum"
-	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/audio"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/debug"
@@ -19,7 +19,12 @@ import (
 	"github.com/Leonard-Atorough/castrum/input"
 )
 
-const volumeSpeed = 0.5
+const (
+	musicBus   = audio.BusName("music")
+	volumeAdj  = 0.5
+	balanceAdj = 0.5
+	fadeOver   = 3 * time.Second
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -32,64 +37,76 @@ func run() error {
 		castrum.WithTitle("castrum - audio mixing"),
 		castrum.WithFilesystem(audioassets.Files),
 	)
-	runner := ebitrun.New(ebitrun.WithDebugOverlay())
-	if _, err := g.World().MustResource[*asset.Loader]().Load[asset.AudioData](audioassets.Magic); err != nil {
-		return err
-	}
-	p, err := audio.NewPlayer(
-		audio.Track(audioassets.Music),
-		audio.Settings{Load: audio.LoadStream, Loop: audio.LoopTrack, Bus: audio.BusName("music"), Pause: audio.PauseHolds, Volume: 1},
-	)
+	music, err := audio.NewPlayer(audio.Track(audioassets.StageSelect), audio.Settings{
+		Volume: 1, Load: audio.LoadStream, Loop: audio.LoopTrack,
+		Bus: musicBus, Pause: audio.PauseHolds,
+	})
 	if err != nil {
 		return err
 	}
-	if _, err := g.World().NewEntity(p); err != nil {
+	musicEntity, err := g.World().NewEntity(music)
+	if err != nil {
 		return err
 	}
-	mixer := g.World().MustResource[*audio.Mixer]()
 	panel := g.World().MustResource[*debug.Panel]()
-	panel.Status("controls", "UP/DOWN: master volume   LEFT/RIGHT: music bus   ENTER: pause   SPACE: play effect")
-	if err := g.AddSystem(core.PhaseFrame, "audio.mixing", mixingSystem(mixer, panel)); err != nil {
+	panel.Status("controls", "UP/DOWN: master   LEFT/RIGHT: music bus   Q/A: balance   F: fade music   ENTER: global pause   SPACE: effect (plays through pause)")
+	if err := g.AddSystem(core.PhaseFrame, "mixer controls", controls(
+		g.World().MustResource[*audio.Mixer](), musicEntity,
+	)); err != nil {
 		return err
 	}
-	runner.Run(g)
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 	return nil
 }
 
-func mixingSystem(mixer *audio.Mixer, panel *debug.Panel) core.SystemFunc {
+func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		current := ctx.World.MustResource[*input.Snapshot]()
-		panel.Status("mixer", fmt.Sprintf("master %3.0f%%   music %3.0f%%   sfx %3.0f%%   global pause: %t",
-			mixer.MasterVolume()*100, mixer.BusVolume("music")*100,
-			mixer.BusVolume("sfx")*100, mixer.AllPaused()))
-
-		step := volumeSpeed * ctx.DeltaTime.Seconds()
-		if current.KeyHeld(input.KeyArrowUp) {
-			if err := mixer.SetMasterVolume(mixer.MasterVolume() + step); err != nil {
-				return err
-			}
-		}
-		if current.KeyHeld(input.KeyArrowDown) {
-			if err := mixer.SetMasterVolume(mixer.MasterVolume() - step); err != nil {
-				return err
-			}
-		}
-		if current.KeyHeld(input.KeyArrowRight) {
-			if err := mixer.SetBusVolume(audio.BusName("music"), mixer.BusVolume(audio.BusName("music"))+step); err != nil {
-				return err
-			}
-		}
-		if current.KeyHeld(input.KeyArrowLeft) {
-			if err := mixer.SetBusVolume(audio.BusName("music"), mixer.BusVolume(audio.BusName("music"))-step); err != nil {
-				return err
-			}
+		step := volumeAdj * ctx.DeltaTime.Seconds()
+		switch {
+		case current.KeyHeld(input.KeyArrowUp):
+			mixer.SetMasterVolume(mixer.MasterVolume() + step)
+		case current.KeyHeld(input.KeyArrowDown):
+			mixer.SetMasterVolume(mixer.MasterVolume() - step)
+		case current.KeyHeld(input.KeyArrowRight):
+			mixer.SetBusVolume(musicBus, mixer.BusVolume(musicBus)+step)
+		case current.KeyHeld(input.KeyArrowLeft):
+			mixer.SetBusVolume(musicBus, mixer.BusVolume(musicBus)-step)
 		}
 		if current.KeyPressed(input.KeyEnter) {
 			mixer.ToggleAllPaused()
-			panel.Message("global pause toggled - music holds, effects play through")
+		}
+		if current.KeyPressed(input.KeyF) {
+			// The mixer owns the fade; no per-frame game code is involved.
+			target := 1.0
+			if mixer.BusVolume(musicBus) > 0.5 {
+				target = 0
+			}
+			if err := mixer.Fade(musicBus, target, fadeOver); err != nil {
+				return err
+			}
 		}
 		if current.KeyPressed(input.KeySpace) {
-			_, err := audio.OneShot(ctx.World, audio.Track(audioassets.Magic), audio.Settings{Pause: audio.PauseContinues, Volume: 1})
+			// PauseContinues plays the effect through a global pause, while
+			// the music holds because it opts for PauseHolds.
+			if _, err := audio.OneShot(ctx.World, audio.Track(audioassets.Hit00),
+				audio.Settings{Volume: 1, Pause: audio.PauseContinues}); err != nil {
+				return err
+			}
+		}
+		if err := music.Update(ctx.World, func(p *audio.Player) {
+			if current.KeyHeld(input.KeyQ) {
+				p.Settings.Balance += balanceAdj * ctx.DeltaTime.Seconds()
+			}
+			if current.KeyHeld(input.KeyA) {
+				p.Settings.Balance -= balanceAdj * ctx.DeltaTime.Seconds()
+			}
+			p.Settings.Balance = min(max(p.Settings.Balance, -1), 1)
+			panel := ctx.World.MustResource[*debug.Panel]()
+			panel.Status("mixer", fmt.Sprintf("master %3.0f%%   music %3.0f%%   global pause: %t",
+				mixer.MasterVolume()*100, mixer.BusVolume(musicBus)*100, mixer.AllPaused()))
+			panel.Status("player", fmt.Sprintf("balance %+.1f", p.Settings.Balance))
+		}); err != nil {
 			return err
 		}
 		return nil

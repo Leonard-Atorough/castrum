@@ -1,16 +1,30 @@
-// Package audioassets embeds the recordings shared by the audio examples.
-// Asset attribution is recorded in CREDITS.md at the repository root.
+// Package audioassets embeds the music loops and stings shared by the audio
+// examples. Asset attribution is recorded in CREDITS.md at the repository
+// root.
 package audioassets
 
 import "embed"
 
-// Files contains the sound effect and music track.
+// Files contains the music loops and stings.
 //
-//go:embed "Blade Recall Magic 02.wav" arpmedia-retro-arcade-game-music-577821.mp3
+//go:embed *.ogg
 var Files embed.FS
 
-// Magic is the eagerly loaded sound effect.
-const Magic = "Blade Recall Magic 02.wav"
+// Stage1 is the seamless explore loop.
+const Stage1 = "stage-1.ogg"
 
-// Music is the streamed music track.
-const Music = "arpmedia-retro-arcade-game-music-577821.mp3"
+// Stage2 is the seamless second-stage loop.
+const Stage2 = "stage-2.ogg"
+
+// BossFight is the seamless combat loop.
+const BossFight = "boss-fight.ogg"
+
+// StageSelect is the seamless menu loop.
+const StageSelect = "stage-select.ogg"
+
+// Hit00, Hit01, and Hit02 are short stings for fire-and-forget plays.
+const (
+	Hit00 = "jingle-hit-00.ogg"
+	Hit01 = "jingle-hit-01.ogg"
+	Hit02 = "jingle-hit-02.ogg"
+)

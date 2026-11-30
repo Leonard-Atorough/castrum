@@ -1,6 +1,4 @@
-// Command playback demonstrates eagerly cached OneShots and a persistent,
-// streamed music source. Space plays an effect; P pauses the music and R
-// restarts it. Each effect owns its playback and is reclaimed on completion.
+// Command playback demonstrates a persistent music player with live controls.
 //
 // Run from this directory:
 //
@@ -11,7 +9,6 @@ import (
 	"fmt"
 
 	"github.com/Leonard-Atorough/castrum"
-	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/audio"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/debug"
@@ -19,6 +16,8 @@ import (
 	audioassets "github.com/Leonard-Atorough/castrum/examples/audio"
 	"github.com/Leonard-Atorough/castrum/input"
 )
+
+const volumeSpeed = 0.5
 
 func main() {
 	if err := run(); err != nil {
@@ -31,53 +30,53 @@ func run() error {
 		castrum.WithTitle("castrum - audio playback"),
 		castrum.WithFilesystem(audioassets.Files),
 	)
-	runner := ebitrun.New(ebitrun.WithDebugOverlay())
-	// Register codecs through the runner before preloading. The first effect
-	// then has no decode latency; overlapping plays share cached PCM.
-	if _, err := g.World().MustResource[*asset.Loader]().Load[asset.AudioData](audioassets.Magic); err != nil {
-		return err
-	}
-	music, err := audio.NewPlayer(audio.Track(audioassets.Music), audio.Settings{
-		Volume: 1, Bus: audio.BusName("music"), Load: audio.LoadStream, Loop: audio.LoopTrack,
+	music, err := audio.NewPlayer(audio.Track(audioassets.StageSelect), audio.Settings{
+		Volume: 1, Load: audio.LoadStream, Loop: audio.LoopTrack,
 	})
 	if err != nil {
 		return err
 	}
-	entity, err := g.World().NewEntity(music)
+	musicEntity, err := g.World().NewEntity(music)
 	if err != nil {
 		return err
 	}
 	panel := g.World().MustResource[*debug.Panel]()
-	panel.Message("SPACE: play an eager OneShot   P: pause/resume music   R: restart music")
-	panel.Message("OneShots are reclaimed on completion; the music entity persists")
-	if err := g.AddSystem(core.PhaseFrame, "audio.playback", playbackSystem(entity, panel)); err != nil {
+	panel.Status("controls", "P: pause/resume   R: restart   UP/DOWN: volume")
+	if err := g.AddSystem(core.PhaseFrame, "music controls", controls(musicEntity, panel)); err != nil {
 		return err
 	}
-	runner.Run(g)
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 	return nil
 }
 
-func playbackSystem(music core.Entity, panel *debug.Panel) core.SystemFunc {
+func controls(music core.Entity, panel *debug.Panel) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		current := ctx.World.MustResource[*input.Snapshot]()
-		if current.KeyPressed(input.KeySpace) {
-			if _, err := audio.OneShot(ctx.World, audio.Track(audioassets.Magic), audio.DefaultSettings()); err != nil {
+		if current.KeyPressed(input.KeyP) || current.KeyPressed(input.KeyR) {
+			if err := music.Update(ctx.World, func(p *audio.Player) {
+				if current.KeyPressed(input.KeyP) {
+					p.Paused = !p.Paused
+				} else {
+					p.Restart()
+				}
+			}); err != nil {
 				return err
 			}
-			panel.Message("OneShot playing")
 		}
-		if !current.KeyPressed(input.KeyP) && !current.KeyPressed(input.KeyR) {
-			return nil
+		if err := music.Update(ctx.World, func(p *audio.Player) {
+			step := volumeSpeed * ctx.DeltaTime.Seconds()
+			if current.KeyHeld(input.KeyArrowUp) {
+				p.Settings.Volume += step
+			}
+			if current.KeyHeld(input.KeyArrowDown) {
+				p.Settings.Volume -= step
+			}
+			p.Settings.Volume = min(max(p.Settings.Volume, 0), 1)
+			panel.Status("player", fmt.Sprintf("%s   volume %3.0f%%   paused: %t",
+				p.Current(), p.Settings.Volume*100, p.Paused))
+		}); err != nil {
+			return err
 		}
-		return music.Update(ctx.World, func(s *audio.Player) {
-			if current.KeyPressed(input.KeyP) {
-				s.Paused = !s.Paused
-				panel.Message(fmt.Sprintf("music paused: %t", s.Paused))
-			}
-			if current.KeyPressed(input.KeyR) {
-				s.Restart()
-				panel.Message("music restarted")
-			}
-		})
+		return nil
 	}
 }
