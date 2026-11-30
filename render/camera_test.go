@@ -149,7 +149,7 @@ func TestCameraMovePosition(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := tc.transform
-			got, err := tc.camera.MovePosition(tc.transform, tc.displacement, 100, 100)
+			got, err := tc.camera.Translate(tc.transform, tc.displacement, 100, 100)
 			if err != nil {
 				t.Fatalf("MovePosition: %v", err)
 			}
@@ -173,7 +173,7 @@ func TestCameraMovePositionUsesCurrentViewport(t *testing.T) {
 		{100, 95},
 		{150, 75},
 	} {
-		got, err := cam.MovePosition(transform, geom.Vector2{}, tc.width, 100)
+		got, err := cam.Translate(transform, geom.Vector2{}, tc.width, 100)
 		if err != nil {
 			t.Fatalf("MovePosition with width %d: %v", tc.width, err)
 		}
@@ -222,7 +222,7 @@ func TestCameraMovePositionRejectsInvalidInputs(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := tc.camera.MovePosition(tc.transform, tc.displacement, tc.width, tc.height); err == nil {
+			if _, err := tc.camera.Translate(tc.transform, tc.displacement, tc.width, tc.height); err == nil {
 				t.Fatal("MovePosition should reject invalid input")
 			}
 		})
@@ -233,90 +233,84 @@ func TestWorldToScreen(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		world         geom.Vector2
-		camera        CameraView
+		position      geom.Vector2
+		zoom          float64
+		rotation      float64
+		anchor        geom.Vector2
 		width, height int
 		want          geom.Vector2
 	}{
 		{
-			name:   "camera at origin",
-			world:  geom.Vector2{X: 0, Y: 0},
-			camera: CameraView{Zoom: 1, Position: geom.Vector2{X: 0, Y: 0}},
-			width:  100, height: 100,
+			name: "camera at origin", world: geom.Vector2{},
+			zoom: 1, width: 100, height: 100,
 			want: geom.Vector2{X: 50, Y: 50},
 		},
 		{
-			name:   "camera offset",
-			world:  geom.Vector2{X: 0, Y: 0},
-			camera: CameraView{Zoom: 1, Position: geom.Vector2{X: 10, Y: 20}},
-			width:  100, height: 100,
+			name: "camera offset", world: geom.Vector2{},
+			position: geom.Vector2{X: 10, Y: 20},
+			zoom:     1, width: 100, height: 100,
 			want: geom.Vector2{X: 40, Y: 30},
 		},
 		{
-			name:   "camera offset with zoom",
-			world:  geom.Vector2{X: 0, Y: 0},
-			camera: CameraView{Zoom: 2, Position: geom.Vector2{X: 10, Y: 20}},
-			width:  100, height: 100,
+			name: "camera offset with zoom", world: geom.Vector2{},
+			position: geom.Vector2{X: 10, Y: 20},
+			zoom:     2, width: 100, height: 100,
 			want: geom.Vector2{X: 30, Y: 10},
 		},
 		{
-			name:   "world equals camera",
-			world:  geom.Vector2{X: 10, Y: 20},
-			camera: CameraView{Zoom: 3, Position: geom.Vector2{X: 10, Y: 20}},
-			width:  100, height: 100,
+			name: "world equals camera", world: geom.Vector2{X: 10, Y: 20},
+			position: geom.Vector2{X: 10, Y: 20},
+			zoom:     3, width: 100, height: 100,
 			want: geom.Vector2{X: 50, Y: 50},
 		},
 		{
-			name:   "non-square target",
-			world:  geom.Vector2{X: 0, Y: 0},
-			camera: CameraView{Zoom: 1, Position: geom.Vector2{X: 0, Y: 0}},
-			width:  200, height: 100,
+			name: "non-square target", world: geom.Vector2{},
+			zoom: 1, width: 200, height: 100,
 			want: geom.Vector2{X: 100, Y: 50},
 		},
 		{
-			name:   "fractional position rounds to whole pixels",
-			world:  geom.Vector2{X: 10.4, Y: 20.4},
-			camera: CameraView{Zoom: 1, Position: geom.Vector2{X: 0, Y: 0}},
-			width:  100, height: 100,
+			name: "fractional position rounds to whole pixels", world: geom.Vector2{X: 10.4, Y: 20.4},
+			zoom: 1, width: 100, height: 100,
 			want: geom.Vector2{X: 60, Y: 70},
 		},
 		{
-			name:   "halves round away from zero",
-			world:  geom.Vector2{X: 10.5, Y: -0.5},
-			camera: CameraView{Zoom: 1, Position: geom.Vector2{X: 0, Y: 0}},
-			width:  100, height: 100,
+			name: "halves round away from zero", world: geom.Vector2{X: 10.5, Y: -0.5},
+			zoom: 1, width: 100, height: 100,
 			want: geom.Vector2{X: 61, Y: 50},
 		},
 		{
-			name:   "top-left anchor puts the camera position at the corner",
-			world:  geom.Vector2{X: 0, Y: 0},
-			camera: CameraView{Zoom: 1, Position: geom.Vector2{X: 0, Y: 0}, Anchor: geom.Vector2{X: -0.5, Y: -0.5}},
-			width:  100, height: 100,
+			name: "top-left anchor puts the camera position at the corner", world: geom.Vector2{},
+			zoom: 1, anchor: geom.Vector2{X: -0.5, Y: -0.5},
+			width: 100, height: 100,
 			want: geom.Vector2{X: 0, Y: 0},
 		},
 		{
-			name:   "top-left anchor with camera offset",
-			world:  geom.Vector2{X: 10, Y: 20},
-			camera: CameraView{Zoom: 1, Position: geom.Vector2{X: 10, Y: 20}, Anchor: geom.Vector2{X: -0.5, Y: -0.5}},
-			width:  100, height: 100,
+			name: "top-left anchor with camera offset", world: geom.Vector2{X: 10, Y: 20},
+			position: geom.Vector2{X: 10, Y: 20},
+			zoom:     1, anchor: geom.Vector2{X: -0.5, Y: -0.5},
+			width: 100, height: 100,
 			want: geom.Vector2{X: 0, Y: 0},
 		},
 		{
-			name:   "quarter anchor places the position off-center",
-			world:  geom.Vector2{X: 0, Y: 0},
-			camera: CameraView{Zoom: 1, Position: geom.Vector2{X: 0, Y: 0}, Anchor: geom.Vector2{X: -0.25, Y: 0.25}},
-			width:  100, height: 100,
+			name: "quarter anchor places the position off-center", world: geom.Vector2{},
+			zoom: 1, anchor: geom.Vector2{X: -0.25, Y: 0.25},
+			width: 100, height: 100,
 			want: geom.Vector2{X: 25, Y: 75},
 		},
 		{
-			name:   "rotation moves east above center",
-			world:  geom.Vector2{X: 10, Y: 0},
-			camera: CameraView{Zoom: 1, Position: geom.Vector2{X: 0, Y: 0}, Rotation: math.Pi / 2},
-			width:  100, height: 100,
+			name: "rotation moves east above center", world: geom.Vector2{X: 10, Y: 0},
+			zoom: 1, rotation: math.Pi / 2,
+			width: 100, height: 100,
 			want: geom.Vector2{X: 50, Y: 40},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := tc.camera.WorldToScreen(tc.world, tc.width, tc.height)
+			cam := Camera{Anchor: tc.anchor}
+			cam.fold(tc.position, tc.zoom, tc.rotation, tc.width, tc.height)
+			got, ok := cam.WorldToScreen(tc.world)
+			if !ok {
+				t.Fatalf("%s: WorldToScreen reported no framing", tc.name)
+			}
 			if !got.AlmostEqual(tc.want, 1e-9) {
 				t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 			}
@@ -325,13 +319,14 @@ func TestWorldToScreen(t *testing.T) {
 }
 
 func TestScreenToWorld(t *testing.T) {
-	view := CameraView{Zoom: 2, Position: geom.Vector2{X: 10, Y: 20}}
-	got := view.ScreenToWorld(geom.Vector2{X: 30, Y: 10}, 100, 100)
-	if !got.AlmostEqual(geom.Vector2{X: 0, Y: 0}, 1e-9) {
-		t.Errorf("inverse = %v, want (0, 0)", got)
+	cam := Camera{}
+	cam.fold(geom.Vector2{X: 10, Y: 20}, 2, 0, 100, 100)
+	got, ok := cam.ScreenToWorld(geom.Vector2{X: 30, Y: 10})
+	if !ok || !got.AlmostEqual(geom.Vector2{X: 0, Y: 0}, 1e-9) {
+		t.Errorf("inverse = %v, %v; want (0, 0), true", got, ok)
 	}
 
-	fractional := view.ScreenToWorld(geom.Vector2{X: 50.5, Y: 40.25}, 100, 100)
+	fractional, _ := cam.ScreenToWorld(geom.Vector2{X: 50.5, Y: 40.25})
 	if !fractional.AlmostEqual(geom.Vector2{X: 10.25, Y: 15.125}, 1e-9) {
 		t.Errorf("fractional inverse = %v, want (10.25, 15.125)", fractional)
 	}
@@ -339,8 +334,8 @@ func TestScreenToWorld(t *testing.T) {
 	for _, screen := range []geom.Vector2{
 		{X: 0, Y: 0}, {X: 73, Y: 29}, {X: 100, Y: 100}, {X: 50, Y: 50},
 	} {
-		world := view.ScreenToWorld(screen, 100, 100)
-		if back := view.WorldToScreen(world, 100, 100); back != screen {
+		world, _ := cam.ScreenToWorld(screen)
+		if back, _ := cam.WorldToScreen(world); back != screen {
 			t.Errorf("round trip: screen %v went to %v, want it back", screen, back)
 		}
 	}
@@ -349,20 +344,22 @@ func TestScreenToWorld(t *testing.T) {
 func TestScreenToWorldAnchoredAndRotated(t *testing.T) {
 	// Top-left anchor: the anchor point is the corner, so screen (0,0) is
 	// exactly the camera position.
-	anchored := CameraView{Zoom: 1, Position: geom.Vector2{X: 5, Y: 7}, Anchor: geom.Vector2{X: -0.5, Y: -0.5}}
-	if got := anchored.ScreenToWorld(geom.Vector2{X: 0, Y: 0}, 100, 100); !got.AlmostEqual(geom.Vector2{X: 5, Y: 7}, 1e-9) {
+	anchored := Camera{Anchor: geom.Vector2{X: -0.5, Y: -0.5}}
+	anchored.fold(geom.Vector2{X: 5, Y: 7}, 1, 0, 100, 100)
+	if got, _ := anchored.ScreenToWorld(geom.Vector2{X: 0, Y: 0}); !got.AlmostEqual(geom.Vector2{X: 5, Y: 7}, 1e-9) {
 		t.Errorf("anchored inverse = %v, want (5, 7)", got)
 	}
 
 	// Rotation inverts exactly: screen points map back to the world points
 	// their rounded projections came from, within the rounding step.
-	rotated := CameraView{Zoom: 2, Position: geom.Vector2{X: 10, Y: 20}, Rotation: 0.7}
+	rotated := Camera{}
+	rotated.fold(geom.Vector2{X: 10, Y: 20}, 2, 0.7, 100, 100)
 	for _, world := range []geom.Vector2{
 		{X: 0, Y: 0}, {X: 10, Y: 20}, {X: 33, Y: -17}, {X: -5, Y: 42},
 	} {
-		screen := rotated.WorldToScreen(world, 100, 100)
-		back := rotated.ScreenToWorld(screen, 100, 100)
-		if !back.AlmostEqual(world, 0.5/rotated.Zoom+1e-9) {
+		screen, _ := rotated.WorldToScreen(world)
+		back, _ := rotated.ScreenToWorld(screen)
+		if !back.AlmostEqual(world, 0.5/rotated.zoom+1e-9) {
 			t.Errorf("rotated round trip: world %v went to %v", world, back)
 		}
 	}
@@ -370,7 +367,7 @@ func TestScreenToWorldAnchoredAndRotated(t *testing.T) {
 
 func TestSpawnCamera(t *testing.T) {
 	w := core.NewWorld()
-	entity, err := SpawnCamera(w, Camera{Primary: true, Anchor: geom.Vector2{X: -0.5, Y: -0.5}}, geom.Vector2{X: 10, Y: 20}, 2)
+	entity, err := NewCamera(w, Camera{Primary: true, Anchor: geom.Vector2{X: -0.5, Y: -0.5}}, geom.Vector2{X: 10, Y: 20}, 2)
 	if err != nil {
 		t.Fatalf("SpawnCamera: %v", err)
 	}
@@ -384,7 +381,7 @@ func TestSpawnCamera(t *testing.T) {
 	}
 
 	// Zero zoom means 1, so a default spawn renders at unit zoom.
-	defaulted, err := SpawnCamera(w, Camera{Primary: true}, geom.Vector2{}, 0)
+	defaulted, err := NewCamera(w, Camera{Primary: true}, geom.Vector2{}, 0)
 	if err != nil {
 		t.Fatalf("SpawnCamera zero zoom: %v", err)
 	}
@@ -403,7 +400,7 @@ func TestSpawnCamera(t *testing.T) {
 		{"infinite zoom", Camera{Primary: true}, math.Inf(1)},
 		{"nan zoom", Camera{Primary: true}, math.NaN()},
 	} {
-		if _, err := SpawnCamera(w, tc.cam, geom.Vector2{}, tc.zoom); err == nil {
+		if _, err := NewCamera(w, tc.cam, geom.Vector2{}, tc.zoom); err == nil {
 			t.Errorf("SpawnCamera with %s should fail", tc.name)
 		}
 	}
@@ -449,7 +446,7 @@ func TestCameraFramingGetters(t *testing.T) {
 	}
 
 	cam := Camera{Primary: true}
-	cam.fold(CameraView{Position: geom.Vector2{X: 10, Y: 20}, Zoom: 2}, 100, 50)
+	cam.fold(geom.Vector2{X: 10, Y: 20}, 2, 0, 100, 50)
 	if got, ok := cam.ScreenToWorld(geom.Vector2{X: 50, Y: 25}); !ok || !got.AlmostEqual(geom.Vector2{X: 10, Y: 20}, 1e-9) {
 		t.Errorf("ScreenToWorld(center) = %v, %v; want (10, 20), true", got, ok)
 	}
@@ -469,7 +466,7 @@ func TestCameraFramingGetters(t *testing.T) {
 		{"rotated", math.Pi / 2, geom.Vector2{X: -2.5, Y: -5}, geom.Vector2{X: 22.5, Y: 45}},
 	} {
 		cam := Camera{}
-		cam.fold(CameraView{Position: geom.Vector2{X: 10, Y: 20}, Zoom: 2, Rotation: tc.rotation}, 100, 50)
+		cam.fold(geom.Vector2{X: 10, Y: 20}, 2, tc.rotation, 100, 50)
 		got, ok := cam.VisibleRect()
 		if !ok || !got.Min.AlmostEqual(tc.min, 1e-9) || !got.Max.AlmostEqual(tc.max, 1e-9) {
 			t.Errorf("%s VisibleRect() = %v, %v; want min %v max %v", tc.name, got, ok, tc.min, tc.max)
@@ -503,7 +500,7 @@ func TestCameraFramingDoesNotSerialize(t *testing.T) {
 		Anchor:  geom.Vector2{X: -0.5, Y: -0.5},
 		Bounds:  geom.RectFromMinMax(geom.Vector2{}, geom.Vector2{X: 200, Y: 100}),
 	}
-	cam.fold(CameraView{Position: geom.Vector2{X: 10, Y: 20}, Zoom: 2}, 800, 600)
+	cam.fold(geom.Vector2{X: 10, Y: 20}, 2, 0, 800, 600)
 	data, err := json.Marshal(cam)
 	if err != nil {
 		t.Fatal(err)

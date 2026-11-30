@@ -315,7 +315,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 	if err := g.AddSystem(core.PhaseFixed, "player.hull.move", moveSystem(machine, hull)); err != nil {
 		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFixed, "player.turret", turretSystem(machine, turret, hull)); err != nil {
+	if err := g.AddSystem(core.PhaseFixed, "player.turret", turretSystem(machine, turret, hull, g.MainCamera())); err != nil {
 		return nil, nil, err
 	}
 	// The renderer interpolates the camera between fixed ticks, so the
@@ -418,27 +418,19 @@ func moveSystem(machine *state.Machine[mode], hull core.Entity) core.SystemFunc 
 	}
 }
 
-func turretSystem(machine *state.Machine[mode], turret, hull core.Entity) core.SystemFunc {
+func turretSystem(machine *state.Machine[mode], turret, hull, camera core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		if !machine.Is(modePlaying) {
 			return nil
 		}
 		current := ctx.World.MustResource[*input.Snapshot]()
-		view, err := ctx.World.Resource[*render.CameraView]()
-		if errors.Is(err, core.ErrResourceNotRegistered) {
+		cam, _ := camera.Component[render.Camera](ctx.World)
+		world, framed := cam.ScreenToWorld(current.Cursor())
+		if !framed {
 			return nil
 		}
-		if err != nil {
-			return err
-		}
 		hullTransform, _ := hull.Component[core.Transform](ctx.World)
-		win, err := ctx.World.Resource[render.Window]()
-		if err != nil {
-			return err
-		}
-		vp := win.Viewport()
-		aim := view.ScreenToWorld(current.Cursor(), vp.LogicalWidth, vp.LogicalHeight).
-			Sub(hullTransform.Position)
+		aim := world.Sub(hullTransform.Position)
 		return turret.Update(ctx.World, func(t *core.Transform) {
 			t.Position = hullTransform.Position
 			t.Rotation = math.Atan2(aim.X, -aim.Y)

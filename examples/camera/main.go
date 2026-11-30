@@ -98,7 +98,7 @@ func run() error {
 
 	// The user camera takes precedence over the engine camera. Setting
 	// bounds here lets the engine enforce the level frame automatically.
-	camera, err := render.SpawnCamera(g.World(),
+	camera, err := render.NewCamera(g.World(),
 		render.Camera{Primary: true, Bounds: bounds}, center, 1)
 	if err != nil {
 		return err
@@ -197,7 +197,7 @@ func run() error {
 			return err
 		}
 		vp := win.Viewport()
-		position, err := cam.MovePosition(t, displacement, vp.LogicalWidth, vp.LogicalHeight)
+		position, err := cam.Translate(t, displacement, vp.LogicalWidth, vp.LogicalHeight)
 		if err != nil {
 			return err
 		}

@@ -8,7 +8,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"image/color"
 
@@ -102,23 +101,14 @@ func run() error {
 	}
 	panel.Status("aim", "Move the cursor to raycast from the yellow marker.")
 
+	camera := g.MainCamera()
 	if err := g.AddSystem(core.PhaseFixed, "raycast example", func(ctx *core.Context) error {
 		current := ctx.World.MustResource[*input.Snapshot]()
-		view, err := ctx.World.Resource[*render.CameraView]()
-		if errors.Is(err, core.ErrResourceNotRegistered) {
+		cam, _ := camera.Component[render.Camera](ctx.World)
+		end, framed := cam.ScreenToWorld(current.Cursor())
+		if !framed {
 			return nil
 		}
-		if err != nil {
-			return fmt.Errorf("raycast example: get camera view: %w", err)
-		}
-
-		win, err := ctx.World.Resource[render.Window]()
-		if err != nil {
-			return err
-		}
-		vp := win.Viewport()
-
-		end := view.ScreenToWorld(current.Cursor(), vp.LogicalWidth, vp.LogicalHeight)
 		segment := geom.Segment{Start: origin, End: end}
 		mask, err := collision.Layers(0, 1)
 		if err != nil {
