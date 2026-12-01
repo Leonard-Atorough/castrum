@@ -242,14 +242,14 @@ func NewTimerSystem() core.SystemFunc {
 }
 
 type timerSystem struct {
-	timers *core.Query
+	timers *core.Query1[Timer]
 	groups *Groups
 	hub    *signal.Hub
 }
 
 func (s *timerSystem) Update(ctx *core.Context) error {
 	if s.timers == nil {
-		s.timers = core.NewQuery(ctx.World).Require(Timer{})
+		s.timers = core.NewQuery1[Timer](ctx.World)
 	}
 	if s.groups == nil {
 		groups, err := ctx.World.Resource[*Groups]()
@@ -267,14 +267,11 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 	}
 
 	var groupErr error
-	for e := range s.timers.Execute() {
+	for e, row := range s.timers.Execute() {
 		if groupErr != nil {
 			break
 		}
-		t := e.ComponentPtr[Timer]()
-		if t == nil {
-			continue
-		}
+		t := row.A
 		if t.HasCompleted() {
 			t.Running = false
 			continue
@@ -323,7 +320,7 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 			t.Elapsed += dt
 		}
 		if t.CompletedOn == ctx.Tick {
-			s.hub.Emit(Completed{Entity: e.Entity(), Tick: ctx.Tick})
+			s.hub.Emit(Completed{Entity: e, Tick: ctx.Tick})
 		}
 	}
 	return groupErr

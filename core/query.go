@@ -151,7 +151,8 @@ type Query struct {
 	hasRun     bool
 }
 
-// NewQuery creates a query over world.
+// NewQuery creates a dynamic query over world. Prefer the typed NewQuery1..6
+// for systems; use this when the component set is not statically known.
 func NewQuery(world *World) *Query {
 	return &Query{world: world}
 }

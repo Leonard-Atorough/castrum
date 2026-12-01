@@ -107,8 +107,8 @@ func NewAudioSystem(controller Controller) core.SystemFunc {
 type system struct {
 	controller Controller
 
-	players  *core.Query
-	oneshots *core.Query
+	players  *core.Query1[Player]
+	oneshots *core.Query2[Player, oneshot]
 	hub      *signal.Hub
 	camera   *render.CameraResolver
 }
@@ -137,10 +137,10 @@ func (s *system) Update(ctx *core.Context) error {
 	spatial := spatialPass{ctx: ctx, camera: s.camera}
 	var spatialErr error
 	if s.players == nil {
-		s.players = core.NewQuery(ctx.World).Require(Player{})
+		s.players = core.NewQuery1[Player](ctx.World)
 	}
 	if s.oneshots == nil {
-		s.oneshots = core.NewQuery(ctx.World).Require(Player{}, oneshot{})
+		s.oneshots = core.NewQuery2[Player, oneshot](ctx.World)
 	}
 	if s.hub == nil {
 		resolved, err := ctx.World.Resource[*signal.Hub]()
@@ -151,11 +151,8 @@ func (s *system) Update(ctx *core.Context) error {
 	}
 
 	var done []core.Entity
-	for e := range s.players.Execute() {
-		p := e.ComponentPtr[Player]()
-		if p == nil {
-			continue
-		}
+	for e, row := range s.players.Execute() {
+		p := row.A
 		if err := p.Settings.Validate(); err != nil {
 			return fmt.Errorf("audio: entity %d: %w", e.ID(), err)
 		}
@@ -169,7 +166,7 @@ func (s *system) Update(ctx *core.Context) error {
 			p.syncedAudio != audio
 
 		want := fold(*p, mixer)
-		if err := spatial.apply(e.Entity(), p.Settings, &want); err != nil {
+		if err := spatial.apply(e, p.Settings, &want); err != nil {
 			if spatialErr == nil {
 				spatialErr = err
 			}
@@ -195,7 +192,7 @@ func (s *system) Update(ctx *core.Context) error {
 		}
 		if !live && p.Settings.Loop != LoopTrack && !p.completed {
 			p.completed = true
-			s.hub.Emit(Finished{Entity: e.Entity(), Tick: ctx.Tick, Audio: audio})
+			s.hub.Emit(Finished{Entity: e, Tick: ctx.Tick, Audio: audio})
 			if p.Index+1 < p.Source.Len() || p.Settings.Loop == LoopAll {
 				p.Next()
 				p.completed = false
@@ -203,12 +200,12 @@ func (s *system) Update(ctx *core.Context) error {
 		}
 	}
 
-	for e := range s.oneshots.Execute() {
-		p, _ := e.Component[Player]()
+	for e, row := range s.oneshots.Execute() {
+		p := row.A
 		if !p.completed {
 			continue
 		}
-		done = append(done, e.Entity())
+		done = append(done, e)
 	}
 	for _, entity := range done {
 		if err := ctx.World.DestroyEntity(entity); err != nil {
