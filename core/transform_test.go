@@ -167,7 +167,7 @@ func TestEntryComponentPtrWritesThroughColumn(t *testing.T) {
 	}
 }
 
-func TestEntryMarkChangedExceptedTypePanics(t *testing.T) {
+func TestEntryMarkChangedOmittedTypePanics(t *testing.T) {
 	w := NewWorld()
 	if _, err := w.NewEntity(
 		Transform{Position: geom.Vector2{X: 1, Y: 1}, Scale: geom.Vector2{X: 1, Y: 1}},
@@ -179,12 +179,12 @@ func TestEntryMarkChangedExceptedTypePanics(t *testing.T) {
 	q := NewQuery(w).Require(Transform{}).Omit(PrevTransform{})
 	for e := range q.Execute() {
 		if p := e.ComponentPtr[PrevTransform](); p != nil {
-			t.Fatal("pointer for an Except-ed type should be nil")
+			t.Fatal("pointer for an Omit-ed type should be nil")
 		}
 	}
 	defer func() {
 		if recover() == nil {
-			t.Fatal("MarkChanged for an Except-ed type should panic")
+			t.Fatal("MarkChanged for an Omit-ed type should panic")
 		}
 	}()
 	for e := range q.Execute() {

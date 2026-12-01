@@ -37,7 +37,7 @@ func TestTypedQueryMatchAndWrite(t *testing.T) {
 	}
 }
 
-func TestTypedQueryWithout(t *testing.T) {
+func TestTypedQueryExclude(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, queryPos{}, queryTag{})
 	mustQueryEntity(t, w, queryPos{})
