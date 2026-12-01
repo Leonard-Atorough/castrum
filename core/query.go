@@ -108,9 +108,9 @@ func (e Entry) ComponentPtr[T any]() *T {
 	return &view[e.index]
 }
 
-// MarkChanged stamps the row's change tick for component type T, as if T were
-// written through [Entry.ComponentPtr]. It panics if T is
-// not available on this entry.
+// MarkChanged stamps component type T with the current pass tick, as if T were
+// written through [Entry.ComponentPtr]. It panics if T is not available on
+// this entry.
 func (e Entry) MarkChanged[T any]() {
 	e.checkLive()
 	e.checkWritable()
@@ -224,10 +224,11 @@ func (q *Query) Where(predicate func(e Entry) bool) *Query {
 	return q
 }
 
-// Added filters matches to entities whose component of one of the [Query.Require]
-// types was added after the tick of this query's last [Query.Execute] pass.
-// At least one With type must implement [TrackChanges]; other With types are ignored by
-// the filter, and a With set with no tracked type causes a panic.
+// Added filters matches to entities whose component of one of the
+// [Query.Require] types was added after the tick of this query's last
+// [Query.Execute] pass. At least one required type must implement
+// [TrackChanges]; other required types are ignored by the filter, and a query
+// with no tracked required type panics.
 // If [Query.Changed] is also set, a row passes when either filter matches.
 func (q *Query) Added() *Query {
 	q.requireTrackedWith("Added")
@@ -235,11 +236,11 @@ func (q *Query) Added() *Query {
 	return q
 }
 
-// Changed filters matches to entities whose component of one of the
+// Changed filters match entities whose component of one of the
 // [Query.Require] types was written after the tick of this query's last
-// [Query.Execute] pass; additions count as changes. At least one With type
-// must implement [TrackChanges]; other With types are ignored by the filter, and a With set
-// with no tracked type causes a panic.
+// [Query.Execute] pass; additions count as changes. At least one required type
+// must implement [TrackChanges]; other required types are ignored by the
+// filter, and a query with no tracked required type panics.
 //
 // Writes stamp at [World.Tick]. Within one tick a write is visible only to
 // queries whose last pass ran at an earlier tick, so run a change-detection
