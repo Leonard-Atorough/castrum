@@ -1,4 +1,4 @@
-# Getting started with input
+# Tutorial: Getting started with input
 
 So far, our green square is quite happy to spin on its own. Let's give the player something to do: press Space to turn the square into a blue outline, then press it again to bring the solid green square back.
 

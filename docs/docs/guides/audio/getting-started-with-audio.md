@@ -1,4 +1,4 @@
-# Getting started with audio
+# Tutorial: Getting started with audio
 
 In this tutorial, we'll guide you through adding a looping music track and a sound effect that plays when you press the spacebar. By the end, you'll have a basic understanding of how to work with audio in Castrum.
 
