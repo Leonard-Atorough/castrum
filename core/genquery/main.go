@@ -125,5 +125,13 @@ func (q *%s[%s]) Execute() iter.Seq2[Entity, %s[%s]] {
 
 `, row, query, args, row, args, row, args, cols.String(), tickFill.String(), whereCallStr, row, args, rowInitStr)
 
-	fmt.Fprintf(b, "// First returns the first matching row and whether a match exists. Like an\n// early-stopped [%s.Execute] pass, it advances the watermark.\nfunc (q *%s[%s]) First() (Entity, %s[%s], bool) {\n\tfor e, row := range q.Execute() {\n\t\treturn e, row, true\n\t}\n\treturn Entity{}, %s[%s]{}, false\n}\n\n", query, query, args, row, args, row, args)
+	var vals, zeroDecls, zeros strings.Builder
+	for _, l := range ls {
+		fmt.Fprintf(&vals, "*row.%s, ", l)
+		fmt.Fprintf(&zeroDecls, "\tvar zero%s %s\n", l, l)
+		fmt.Fprintf(&zeros, "zero%s, ", l)
+	}
+	valsStr := strings.TrimSuffix(vals.String(), ", ")
+	zerosStr := strings.TrimSuffix(zeros.String(), ", ")
+	fmt.Fprintf(b, "// First returns the first matching entity, copies of its component values,\n// and whether a match exists. Like an early-stopped [%s.Execute] pass, it\n// advances the watermark. The values are copies; writes need the entity handle.\nfunc (q *%s[%s]) First() (Entity, %s, bool) {\n\tfor e, row := range q.Execute() {\n\t\treturn e, %s, true\n\t}\n%s\treturn Entity{}, %s, false\n}\n\n", query, query, args, args, valsStr, zeroDecls.String(), zerosStr)
 }

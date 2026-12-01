@@ -241,6 +241,7 @@ func SpawnEngineCamera(w *core.World) (core.Entity, error) {
 
 // CameraResolver selects and resolves the world's primary camera.
 type CameraResolver struct {
+	world        *core.World
 	userCamera   *core.Query3[Camera, core.Transform, core.PrevTransform]
 	engineCamera *core.Query4[Camera, core.Transform, core.PrevTransform, engineCamera]
 }
@@ -250,6 +251,7 @@ type CameraResolver struct {
 func NewCameraResolver(world *core.World) *CameraResolver {
 	primary := func(cam *Camera) bool { return cam.Primary }
 	return &CameraResolver{
+		world: world,
 		userCamera: core.NewQuery3[Camera, core.Transform, core.PrevTransform](world).
 			Exclude[engineCamera]().
 			Where(func(_ core.Entity, cam *Camera, _ *core.Transform, _ *core.PrevTransform) bool {
@@ -278,30 +280,32 @@ func (r *CameraResolver) FoldedCamera() (Camera, bool) {
 	if !ok {
 		return Camera{}, false
 	}
-	return *cam, cam.framed
+	return cam, cam.framed
 }
 
-// primary returns the first eligible primary camera's entity and row pointers.
-func (r *CameraResolver) primary() (core.Entity, *Camera, *core.Transform, *core.PrevTransform, bool) {
-	if e, row, ok := r.userCamera.First(); ok {
-		return e, row.A, row.B, row.C, true
+// primary returns the first eligible primary camera's entity and component values.
+func (r *CameraResolver) primary() (core.Entity, Camera, core.Transform, core.PrevTransform, bool) {
+	if e, cam, tr, prev, ok := r.userCamera.First(); ok {
+		return e, cam, tr, prev, true
 	}
-	if e, row, ok := r.engineCamera.First(); ok {
-		return e, row.A, row.B, row.C, true
+	if e, cam, tr, prev, _, ok := r.engineCamera.First(); ok {
+		return e, cam, tr, prev, true
 	}
-	return core.Entity{}, nil, nil, nil, false
+	return core.Entity{}, Camera{}, core.Transform{}, core.PrevTransform{}, false
 }
 
 func (r *CameraResolver) fold(alpha float64, width, height int) (Camera, bool, error) {
-	_, cam, transform, prev, ok := r.primary()
+	entity, cam, transform, prev, ok := r.primary()
 	if !ok {
 		return Camera{}, false, nil
 	}
-	framed, err := resolveFraming(*cam, *prev, *transform, alpha, width, height)
+	framed, err := resolveFraming(cam, prev, transform, alpha, width, height)
 	if err != nil {
 		return Camera{}, false, err
 	}
-	*cam = framed
+	if err := entity.SetComponent(r.world, framed); err != nil {
+		return Camera{}, false, err
+	}
 	return framed, true, nil
 }
 

@@ -658,3 +658,24 @@ func TestWritePathValidationMatrix(t *testing.T) {
 		t.Fatalf("stored rating after second entry pointer write = %d; want -1 (query writes bypass validation)", r.n)
 	}
 }
+
+func TestEntryWriteAfterPassPanics(t *testing.T) {
+	w := NewWorld()
+	mustQueryEntity(t, w, queryPos{X: 1})
+
+	q := NewQuery(w).Require(queryPos{})
+	entry, ok := q.First()
+	if !ok {
+		t.Fatal("First found no match")
+	}
+	// Reads still work after the pass.
+	if p, ok := entry.Component[queryPos](); !ok || p.X != 1 {
+		t.Fatalf("Component after pass = %v, %v; want X=1, true", p, ok)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("ComponentPtr after the pass should panic")
+		}
+	}()
+	entry.ComponentPtr[queryPos]()
+}

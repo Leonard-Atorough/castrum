@@ -120,13 +120,15 @@ func (q *Query1[A]) Execute() iter.Seq2[Entity, Row1[A]] {
 	}
 }
 
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query1.Execute] pass, it advances the watermark.
-func (q *Query1[A]) First() (Entity, Row1[A], bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query1.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query1[A]) First() (Entity, A, bool) {
 	for e, row := range q.Execute() {
-		return e, row, true
+		return e, *row.A, true
 	}
-	return Entity{}, Row1[A]{}, false
+	var zeroA A
+	return Entity{}, zeroA, false
 }
 
 // Row2[A, B any] is a typed row yielded by [Query2]: pointers into the matched
@@ -245,13 +247,16 @@ func (q *Query2[A, B]) Execute() iter.Seq2[Entity, Row2[A, B]] {
 	}
 }
 
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query2.Execute] pass, it advances the watermark.
-func (q *Query2[A, B]) First() (Entity, Row2[A, B], bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query2.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query2[A, B]) First() (Entity, A, B, bool) {
 	for e, row := range q.Execute() {
-		return e, row, true
+		return e, *row.A, *row.B, true
 	}
-	return Entity{}, Row2[A, B]{}, false
+	var zeroA A
+	var zeroB B
+	return Entity{}, zeroA, zeroB, false
 }
 
 // Row3[A, B, C any] is a typed row yielded by [Query3]: pointers into the matched
@@ -375,13 +380,17 @@ func (q *Query3[A, B, C]) Execute() iter.Seq2[Entity, Row3[A, B, C]] {
 	}
 }
 
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query3.Execute] pass, it advances the watermark.
-func (q *Query3[A, B, C]) First() (Entity, Row3[A, B, C], bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query3.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query3[A, B, C]) First() (Entity, A, B, C, bool) {
 	for e, row := range q.Execute() {
-		return e, row, true
+		return e, *row.A, *row.B, *row.C, true
 	}
-	return Entity{}, Row3[A, B, C]{}, false
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	return Entity{}, zeroA, zeroB, zeroC, false
 }
 
 // Row4[A, B, C, D any] is a typed row yielded by [Query4]: pointers into the matched
@@ -510,13 +519,18 @@ func (q *Query4[A, B, C, D]) Execute() iter.Seq2[Entity, Row4[A, B, C, D]] {
 	}
 }
 
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query4.Execute] pass, it advances the watermark.
-func (q *Query4[A, B, C, D]) First() (Entity, Row4[A, B, C, D], bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query4.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query4[A, B, C, D]) First() (Entity, A, B, C, D, bool) {
 	for e, row := range q.Execute() {
-		return e, row, true
+		return e, *row.A, *row.B, *row.C, *row.D, true
 	}
-	return Entity{}, Row4[A, B, C, D]{}, false
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	var zeroD D
+	return Entity{}, zeroA, zeroB, zeroC, zeroD, false
 }
 
 // Row5[A, B, C, D, E any] is a typed row yielded by [Query5]: pointers into the matched
@@ -650,13 +664,19 @@ func (q *Query5[A, B, C, D, E]) Execute() iter.Seq2[Entity, Row5[A, B, C, D, E]]
 	}
 }
 
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query5.Execute] pass, it advances the watermark.
-func (q *Query5[A, B, C, D, E]) First() (Entity, Row5[A, B, C, D, E], bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query5.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query5[A, B, C, D, E]) First() (Entity, A, B, C, D, E, bool) {
 	for e, row := range q.Execute() {
-		return e, row, true
+		return e, *row.A, *row.B, *row.C, *row.D, *row.E, true
 	}
-	return Entity{}, Row5[A, B, C, D, E]{}, false
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	var zeroD D
+	var zeroE E
+	return Entity{}, zeroA, zeroB, zeroC, zeroD, zeroE, false
 }
 
 // Row6[A, B, C, D, E, F any] is a typed row yielded by [Query6]: pointers into the matched
@@ -795,11 +815,18 @@ func (q *Query6[A, B, C, D, E, F]) Execute() iter.Seq2[Entity, Row6[A, B, C, D, 
 	}
 }
 
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query6.Execute] pass, it advances the watermark.
-func (q *Query6[A, B, C, D, E, F]) First() (Entity, Row6[A, B, C, D, E, F], bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query6.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query6[A, B, C, D, E, F]) First() (Entity, A, B, C, D, E, F, bool) {
 	for e, row := range q.Execute() {
-		return e, row, true
+		return e, *row.A, *row.B, *row.C, *row.D, *row.E, *row.F, true
 	}
-	return Entity{}, Row6[A, B, C, D, E, F]{}, false
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	var zeroD D
+	var zeroE E
+	var zeroF F
+	return Entity{}, zeroA, zeroB, zeroC, zeroD, zeroE, zeroF, false
 }

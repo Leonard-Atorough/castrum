@@ -10,11 +10,11 @@ import (
 	"github.com/Leonard-Atorough/castrum/internal/ecs"
 )
 
-// Entry is a query result for one entity, bound to its archetype row. Use its
-// component methods while visiting the entity, or on an entry returned by
-// [Query.First] before the query executes again. Structural changes invalidate
-// component access and may cause these methods to panic. Retain [Entry.Entity]
-// instead for later use.
+// Entry is a query result for one entity, bound to its archetype row. Read
+// methods work while visiting the entity and on an entry returned by
+// [Query.First] until the next pass; write methods only work during the pass.
+// Structural changes invalidate the entry and may cause methods to panic.
+// Retain [Entry.Entity] instead for later use.
 type Entry struct {
 	entityID EntityID
 	index    int
@@ -27,6 +27,15 @@ type queryPass struct {
 	tick          uint64
 	structVersion uint64
 	except        map[reflect.Type]bool
+	active        bool
+}
+
+// checkWritable panics when the entry's pass has ended; entries are read-only
+// after their pass, use [Entry.Entity] for later writes.
+func (e Entry) checkWritable() {
+	if !e.pass.active {
+		panic("castrum: entry write after its query pass ended; retain Entry.Entity and write through the entity handle")
+	}
 }
 
 // view returns the entry's typed column for T, or nil when the entity lacks T
@@ -91,6 +100,7 @@ func (e Entry) Component[T any]() (T, bool) {
 // [Entry.MarkChanged] when change detection matters.
 func (e Entry) ComponentPtr[T any]() *T {
 	e.checkLive()
+	e.checkWritable()
 	view := e.view[T]()
 	if e.index >= len(view) {
 		return nil
@@ -103,6 +113,7 @@ func (e Entry) ComponentPtr[T any]() *T {
 // not available on this entry.
 func (e Entry) MarkChanged[T any]() {
 	e.checkLive()
+	e.checkWritable()
 	typ := reflect.TypeFor[T]()
 	if e.view[T]() == nil {
 		panic(fmt.Sprintf("castrum: Entry.MarkChanged: type %v is not available on this entry (absent or omitted with Omit)", typ))
@@ -287,7 +298,11 @@ func (q *Query) Execute() iter.Seq[Entry] {
 			panic("castrum: query is already executing; create a separate query for nested iteration")
 		}
 		q.iterating = true
-		defer func() { q.iterating = false }()
+		q.pass.active = true
+		defer func() {
+			q.iterating = false
+			q.pass.active = false
+		}()
 
 		tick := q.world.archetypes.Tick()
 		filterChanges := q.added || q.changed
