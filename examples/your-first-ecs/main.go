@@ -16,15 +16,16 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
-	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
 // transformQuery and panel are declared at package level so the Rotate
 // system can use them.
 var (
-	transformQuery *core.Query1[core.Transform]
+	transformQuery *core.Query2[core.Transform, boxTag]
 )
+
+type boxTag struct{}
 
 func Rotate(ctx *core.Context) error {
 	for _, comps := range transformQuery.Execute() {
@@ -37,8 +38,9 @@ func main() {
 	g := castrum.New(castrum.WithTitle("Hello World"))
 
 	// Create the box entity with a Transform and a visible green Primitive.
-	box, err := g.World().NewEntity(
+	_, err := g.World().NewEntity(
 		core.Transform{},
+		boxTag{},
 		sprite.Primitive{
 			Shape: sprite.ShapeRect,
 			Rect:  geom.Vector2{X: 64, Y: 64},
@@ -52,11 +54,7 @@ func main() {
 	}
 
 	// Build the query once and reuse it across frames.
-	transformQuery = core.NewQuery1[core.Transform](g.World()).Without[render.Camera]().Where(
-		func(ent core.Entity, a *core.Transform) bool {
-			return ent.ID() == box.ID()
-		},
-	)
+	transformQuery = core.NewQuery2[core.Transform, boxTag](g.World())
 
 	if err := g.AddSystem(core.PhaseFrame, "box-rotation", Rotate); err != nil {
 		panic(err)
