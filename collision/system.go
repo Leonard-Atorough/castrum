@@ -85,9 +85,9 @@ type system struct {
 // and write each entity's Contacts.
 func (s *system) Update(ctx *core.Context) error {
 	if s.ensure == nil {
-		s.ensure = core.NewQuery2[Collider, core.Transform](ctx.World).Without[Contacts]()
-		s.orphanNoTransf = core.NewQuery2[Contacts, Collider](ctx.World).Without[core.Transform]()
-		s.orphanNoColl = core.NewQuery1[Contacts](ctx.World).Without[Collider]()
+		s.ensure = core.NewQuery2[Collider, core.Transform](ctx.World).Exclude[Contacts]()
+		s.orphanNoTransf = core.NewQuery2[Contacts, Collider](ctx.World).Exclude[core.Transform]()
+		s.orphanNoColl = core.NewQuery1[Contacts](ctx.World).Exclude[Collider]()
 	}
 	if s.hub == nil {
 		hub, err := ctx.World.Resource[*signal.Hub]()

@@ -64,7 +64,7 @@ func (e Entry) ChangedOn[T any]() (added, changed uint64) {
 	e.checkLive()
 	typ := reflect.TypeFor[T]()
 	if e.view[T]() == nil {
-		panic(fmt.Sprintf("castrum: Entry.ChangedOn: type %v is not available on this entry (absent or excluded with Except)", typ))
+		panic(fmt.Sprintf("castrum: Entry.ChangedOn: type %v is not available on this entry (absent or omitted with Omit)", typ))
 	}
 	added, changed, ok := e.pass.arch.Ticks(typ, e.index)
 	if !ok {
@@ -105,7 +105,7 @@ func (e Entry) MarkChanged[T any]() {
 	e.checkLive()
 	typ := reflect.TypeFor[T]()
 	if e.view[T]() == nil {
-		panic(fmt.Sprintf("castrum: Entry.MarkChanged: type %v is not available on this entry (absent or excluded with Except)", typ))
+		panic(fmt.Sprintf("castrum: Entry.MarkChanged: type %v is not available on this entry (absent or omitted with Omit)", typ))
 	}
 	e.pass.arch.StampChanged(typ, e.index, e.pass.tick)
 }
@@ -170,10 +170,10 @@ func (q *Query) Exclude(components ...any) *Query {
 	for _, c := range components {
 		typ := reflect.TypeOf(c)
 		if typ == nil {
-			panic("castrum: Without: cannot provide nil type to query, component types must be non-nil")
+			panic("castrum: Exclude: cannot provide nil type to query, component types must be non-nil")
 		}
 		if typ.Kind() == reflect.Pointer {
-			panic("castrum: Without: pointer types are not allowed, component types must be non-pointer")
+			panic("castrum: Exclude: pointer types are not allowed, component types must be non-pointer")
 		}
 		q.without = append(q.without, typ)
 		q.matchValid = false
@@ -190,10 +190,10 @@ func (q *Query) Omit(components ...any) *Query {
 	for _, c := range components {
 		typ := reflect.TypeOf(c)
 		if typ == nil {
-			panic("castrum: Except: cannot provide nil type to query, component types must be non-nil")
+			panic("castrum: Omit: cannot provide nil type to query, component types must be non-nil")
 		}
 		if typ.Kind() == reflect.Pointer {
-			panic("castrum: Except: pointer types are not allowed, component types must be non-pointer")
+			panic("castrum: Omit: pointer types are not allowed, component types must be non-pointer")
 		}
 		if q.except == nil {
 			q.except = make(map[reflect.Type]bool)
