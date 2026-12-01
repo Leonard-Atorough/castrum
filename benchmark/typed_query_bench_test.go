@@ -9,7 +9,7 @@ import (
 )
 
 // BenchmarkTypedQuery2 iterates a typed two-component query over n entities,
-// reading both components per row. Compare with BenchmarkQuery2.
+// reading both components per row. Pairs with BenchmarkQuery2; keep the workloads identical.
 func BenchmarkTypedQuery2(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {
@@ -35,7 +35,7 @@ func BenchmarkTypedQuery2(b *testing.B) {
 }
 
 // BenchmarkTypedQuery2Write iterates a typed two-component query, writing one
-// component per row and stamping it. Compare with BenchmarkQuery2Write.
+// component per row and stamping it. Pairs with BenchmarkQuery2Write; keep the workloads identical.
 func BenchmarkTypedQuery2Write(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {
@@ -89,7 +89,7 @@ func BenchmarkQuery2Write(b *testing.B) {
 }
 
 // BenchmarkTypedQuery3 iterates a typed three-component query over n entities.
-// Compare with BenchmarkQuery3.
+// Pairs with BenchmarkQuery3; keep the workloads identical.
 func BenchmarkTypedQuery3(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {

@@ -149,7 +149,7 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (DrawList, error) 
 	}
 
 	var sets animation.Sets
-	if _, _, ok := c.animators.First(); ok {
+	if _, _, _, _, ok := c.animators.First(); ok {
 		if ctx.World.HasResource[animation.Sets]() {
 			sets, err = ctx.World.Resource[animation.Sets]()
 			if err != nil {

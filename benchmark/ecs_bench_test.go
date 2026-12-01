@@ -155,13 +155,15 @@ func BenchmarkQuery1(b *testing.B) {
 }
 
 // BenchmarkQuery2 iterates a two-component query over n entities.
+// BenchmarkQuery2 pairs with BenchmarkTypedQuery2: same spawn, same per-row
+// reads (Transform and Primitive). Keep the workloads identical.
 func BenchmarkQuery2(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
 				if _, err := world.NewEntity(
-					core.Transform{},
+					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
 					spr.Primitive{Shape: spr.ShapeCircle, Radii: geom.Vector2{X: 2, Y: 2}},
 				); err != nil {
 					b.Fatal(err)
@@ -173,7 +175,8 @@ func BenchmarkQuery2(b *testing.B) {
 			for range b.N {
 				for e := range query.Execute() {
 					t, _ := e.Component[core.Transform]()
-					sinkF += t.Position.X
+					p, _ := e.Component[spr.Primitive]()
+					sinkF += t.Position.X + p.Radii.X
 				}
 			}
 		})
@@ -182,13 +185,15 @@ func BenchmarkQuery2(b *testing.B) {
 
 // BenchmarkQuery3 iterates a three-component query over n entities,
 // with the marker narrowing the match.
+// BenchmarkQuery3 pairs with BenchmarkTypedQuery3: same spawn, same per-row
+// reads (Transform, Primitive, benchTag). Keep the workloads identical.
 func BenchmarkQuery3(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
 				if _, err := world.NewEntity(
-					core.Transform{},
+					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
 					spr.Primitive{Shape: spr.ShapeCircle, Radii: geom.Vector2{X: 2, Y: 2}},
 					benchTag{},
 				); err != nil {
@@ -201,7 +206,8 @@ func BenchmarkQuery3(b *testing.B) {
 			for range b.N {
 				for e := range query.Execute() {
 					t, _ := e.Component[core.Transform]()
-					sinkF += t.Position.X
+					p, _ := e.Component[spr.Primitive]()
+					sinkF += t.Position.X + p.Radii.X
 				}
 			}
 		})
