@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **breaking:** Typed zero-allocation queries over archetype columns (#332)
 - Implement typed queries (#330)
 - Implement typed columns (#315)
 - Fold resolved framing into camera component and enhance getters (#326)
