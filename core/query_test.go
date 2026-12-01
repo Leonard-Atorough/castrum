@@ -348,7 +348,7 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 	})
 }
 
-func TestQueryExposesAllExceptExcluded(t *testing.T) {
+func TestQueryExposesAllExceptOmitted(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, queryPos{X: 1, Y: 2}, queryVel{X: 3, Y: 4})
 
