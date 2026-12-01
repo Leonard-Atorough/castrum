@@ -22,8 +22,8 @@ const SystemName = "animation"
 // [core.PhaseFixed]. When an animator exists, the world must provide [Sets]
 // and [signal.Hub] resources.
 func Animate(ctx *core.Context) error {
-	animators := core.NewQuery(ctx.World).With(Animator{})
-	if _, ok := animators.First(); !ok {
+	animators := core.NewQuery1[Animator](ctx.World)
+	if _, _, ok := animators.First(); !ok {
 		return nil
 	}
 	animations, err := ctx.World.Resource[Sets]()
@@ -36,8 +36,8 @@ func Animate(ctx *core.Context) error {
 	}
 
 	dt := ctx.DeltaTime.Seconds()
-	for e := range animators.Execute() {
-		animator, _ := e.Component[Animator]()
+	for e, row := range animators.Execute() {
+		animator := row.A
 		if err := animator.Validate(); err != nil {
 			return fmt.Errorf("animation: entity %d: %w", e.ID(), err)
 		}
@@ -51,12 +51,9 @@ func Animate(ctx *core.Context) error {
 			if err := animator.start(set, animator.State); err != nil {
 				return fmt.Errorf("animation: entity %d: %w", e.ID(), err)
 			}
-			hub.Emit(Started{Entity: e.Entity(), Tick: ctx.Tick, State: animator.current})
+			hub.Emit(Started{Entity: e, Tick: ctx.Tick, State: animator.current})
 		}
 		if animator.Paused || animator.finished {
-			if started {
-				e.SetComponent(animator) // persist a same-tick start
-			}
 			continue
 		}
 		state, ok := set.States[animator.current]
@@ -110,12 +107,12 @@ func Animate(ctx *core.Context) error {
 				passes = uint64(total / length)
 			}
 			if i == primaryTrack {
-				hub.Emit(Completed{Entity: e.Entity(), Tick: ctx.Tick, State: animator.current, Loops: passes})
+				hub.Emit(Completed{Entity: e, Tick: ctx.Tick, State: animator.current, Loops: passes})
 				if state.Next != "" {
 					if err := animator.start(set, state.Next); err != nil {
 						return fmt.Errorf("animation: entity %d: %w", e.ID(), err)
 					}
-					hub.Emit(Started{Entity: e.Entity(), Tick: ctx.Tick, State: animator.current})
+					hub.Emit(Started{Entity: e, Tick: ctx.Tick, State: animator.current})
 					break
 				}
 			}
@@ -148,7 +145,6 @@ func Animate(ctx *core.Context) error {
 				}
 			}
 		}
-		e.SetComponent(animator)
 	}
 	return nil
 }

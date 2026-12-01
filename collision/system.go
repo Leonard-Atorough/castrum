@@ -66,8 +66,9 @@ func newSystem() *system {
 // system owns contact detection state. The [Queries] resource owns the
 // broadphase shared with on-demand spatial queries.
 type system struct {
-	ensure  *core.Query
-	orphans [2]*core.Query
+	ensure         *core.Query2[Collider, core.Transform]
+	orphanNoTransf *core.Query2[Contacts, Collider]
+	orphanNoColl   *core.Query1[Contacts]
 
 	queries        *Queries
 	contacts       map[core.EntityID]*contactBuffers
@@ -84,9 +85,9 @@ type system struct {
 // and write each entity's Contacts.
 func (s *system) Update(ctx *core.Context) error {
 	if s.ensure == nil {
-		s.ensure = core.NewQuery(ctx.World).With(Collider{}, core.Transform{}).Without(Contacts{})
-		s.orphans[0] = core.NewQuery(ctx.World).With(Contacts{}, Collider{}).Without(core.Transform{})
-		s.orphans[1] = core.NewQuery(ctx.World).With(Contacts{}).Without(Collider{})
+		s.ensure = core.NewQuery2[Collider, core.Transform](ctx.World).Exclude[Contacts]()
+		s.orphanNoTransf = core.NewQuery2[Contacts, Collider](ctx.World).Exclude[core.Transform]()
+		s.orphanNoColl = core.NewQuery1[Contacts](ctx.World).Exclude[Collider]()
 	}
 	if s.hub == nil {
 		hub, err := ctx.World.Resource[*signal.Hub]()
@@ -129,7 +130,7 @@ func (s *system) resetTick() {
 func (s *system) reconcileContacts(world *core.World) error {
 	s.attachEntities = s.attachEntities[:0]
 	for e := range s.ensure.Execute() {
-		s.attachEntities = append(s.attachEntities, e.Entity())
+		s.attachEntities = append(s.attachEntities, e)
 	}
 	for _, entity := range s.attachEntities {
 		if err := entity.AddComponent(world, Contacts{}); err != nil {
@@ -138,11 +139,14 @@ func (s *system) reconcileContacts(world *core.World) error {
 		delete(s.contacts, entity.ID())
 	}
 
-	for _, orphan := range s.orphans {
-		s.attachEntities = s.attachEntities[:0]
-		for e := range orphan.Execute() {
-			s.attachEntities = append(s.attachEntities, e.Entity())
-		}
+	s.attachEntities = s.attachEntities[:0]
+	for e := range s.orphanNoTransf.Execute() {
+		s.attachEntities = append(s.attachEntities, e)
+	}
+	for e := range s.orphanNoColl.Execute() {
+		s.attachEntities = append(s.attachEntities, e)
+	}
+	{
 		for _, entity := range s.attachEntities {
 			if err := entity.RemoveComponent[Contacts](world); err != nil {
 				return fmt.Errorf("collision: detach contacts from entity %d: %w", entity.ID(), err)

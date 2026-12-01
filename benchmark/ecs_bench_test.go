@@ -141,7 +141,7 @@ func BenchmarkQuery1(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{})
+			query := core.NewQuery(world).Require(core.Transform{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -155,25 +155,28 @@ func BenchmarkQuery1(b *testing.B) {
 }
 
 // BenchmarkQuery2 iterates a two-component query over n entities.
+// BenchmarkQuery2 pairs with BenchmarkTypedQuery2: same spawn, same per-row
+// reads (Transform and Primitive). Keep the workloads identical.
 func BenchmarkQuery2(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
 				if _, err := world.NewEntity(
-					core.Transform{},
+					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
 					spr.Primitive{Shape: spr.ShapeCircle, Radii: geom.Vector2{X: 2, Y: 2}},
 				); err != nil {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{}, spr.Primitive{})
+			query := core.NewQuery(world).Require(core.Transform{}, spr.Primitive{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
 				for e := range query.Execute() {
 					t, _ := e.Component[core.Transform]()
-					sinkF += t.Position.X
+					p, _ := e.Component[spr.Primitive]()
+					sinkF += t.Position.X + p.Radii.X
 				}
 			}
 		})
@@ -182,26 +185,29 @@ func BenchmarkQuery2(b *testing.B) {
 
 // BenchmarkQuery3 iterates a three-component query over n entities,
 // with the marker narrowing the match.
+// BenchmarkQuery3 pairs with BenchmarkTypedQuery3: same spawn, same per-row
+// reads (Transform, Primitive, benchTag). Keep the workloads identical.
 func BenchmarkQuery3(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
 				if _, err := world.NewEntity(
-					core.Transform{},
+					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
 					spr.Primitive{Shape: spr.ShapeCircle, Radii: geom.Vector2{X: 2, Y: 2}},
 					benchTag{},
 				); err != nil {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{}, spr.Primitive{}, benchTag{})
+			query := core.NewQuery(world).Require(core.Transform{}, spr.Primitive{}, benchTag{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
 				for e := range query.Execute() {
 					t, _ := e.Component[core.Transform]()
-					sinkF += t.Position.X
+					p, _ := e.Component[spr.Primitive]()
+					sinkF += t.Position.X + p.Radii.X
 				}
 			}
 		})
@@ -225,7 +231,7 @@ func BenchmarkQueryWhere(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	query := core.NewQuery(world).With(core.Transform{}, spr.Sprite{}, spr.Primitive{}).Where(func(e core.Entry) bool {
+	query := core.NewQuery(world).Require(core.Transform{}, spr.Sprite{}, spr.Primitive{}).Where(func(e core.Entry) bool {
 		p, ok := e.Component[spr.Primitive]()
 		return ok && p.Shape != spr.ShapeNone
 	})
@@ -258,7 +264,7 @@ func BenchmarkQueryConstruct(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		query := core.NewQuery(world).With(core.Transform{}, spr.Sprite{})
+		query := core.NewQuery(world).Require(core.Transform{}, spr.Sprite{})
 		for e := range query.Execute() {
 			sinkEnt = e.ID()
 		}

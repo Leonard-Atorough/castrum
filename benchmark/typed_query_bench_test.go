@@ -9,7 +9,7 @@ import (
 )
 
 // BenchmarkTypedQuery2 iterates a typed two-component query over n entities,
-// reading both components per row. Compare with BenchmarkQuery2.
+// reading both components per row. Pairs with BenchmarkQuery2; keep the workloads identical.
 func BenchmarkTypedQuery2(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {
@@ -35,7 +35,7 @@ func BenchmarkTypedQuery2(b *testing.B) {
 }
 
 // BenchmarkTypedQuery2Write iterates a typed two-component query, writing one
-// component per row and stamping it. Compare with BenchmarkQuery2Write.
+// component per row and stamping it. Pairs with BenchmarkQuery2Write; keep the workloads identical.
 func BenchmarkTypedQuery2Write(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {
@@ -54,7 +54,7 @@ func BenchmarkTypedQuery2Write(b *testing.B) {
 			for range b.N {
 				for _, row := range query.Execute() {
 					row.A.Position.X += row.B.Radii.X
-					row.TouchA()
+					row.MarkChanged()
 				}
 			}
 		})
@@ -75,15 +75,13 @@ func BenchmarkQuery2Write(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).With(core.Transform{}, spr.Primitive{})
+			query := core.NewQuery(world).Require(core.Transform{}, spr.Primitive{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
 				for e := range query.Execute() {
 					p, _ := e.Component[spr.Primitive]()
-					e.Update(func(t *core.Transform) {
-						t.Position.X += p.Radii.X
-					})
+					e.ComponentPtr[core.Transform]().Position.X += p.Radii.X
 				}
 			}
 		})
@@ -91,7 +89,7 @@ func BenchmarkQuery2Write(b *testing.B) {
 }
 
 // BenchmarkTypedQuery3 iterates a typed three-component query over n entities.
-// Compare with BenchmarkQuery3.
+// Pairs with BenchmarkQuery3; keep the workloads identical.
 func BenchmarkTypedQuery3(b *testing.B) {
 	for _, n := range benchSizes {
 		b.Run(intName(n), func(b *testing.B) {

@@ -241,24 +241,26 @@ func SpawnEngineCamera(w *core.World) (core.Entity, error) {
 
 // CameraResolver selects and resolves the world's primary camera.
 type CameraResolver struct {
-	userCamera   *core.Query
-	engineCamera *core.Query
+	world        *core.World
+	userCamera   *core.Query3[Camera, core.Transform, core.PrevTransform]
+	engineCamera *core.Query4[Camera, core.Transform, core.PrevTransform, engineCamera]
 }
 
 // NewCameraResolver creates a resolver for world. Eligible cameras must have
 // [core.Transform] and [core.PrevTransform] components.
 func NewCameraResolver(world *core.World) *CameraResolver {
-	primary := func(e core.Entry) bool {
-		cam, _ := e.Component[Camera]()
-		return cam.Primary
-	}
+	primary := func(cam *Camera) bool { return cam.Primary }
 	return &CameraResolver{
-		userCamera: core.NewQuery(world).
-			With(Camera{}, core.Transform{}, core.PrevTransform{}).
-			Without(engineCamera{}).Where(primary),
-		engineCamera: core.NewQuery(world).
-			With(Camera{}, core.Transform{}, core.PrevTransform{}, engineCamera{}).
-			Where(primary),
+		world: world,
+		userCamera: core.NewQuery3[Camera, core.Transform, core.PrevTransform](world).
+			Exclude[engineCamera]().
+			Where(func(_ core.Entity, cam *Camera, _ *core.Transform, _ *core.PrevTransform) bool {
+				return primary(cam)
+			}),
+		engineCamera: core.NewQuery4[Camera, core.Transform, core.PrevTransform, engineCamera](world).
+			Where(func(_ core.Entity, cam *Camera, _ *core.Transform, _ *core.PrevTransform, _ *engineCamera) bool {
+				return primary(cam)
+			}),
 	}
 }
 
@@ -266,46 +268,44 @@ func NewCameraResolver(world *core.World) *CameraResolver {
 // over the engine camera. Among equally preferred cameras, the first in query
 // order wins. It reports false if no eligible primary camera is available.
 func (r *CameraResolver) Primary() (core.Entity, bool) {
-	entry, ok := r.primary()
-	if !ok {
-		return core.Entity{}, false
-	}
-	return entry.Entity(), true
+	entity, _, _, _, ok := r.primary()
+	return entity, ok
 }
 
 // FoldedCamera returns the primary camera component with its most recently
 // collected framing. It reports false if no primary camera is available or
 // the selected component has not received a framing.
 func (r *CameraResolver) FoldedCamera() (Camera, bool) {
-	entry, ok := r.primary()
+	_, cam, _, _, ok := r.primary()
 	if !ok {
 		return Camera{}, false
 	}
-	cam, _ := entry.Component[Camera]()
 	return cam, cam.framed
 }
 
-func (r *CameraResolver) primary() (core.Entry, bool) {
-	entry, ok := r.userCamera.First()
-	if !ok {
-		entry, ok = r.engineCamera.First()
+// primary returns the first eligible primary camera's entity and component values.
+func (r *CameraResolver) primary() (core.Entity, Camera, core.Transform, core.PrevTransform, bool) {
+	if e, cam, tr, prev, ok := r.userCamera.First(); ok {
+		return e, cam, tr, prev, true
 	}
-	return entry, ok
+	if e, cam, tr, prev, _, ok := r.engineCamera.First(); ok {
+		return e, cam, tr, prev, true
+	}
+	return core.Entity{}, Camera{}, core.Transform{}, core.PrevTransform{}, false
 }
 
 func (r *CameraResolver) fold(alpha float64, width, height int) (Camera, bool, error) {
-	entry, ok := r.primary()
+	entity, cam, transform, prev, ok := r.primary()
 	if !ok {
 		return Camera{}, false, nil
 	}
-	cam, _ := entry.Component[Camera]()
-	transform, _ := entry.Component[core.Transform]()
-	prev, _ := entry.Component[core.PrevTransform]()
 	framed, err := resolveFraming(cam, prev, transform, alpha, width, height)
 	if err != nil {
 		return Camera{}, false, err
 	}
-	entry.SetComponent(framed)
+	if err := entity.SetComponent(r.world, framed); err != nil {
+		return Camera{}, false, err
+	}
 	return framed, true, nil
 }
 

@@ -89,7 +89,7 @@ func newBareScene(t *testing.T) *scene {
 // cameraComponent returns the first camera's component.
 func (s *scene) cameraComponent() Camera {
 	s.t.Helper()
-	entry, ok := core.NewQuery(s.w).With(Camera{}).First()
+	entry, ok := core.NewQuery(s.w).Require(Camera{}).First()
 	if !ok {
 		s.t.Fatal("no camera entity")
 	}
@@ -1079,12 +1079,10 @@ func TestCollectAnimators(t *testing.T) {
 	t.Run("an invalid animator config surfaces from Collect", func(t *testing.T) {
 		s := newScene(t).camera(geom.Vector2{}, 1).withAnimatorSets()
 		s.add(newTestAnimator(s.t), core.Transform{Scale: unitScale})
-		// The write path a system uses: read through the entry, mutate, write
-		// back. Entry.SetComponent skips component validation.
-		for e := range core.NewQuery(s.w).With(animation.Animator{}).Execute() {
-			a, _ := e.Component[animation.Animator]()
-			a.Speed = -1
-			e.SetComponent(a)
+		// The write path a system uses: mutate through the entry pointer.
+		// Entry pointer writes skip component validation.
+		for e := range core.NewQuery(s.w).Require(animation.Animator{}).Execute() {
+			e.ComponentPtr[animation.Animator]().Speed = -1
 		}
 		if _, err := s.tryCollect(0); err == nil || !strings.Contains(err.Error(), "speed") {
 			t.Fatalf("Collect error = %v, want the invalid speed surfaced", err)

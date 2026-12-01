@@ -144,7 +144,7 @@ func TestPrevCaptureSkipsEntitiesWithoutTransform(t *testing.T) {
 	runCapture(t, capture, w) // must not error or add PrevTransform to it
 }
 
-func TestEntrySetWritesThroughPrefetchedColumn(t *testing.T) {
+func TestEntryComponentPtrWritesThroughColumn(t *testing.T) {
 	w := NewWorld()
 	entity, err := w.NewEntity(
 		Transform{Position: geom.Vector2{X: 1, Y: 1}, Scale: geom.Vector2{X: 1, Y: 1}},
@@ -156,18 +156,18 @@ func TestEntrySetWritesThroughPrefetchedColumn(t *testing.T) {
 		t.Fatalf("add prev: %v", err)
 	}
 
-	q := NewQuery(w).With(Transform{}, PrevTransform{})
+	q := NewQuery(w).Require(Transform{}, PrevTransform{})
 	for e := range q.Execute() {
-		e.SetComponent(PrevTransform{Position: geom.Vector2{X: 9, Y: 9}})
+		*e.ComponentPtr[PrevTransform]() = PrevTransform{Position: geom.Vector2{X: 9, Y: 9}}
 	}
 
 	prev, _ := entity.Component[PrevTransform](w)
 	if prev.Position.X != 9 {
-		t.Fatalf("Entry.Set did not reach storage: prev = %+v", prev)
+		t.Fatalf("entry pointer write did not reach storage: prev = %+v", prev)
 	}
 }
 
-func TestEntrySetUnprefetchedTypePanics(t *testing.T) {
+func TestEntryMarkChangedOmittedTypePanics(t *testing.T) {
 	w := NewWorld()
 	if _, err := w.NewEntity(
 		Transform{Position: geom.Vector2{X: 1, Y: 1}, Scale: geom.Vector2{X: 1, Y: 1}},
@@ -176,13 +176,18 @@ func TestEntrySetUnprefetchedTypePanics(t *testing.T) {
 		t.Fatalf("spawn: %v", err)
 	}
 
-	q := NewQuery(w).With(Transform{})
+	q := NewQuery(w).Require(Transform{}).Omit(PrevTransform{})
+	for e := range q.Execute() {
+		if p := e.ComponentPtr[PrevTransform](); p != nil {
+			t.Fatal("pointer for an Omit-ed type should be nil")
+		}
+	}
 	defer func() {
 		if recover() == nil {
-			t.Fatal("Set for a type not in With should panic")
+			t.Fatal("MarkChanged for an Omit-ed type should panic")
 		}
 	}()
 	for e := range q.Execute() {
-		e.SetComponent(PrevTransform{})
+		e.MarkChanged[PrevTransform]()
 	}
 }

@@ -22,7 +22,7 @@ func mustQueryEntity(t *testing.T, w *World, components ...any) Entity {
 
 func TestQueryFirst(t *testing.T) {
 	w := NewWorld()
-	q := NewQuery(w).With(queryPos{}).Where(func(e Entry) bool {
+	q := NewQuery(w).Require(queryPos{}).Where(func(e Entry) bool {
 		p, ok := e.Component[queryPos]()
 		return ok && p.X > 10
 	})
@@ -57,7 +57,7 @@ func TestQueryEntityHandle(t *testing.T) {
 	first := mustQueryEntity(t, w, queryPos{})
 	second := mustQueryEntity(t, w, queryPos{})
 	var handles []Entity
-	for entry := range NewQuery(w).With(queryPos{}).Execute() {
+	for entry := range NewQuery(w).Require(queryPos{}).Execute() {
 		handles = append(handles, entry.Entity())
 	}
 	if len(handles) != 2 || handles[0] != first || handles[1] != second || !w.HasEntity(handles[0]) {
@@ -77,7 +77,7 @@ func TestQueryYieldsMatchingEntities(t *testing.T) {
 	both := mustQueryEntity(t, w, queryPos{X: 3, Y: 4}, queryVel{X: 5, Y: 6})
 
 	q := NewQuery(w).
-		With(queryPos{}, queryVel{})
+		Require(queryPos{}, queryVel{})
 
 	var got []EntityID
 	for e := range q.Execute() {
@@ -102,8 +102,8 @@ func TestQueryWithoutExcludes(t *testing.T) {
 	mustQueryEntity(t, w, queryPos{X: 3, Y: 4}, queryVel{X: 5, Y: 6})
 
 	q := NewQuery(w).
-		With(queryPos{}).
-		Without(queryVel{})
+		Require(queryPos{}).
+		Exclude(queryVel{})
 
 	var got []EntityID
 	for e := range q.Execute() {
@@ -121,7 +121,7 @@ func TestQueryWhereFilters(t *testing.T) {
 	high2 := mustQueryEntity(t, w, queryPos{X: 25, Y: 0})
 
 	q := NewQuery(w).
-		With(queryPos{}).
+		Require(queryPos{}).
 		Where(func(e Entry) bool {
 			p, ok := e.Component[queryPos]()
 			return ok && p.X > 10
@@ -147,7 +147,7 @@ func TestQueryEarlyStop(t *testing.T) {
 	c := mustQueryEntity(t, w, queryPos{X: 3, Y: 3})
 	all := []EntityID{a.ID(), b.ID(), c.ID()}
 
-	q := NewQuery(w).With(queryPos{})
+	q := NewQuery(w).Require(queryPos{})
 
 	count := 0
 	var first EntityID
@@ -182,7 +182,7 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 	first := mustQueryEntity(t, w, queryPos{X: 1, Y: 1}, queryVel{X: 1, Y: 1})
 
 	q := NewQuery(w).
-		With(queryPos{}, queryVel{})
+		Require(queryPos{}, queryVel{})
 
 	count := 0
 	for range q.Execute() {
@@ -302,21 +302,21 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 			}
 		}
 
-		q := NewQuery(world).With(queryPos{})
-		check(t, q, NewQuery(world).With(queryPos{}), []EntityID{posOnly.ID(), both.ID(), tagged.ID()})
+		q := NewQuery(world).Require(queryPos{})
+		check(t, q, NewQuery(world).Require(queryPos{}), []EntityID{posOnly.ID(), both.ID(), tagged.ID()})
 		generation := world.archetypes.Generation()
-		q.With(queryVel{})
-		check(t, q, NewQuery(world).With(queryPos{}, queryVel{}), []EntityID{both.ID(), tagged.ID()})
-		q.Without(queryTag{})
-		check(t, q, NewQuery(world).With(queryPos{}, queryVel{}).Without(queryTag{}), []EntityID{both.ID()})
+		q.Require(queryVel{})
+		check(t, q, NewQuery(world).Require(queryPos{}, queryVel{}), []EntityID{both.ID(), tagged.ID()})
+		q.Exclude(queryTag{})
+		check(t, q, NewQuery(world).Require(queryPos{}, queryVel{}).Exclude(queryTag{}), []EntityID{both.ID()})
 		if got := world.archetypes.Generation(); got != generation {
 			t.Fatalf("world generation changed from %d to %d during reconfiguration", generation, got)
 		}
 
-		q = NewQuery(world).With(queryPos{})
+		q = NewQuery(world).Require(queryPos{})
 		ids(q)
-		q.Without(queryVel{})
-		check(t, q, NewQuery(world).With(queryPos{}).Without(queryVel{}), []EntityID{posOnly.ID()})
+		q.Exclude(queryVel{})
+		check(t, q, NewQuery(world).Require(queryPos{}).Exclude(queryVel{}), []EntityID{posOnly.ID()})
 
 		for _, tc := range []struct {
 			name      string
@@ -324,15 +324,15 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 			fresh     func() *Query
 			want      []EntityID
 		}{
-			{"With", func(q *Query) { q.With(queryVel{}, nil) }, func() *Query {
-				return NewQuery(world).With(queryPos{}, queryVel{})
+			{"Require", func(q *Query) { q.Require(queryVel{}, nil) }, func() *Query {
+				return NewQuery(world).Require(queryPos{}, queryVel{})
 			}, []EntityID{both.ID(), tagged.ID()}},
-			{"Without", func(q *Query) { q.Without(queryVel{}, nil) }, func() *Query {
-				return NewQuery(world).With(queryPos{}).Without(queryVel{})
+			{"Without", func(q *Query) { q.Exclude(queryVel{}, nil) }, func() *Query {
+				return NewQuery(world).Require(queryPos{}).Exclude(queryVel{})
 			}, []EntityID{posOnly.ID()}},
 		} {
 			t.Run(tc.name+" partial panic", func(t *testing.T) {
-				q := NewQuery(world).With(queryPos{})
+				q := NewQuery(world).Require(queryPos{})
 				ids(q)
 				func() {
 					defer func() {
@@ -348,18 +348,47 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 	})
 }
 
-func TestQueryGetLimitedToWithTypes(t *testing.T) {
+func TestQueryExposesAllExceptOmitted(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, queryPos{X: 1, Y: 2}, queryVel{X: 3, Y: 4})
 
-	q := NewQuery(w).With(queryPos{})
+	q := NewQuery(w).Require(queryPos{})
 	for e := range q.Execute() {
-		if _, ok := e.Component[queryVel](); ok {
-			t.Fatal("Get returned a component that was not in With: the prefetch must only carry requested types")
+		if v, ok := e.Component[queryVel](); !ok || v.X != 3 {
+			t.Fatalf("Component[queryVel] = %v, %v, want the stored value: entries expose all components", v, ok)
 		}
 		if p, ok := e.Component[queryPos](); !ok || p.X != 1 {
-			t.Fatalf("Get[queryPos] = %v, %v, want the stored value", p, ok)
+			t.Fatalf("Component[queryPos] = %v, %v, want the stored value", p, ok)
 		}
+	}
+
+	excluded := NewQuery(w).Require(queryPos{}).Omit(queryVel{})
+	for e := range excluded.Execute() {
+		if _, ok := e.Component[queryVel](); ok {
+			t.Fatal("Omit-ed component must report false")
+		}
+		if p := e.ComponentPtr[queryVel](); p != nil {
+			t.Fatal("Omit-ed component must have a nil pointer")
+		}
+	}
+}
+
+func TestEntryComponentPtrWritesInPlace(t *testing.T) {
+	w := NewWorld()
+	entity := mustQueryEntity(t, w, queryPos{X: 1})
+
+	q := NewQuery(w).Require(queryPos{})
+	for e := range q.Execute() {
+		p := e.ComponentPtr[queryPos]()
+		if p == nil {
+			t.Fatal("nil pointer for a present component")
+		}
+		p.X = 42
+		e.MarkChanged[queryPos]()
+	}
+	got, ok := entity.Component[queryPos](w)
+	if !ok || got.X != 42 {
+		t.Fatalf("Component[queryPos] after pointer write = %v, %v, want X=42", got, ok)
 	}
 }
 
@@ -370,7 +399,7 @@ func TestQueryOrderDeterministic(t *testing.T) {
 	mustQueryEntity(t, w, queryPos{X: 3, Y: 3})
 	mustQueryEntity(t, w, queryPos{X: 4, Y: 4}, queryVel{X: 4, Y: 4}, queryTag{})
 
-	q := NewQuery(w).With(queryPos{})
+	q := NewQuery(w).Require(queryPos{})
 
 	var first, second []EntityID
 	for e := range q.Execute() {
@@ -394,7 +423,7 @@ func TestQueryReentrantPanics(t *testing.T) {
 	mustQueryEntity(t, w, queryPos{X: 1, Y: 1})
 	mustQueryEntity(t, w, queryPos{X: 2, Y: 2})
 
-	q := NewQuery(w).With(queryPos{})
+	q := NewQuery(w).Require(queryPos{})
 
 	defer func() {
 		if recover() == nil {
@@ -413,7 +442,7 @@ func TestExecutePanicsOnStructuralChangeDuringPass(t *testing.T) {
 			w := NewWorld()
 			a := mustQueryEntity(t, w, queryPos{X: 1})
 			b := mustQueryEntity(t, w, queryPos{X: 2}, queryVel{X: 9})
-			q := NewQuery(w).With(queryPos{})
+			q := NewQuery(w).Require(queryPos{})
 
 			defer func() {
 				r := recover()
@@ -444,7 +473,7 @@ func TestExecutePanicsOnStructuralChangeDuringPass(t *testing.T) {
 func TestEntryUsableAfterPassUntilStructuralChange(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, queryPos{X: 1})
-	q := NewQuery(w).With(queryPos{})
+	q := NewQuery(w).Require(queryPos{})
 
 	entry, ok := q.First()
 	if !ok {
@@ -469,24 +498,27 @@ func TestEntryUsableAfterPassUntilStructuralChange(t *testing.T) {
 	_, _ = entry.Component[queryPos]()
 }
 
-func TestEntryUpdateOutOfRangeMessage(t *testing.T) {
+func TestEntryStaleAfterStructuralChangePanics(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, queryPos{X: 1})
+	arch := w.archetypes.MatchInto(nil, []reflect.Type{reflect.TypeFor[queryPos]()}, nil)[0]
 	stale := Entry{
-		index:   99,
-		columns: map[reflect.Type]reflect.Value{reflect.TypeFor[queryPos](): reflect.ValueOf([]queryPos{{X: 1}})},
-		pass:    &queryPass{world: w, structVersion: w.archetypes.StructVersion()},
+		index: 0,
+		pass:  &queryPass{world: w, arch: arch, structVersion: w.archetypes.StructVersion()},
+	}
+	if _, err := w.NewEntity(queryTag{}); err != nil {
+		t.Fatal(err)
 	}
 	defer func() {
 		r := recover()
 		if r == nil {
-			t.Fatal("out-of-range row should panic")
+			t.Fatal("stale entry access should panic")
 		}
-		if msg, ok := r.(string); !ok || !strings.Contains(msg, "out of range") {
-			t.Fatalf("panic = %v, want an out-of-range message (not 'not listed in With')", r)
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, "stale") {
+			t.Fatalf("panic = %v, want a stale-entry message", r)
 		}
 	}()
-	stale.Update(func(p *queryPos) { p.X = 2 })
+	stale.MarkChanged[queryPos]()
 }
 
 func TestWithMarkerGuards(t *testing.T) {
@@ -497,7 +529,7 @@ func TestWithMarkerGuards(t *testing.T) {
 			t.Error("nil marker should panic")
 		}
 	}()
-	NewQuery(w).With(nil)
+	NewQuery(w).Require(nil)
 }
 
 func TestWithPointerMarkerPanics(t *testing.T) {
@@ -508,7 +540,7 @@ func TestWithPointerMarkerPanics(t *testing.T) {
 			t.Error("pointer marker should panic")
 		}
 	}()
-	NewQuery(w).With(&queryPos{})
+	NewQuery(w).Require(&queryPos{})
 }
 
 func TestWithoutPointerMarkerPanics(t *testing.T) {
@@ -519,18 +551,22 @@ func TestWithoutPointerMarkerPanics(t *testing.T) {
 			t.Error("pointer marker in Without should panic")
 		}
 	}()
-	NewQuery(w).Without(&queryPos{})
+	NewQuery(w).Exclude(&queryPos{})
 }
 
-func TestEntryUpdateMutates(t *testing.T) {
+func TestEntryComponentPtrMutates(t *testing.T) {
 	w := NewWorld()
 	e, err := w.NewEntity(queryPos{X: 1, Y: 2})
 	if err != nil {
 		t.Fatalf("spawn: %v", err)
 	}
 	visits := 0
-	for entry := range NewQuery(w).With(queryPos{}).Execute() {
-		entry.Update(func(p *queryPos) { p.X += 10 })
+	for entry := range NewQuery(w).Require(queryPos{}).Execute() {
+		p := entry.ComponentPtr[queryPos]()
+		if p == nil {
+			t.Fatal("nil pointer for a present component")
+		}
+		p.X += 10
 		visits++
 	}
 	if visits != 1 {
@@ -540,39 +576,39 @@ func TestEntryUpdateMutates(t *testing.T) {
 	if !ok || got.X != 11 {
 		t.Fatalf("position = %v, ok %v, want X 11", got, ok)
 	}
-
-	func() {
-		defer func() {
-			if r := recover(); r != "update failed" {
-				t.Fatalf("panic = %v, want update failed", r)
-			}
-		}()
-		for entry := range NewQuery(w).With(queryPos{}).Execute() {
-			entry.Update(func(p *queryPos) {
-				p.X = 99
-				panic("update failed")
-			})
-		}
-	}()
-	got, ok = e.Component[queryPos](w)
-	if !ok || got.X != 11 {
-		t.Fatalf("position after panic = %v, ok %v, want X 11", got, ok)
-	}
 }
 
-func TestEntryUpdateUnprefetchedPanics(t *testing.T) {
+func TestEntryUnavailableType(t *testing.T) {
 	w := NewWorld()
-	if _, err := w.NewEntity(queryPos{}, queryVel{}); err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
-	defer func() {
-		if recover() == nil {
-			t.Fatal("Update on a type not listed in With should panic")
+	mustQueryEntity(t, w, queryPos{}, queryVel{})
+
+	t.Run("absent", func(t *testing.T) {
+		for entry := range NewQuery(w).Require(queryPos{}).Execute() {
+			if p := entry.ComponentPtr[queryTag](); p != nil {
+				t.Fatal("pointer for a type the entity lacks should be nil")
+			}
+			defer func() {
+				if recover() == nil {
+					t.Fatal("MarkChanged on a type the entity lacks should panic")
+				}
+			}()
+			entry.MarkChanged[queryTag]()
 		}
-	}()
-	for entry := range NewQuery(w).With(queryPos{}).Execute() {
-		entry.Update(func(v *queryVel) { v.X = 1 })
-	}
+	})
+	t.Run("excepted", func(t *testing.T) {
+		q := NewQuery(w).Require(queryPos{}).Omit(queryVel{})
+		for entry := range q.Execute() {
+			if p := entry.ComponentPtr[queryVel](); p != nil {
+				t.Fatal("pointer for an Omit-ed type should be nil")
+			}
+			defer func() {
+				if recover() == nil {
+					t.Fatal("MarkChanged on an Omit-ed type should panic")
+				}
+			}()
+			entry.MarkChanged[queryVel]()
+		}
+	})
 }
 
 // TestWritePathValidationMatrix pins the validation contract: spawn, add,
@@ -607,18 +643,39 @@ func TestWritePathValidationMatrix(t *testing.T) {
 	}
 
 	// Query entry writes bypass validation, per the contract on
-	// [Entry.SetComponent], [Entry.Update], and [Validatable].
-	q := NewQuery(w).With(rating{})
+	// [Entry.ComponentPtr] and [Validatable].
+	q := NewQuery(w).Require(rating{})
 	for entry := range q.Execute() {
-		entry.SetComponent(rating{n: 99})
+		entry.ComponentPtr[rating]().n = 99
 	}
 	if r, _ := e.Component[rating](w); r.n != 99 {
-		t.Fatalf("stored rating after Entry.SetComponent = %d; want 99 (query writes bypass validation)", r.n)
+		t.Fatalf("stored rating after entry pointer write = %d; want 99 (query writes bypass validation)", r.n)
 	}
 	for entry := range q.Execute() {
-		entry.Update(func(r *rating) { r.n = -1 })
+		entry.ComponentPtr[rating]().n = -1
 	}
 	if r, _ := e.Component[rating](w); r.n != -1 {
-		t.Fatalf("stored rating after Entry.Update = %d; want -1 (query writes bypass validation)", r.n)
+		t.Fatalf("stored rating after second entry pointer write = %d; want -1 (query writes bypass validation)", r.n)
 	}
+}
+
+func TestEntryWriteAfterPassPanics(t *testing.T) {
+	w := NewWorld()
+	mustQueryEntity(t, w, queryPos{X: 1})
+
+	q := NewQuery(w).Require(queryPos{})
+	entry, ok := q.First()
+	if !ok {
+		t.Fatal("First found no match")
+	}
+	// Reads still work after the pass.
+	if p, ok := entry.Component[queryPos](); !ok || p.X != 1 {
+		t.Fatalf("Component after pass = %v, %v; want X=1, true", p, ok)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("ComponentPtr after the pass should panic")
+		}
+	}()
+	entry.ComponentPtr[queryPos]()
 }

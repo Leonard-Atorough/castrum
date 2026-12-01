@@ -39,22 +39,19 @@ type Collector struct {
 	camera     *CameraResolver
 	win        Window
 	loader     *asset.Loader
-	images     *core.Query
-	primitives *core.Query
-	texts      *core.Query
-	animators  *core.Query
+	images     *core.Query3[sprite.Sprite, core.Transform, core.PrevTransform]
+	primitives *core.Query3[sprite.Primitive, core.Transform, core.PrevTransform]
+	texts      *core.Query3[sprite.Text, core.Transform, core.PrevTransform]
+	animators  *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
 	working    []workingItem
 	// SortedItems is the storage behind the items returned by [Collector.Collect].
 	SortedItems []DrawItem
 }
 
-func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query {
-	var marker C
-	return core.NewQuery(world).
-		With(marker, core.Transform{}, core.PrevTransform{}).
-		Where(func(e core.Entry) bool {
-			c, ok := e.Component[C]()
-			return ok && visible(c)
+func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C, core.Transform, core.PrevTransform] {
+	return core.NewQuery3[C, core.Transform, core.PrevTransform](world).
+		Where(func(_ core.Entity, c *C, _ *core.Transform, _ *core.PrevTransform) bool {
+			return visible(*c)
 		})
 }
 
@@ -80,12 +77,9 @@ func NewCollector(world *core.World) *Collector {
 	}
 }
 
-func collectAll[C any](q *core.Query, fn func(e core.Entry, comp C, prev core.PrevTransform, tr core.Transform) error) error {
-	for e := range q.Execute() {
-		comp, _ := e.Component[C]()
-		tr, _ := e.Component[core.Transform]()
-		prev, _ := e.Component[core.PrevTransform]()
-		if err := fn(e, comp, prev, tr); err != nil {
+func collectAll[C any](q *core.Query3[C, core.Transform, core.PrevTransform], fn func(e core.Entity, comp C, prev core.PrevTransform, tr core.Transform) error) error {
+	for e, row := range q.Execute() {
+		if err := fn(e, *row.A, *row.C, *row.B); err != nil {
 			return err
 		}
 	}
@@ -136,26 +130,26 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (DrawList, error) 
 	viewport, _ := camera.VisibleRect()
 	c.working = c.working[:0]
 
-	if err := collectAll(c.images, func(_ core.Entry, s sprite.Sprite, prev core.PrevTransform, tr core.Transform) error {
+	if err := collectAll(c.images, func(_ core.Entity, s sprite.Sprite, prev core.PrevTransform, tr core.Transform) error {
 		return c.collectImage(ctx, viewport, alpha, s, prev, tr)
 	}); err != nil {
 		return DrawList{}, err
 	}
 
-	if err := collectAll(c.primitives, func(_ core.Entry, p sprite.Primitive, prev core.PrevTransform, tr core.Transform) error {
+	if err := collectAll(c.primitives, func(_ core.Entity, p sprite.Primitive, prev core.PrevTransform, tr core.Transform) error {
 		return c.collectPrimitive(viewport, alpha, p, prev, tr)
 	}); err != nil {
 		return DrawList{}, err
 	}
 
-	if err := collectAll(c.texts, func(_ core.Entry, x sprite.Text, prev core.PrevTransform, tr core.Transform) error {
+	if err := collectAll(c.texts, func(_ core.Entity, x sprite.Text, prev core.PrevTransform, tr core.Transform) error {
 		return c.collectTextItem(ctx, viewport, alpha, x, prev, tr)
 	}); err != nil {
 		return DrawList{}, err
 	}
 
 	var sets animation.Sets
-	if _, ok := c.animators.First(); ok {
+	if _, _, _, _, ok := c.animators.First(); ok {
 		if ctx.World.HasResource[animation.Sets]() {
 			sets, err = ctx.World.Resource[animation.Sets]()
 			if err != nil {
@@ -163,7 +157,7 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (DrawList, error) 
 			}
 		}
 	}
-	if err := collectAll(c.animators, func(e core.Entry, a animation.Animator, prev core.PrevTransform, tr core.Transform) error {
+	if err := collectAll(c.animators, func(e core.Entity, a animation.Animator, prev core.PrevTransform, tr core.Transform) error {
 		frames, err := a.Frames(sets)
 		if err != nil {
 			return fmt.Errorf("castrum: collect: animator: entity %d: %w", e.ID(), err)

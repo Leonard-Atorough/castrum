@@ -25,7 +25,7 @@ func TestQueryAddedFirstPassAndPerTick(t *testing.T) {
 	a := mustQueryEntity(t, w, trackHealth{Amount: 1})
 	b := mustQueryEntity(t, w, trackHealth{Amount: 2})
 
-	q := NewQuery(w).With(trackHealth{}).Added()
+	q := NewQuery(w).Require(trackHealth{}).Added()
 	got := queryIDs(q)
 	if len(got) != 2 || got[0] != a.ID() || got[1] != b.ID() {
 		t.Fatalf("first Added pass = %v, want [%d %d]", got, a.ID(), b.ID())
@@ -49,7 +49,7 @@ func TestQueryAddedFirstPassAndPerTick(t *testing.T) {
 func TestQueryChangedDetectsWrites(t *testing.T) {
 	w := NewWorld()
 	e := mustQueryEntity(t, w, trackHealth{Amount: 1})
-	q := NewQuery(w).With(trackHealth{}).Changed()
+	q := NewQuery(w).Require(trackHealth{}).Changed()
 	if got := queryIDs(q); len(got) != 1 {
 		t.Fatalf("first Changed pass = %v, want one (adds count as changes)", got)
 	}
@@ -83,28 +83,30 @@ func TestQueryChangedDetectsWrites(t *testing.T) {
 func TestQueryChangedSeesEntryWrites(t *testing.T) {
 	w := NewWorld()
 	e := mustQueryEntity(t, w, trackHealth{Amount: 1})
-	writer := NewQuery(w).With(trackHealth{})
-	watcher := NewQuery(w).With(trackHealth{}).Changed()
+	writer := NewQuery(w).Require(trackHealth{})
+	watcher := NewQuery(w).Require(trackHealth{}).Changed()
 	if got := queryIDs(watcher); len(got) != 1 {
 		t.Fatalf("first Changed pass = %v, want one", got)
 	}
 
 	w.AdvanceTick()
 	for entry := range writer.Execute() {
-		entry.Update(func(h *trackHealth) { h.Amount++ })
+		entry.ComponentPtr[trackHealth]().Amount++
+		entry.MarkChanged[trackHealth]()
 	}
 	w.AdvanceTick()
 	if got := queryIDs(watcher); len(got) != 1 || got[0] != e.ID() {
-		t.Fatalf("Changed pass after Entry.Update = %v, want [%d]", got, e.ID())
+		t.Fatalf("Changed pass after entry write = %v, want [%d]", got, e.ID())
 	}
 
 	w.AdvanceTick()
 	for entry := range writer.Execute() {
-		entry.SetComponent(trackHealth{Amount: 99})
+		*entry.ComponentPtr[trackHealth]() = trackHealth{Amount: 99}
+		entry.MarkChanged[trackHealth]()
 	}
 	w.AdvanceTick()
 	if got := queryIDs(watcher); len(got) != 1 || got[0] != e.ID() {
-		t.Fatalf("Changed pass after Entry.SetComponent = %v, want [%d]", got, e.ID())
+		t.Fatalf("Changed pass after entry overwrite = %v, want [%d]", got, e.ID())
 	}
 	if h, ok := e.Component[trackHealth](w); !ok || h.Amount != 99 {
 		t.Fatalf("component = %v ok=%v, want Amount 99", h, ok)
@@ -114,8 +116,8 @@ func TestQueryChangedSeesEntryWrites(t *testing.T) {
 func TestQueryWatermarkIsPerQuery(t *testing.T) {
 	w := NewWorld()
 	e := mustQueryEntity(t, w, trackHealth{})
-	first := NewQuery(w).With(trackHealth{}).Changed()
-	second := NewQuery(w).With(trackHealth{}).Changed()
+	first := NewQuery(w).Require(trackHealth{}).Changed()
+	second := NewQuery(w).Require(trackHealth{}).Changed()
 
 	if got := queryIDs(first); len(got) != 1 {
 		t.Fatalf("first query first pass = %v, want one", got)
@@ -142,7 +144,7 @@ func TestQueryWatermarkIsPerQuery(t *testing.T) {
 func TestQueryWatermarkAdvancesOnEarlyBreak(t *testing.T) {
 	w := NewWorld()
 	e := mustQueryEntity(t, w, trackHealth{})
-	q := NewQuery(w).With(trackHealth{}).Changed()
+	q := NewQuery(w).Require(trackHealth{}).Changed()
 	for range q.Execute() {
 		break
 	}
@@ -167,13 +169,13 @@ func TestQueryAddedChangedPanicsWithoutTrackedWith(t *testing.T) {
 			t.Fatal("Added with no tracked With type did not panic")
 		}
 	}()
-	NewQuery(w).With(queryPos{}).Added()
+	NewQuery(w).Require(queryPos{}).Added()
 }
 
 func TestQueryAddedAllowsMixedTrackedAndUntrackedWith(t *testing.T) {
 	w := NewWorld()
 	e := mustQueryEntity(t, w, trackHealth{}, queryPos{})
-	q := NewQuery(w).With(trackHealth{}, queryPos{}).Added()
+	q := NewQuery(w).Require(trackHealth{}, queryPos{}).Added()
 	if got := queryIDs(q); len(got) != 1 || got[0] != e.ID() {
 		t.Fatalf("Added pass with mixed With = %v, want [%d]", got, e.ID())
 	}
@@ -188,7 +190,7 @@ func TestEntryChangedOn(t *testing.T) {
 	}
 	w.AdvanceTick()
 
-	q := NewQuery(w).With(trackHealth{}, queryPos{})
+	q := NewQuery(w).Require(trackHealth{}, queryPos{})
 	for entry := range q.Execute() {
 		if entry.ID() != e.ID() {
 			continue
@@ -203,7 +205,7 @@ func TestEntryChangedOn(t *testing.T) {
 func TestEntryChangedOnPanics(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, trackHealth{}, queryPos{})
-	q := NewQuery(w).With(trackHealth{})
+	q := NewQuery(w).Require(trackHealth{})
 	entry, ok := q.First()
 	if !ok {
 		t.Fatal("First found no entry")
@@ -218,7 +220,7 @@ func TestEntryChangedOnPanics(t *testing.T) {
 		entry.ChangedOn[queryPos]()
 	}()
 
-	untracked := NewQuery(w).With(queryPos{})
+	untracked := NewQuery(w).Require(queryPos{})
 	uentry, ok := untracked.First()
 	if !ok {
 		t.Fatal("untracked query found no entry")

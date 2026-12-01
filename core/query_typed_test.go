@@ -37,12 +37,12 @@ func TestTypedQueryMatchAndWrite(t *testing.T) {
 	}
 }
 
-func TestTypedQueryWithout(t *testing.T) {
+func TestTypedQueryExclude(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, queryPos{}, queryTag{})
 	mustQueryEntity(t, w, queryPos{})
 
-	q := NewQuery1[queryPos](w).Without[queryTag]()
+	q := NewQuery1[queryPos](w).Exclude[queryTag]()
 	count := 0
 	for range q.Execute() {
 		count++
@@ -78,14 +78,35 @@ func TestTypedQueryFirst(t *testing.T) {
 	mustQueryEntity(t, w, queryPos{X: 2})
 
 	q := NewQuery1[queryPos](w)
-	e, row, ok := q.First()
-	if !ok || e.ID() != 1 || row.A.X != 1 {
-		t.Fatalf("First = %v, %v, %v; want entity 1, X=1, true", e.ID(), row.A, ok)
+	e, p, ok := q.First()
+	if !ok || e.ID() != 1 || p.X != 1 {
+		t.Fatalf("First = %v, %v, %v; want entity 1, X=1, true", e.ID(), p, ok)
 	}
 
 	empty := NewQuery1[queryTag](w)
 	if _, _, ok := empty.First(); ok {
 		t.Fatal("First on empty match should report false")
+	}
+}
+
+func TestTypedQueryFirstReturnsCopies(t *testing.T) {
+	w := NewWorld()
+	entity := mustQueryEntity(t, w, queryPos{X: 1}, trackHealth{Amount: 10})
+
+	q := NewQuery2[queryPos, trackHealth](w)
+	_, p, h, ok := q.First()
+	if !ok {
+		t.Fatal("First found no match")
+	}
+	w.AdvanceTick()
+	// Mutating the returned values must not reach storage, even after a tick.
+	p.X = 99
+	h.Amount = 99
+
+	gotP, _ := entity.Component[queryPos](w)
+	gotH, _ := entity.Component[trackHealth](w)
+	if gotP.X != 1 || gotH.Amount != 10 {
+		t.Fatalf("world changed through First copies: pos=%v health=%v, want X=1 Amount=10", gotP, gotH)
 	}
 }
 
@@ -136,11 +157,11 @@ func TestTypedQueryChangedWatermark(t *testing.T) {
 	w.AdvanceTick()
 	for _, row := range writers.Execute() {
 		row.A.X += 1
-		row.TouchB() // trackHealth is the tracked type
+		row.MarkChanged()
 	}
 	w.AdvanceTick()
 	if n := count(); n != 1 {
-		t.Fatalf("pass after write+TouchB matched %d rows, want 1", n)
+		t.Fatalf("pass after write+MarkChanged matched %d rows, want 1", n)
 	}
 	w.AdvanceTick()
 	if n := count(); n != 0 {

@@ -24,11 +24,8 @@ func (r Row1[A]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
 }
 
-// TouchA stamps the current pass tick on the component of type A when it implements [TrackChanges].
-func (r Row1[A]) TouchA() { r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick) }
-
 // Query1[A any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query1.Without], [Query1.Where],
+// iterates them as typed rows. Configure it with [Query1.Exclude], [Query1.Where],
 // [Query1.Added], and [Query1.Changed], then iterate with [Query1.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -46,9 +43,9 @@ func NewQuery1[A any](w *World) *Query1[A] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query1[A]) Without[T any]() *Query1[A] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query1[A]) Exclude[T any]() *Query1[A] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -123,22 +120,15 @@ func (q *Query1[A]) Execute() iter.Seq2[Entity, Row1[A]] {
 	}
 }
 
-// Each calls fn for each matching row until fn returns false.
-func (q *Query1[A]) Each(fn func(ent Entity, a *A) bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query1.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query1[A]) First() (Entity, A, bool) {
 	for e, row := range q.Execute() {
-		if !fn(e, row.A) {
-			break
-		}
+		return e, *row.A, true
 	}
-}
-
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query1.Execute] pass, it advances the watermark.
-func (q *Query1[A]) First() (Entity, Row1[A], bool) {
-	for e, row := range q.Execute() {
-		return e, row, true
-	}
-	return Entity{}, Row1[A]{}, false
+	var zeroA A
+	return Entity{}, zeroA, false
 }
 
 // Row2[A, B any] is a typed row yielded by [Query2]: pointers into the matched
@@ -159,14 +149,8 @@ func (r Row2[A, B]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
 }
 
-// TouchA stamps the current pass tick on the component of type A when it implements [TrackChanges].
-func (r Row2[A, B]) TouchA() { r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick) }
-
-// TouchB stamps the current pass tick on the component of type B when it implements [TrackChanges].
-func (r Row2[A, B]) TouchB() { r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick) }
-
 // Query2[A, B any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query2.Without], [Query2.Where],
+// iterates them as typed rows. Configure it with [Query2.Exclude], [Query2.Where],
 // [Query2.Added], and [Query2.Changed], then iterate with [Query2.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -184,9 +168,9 @@ func NewQuery2[A, B any](w *World) *Query2[A, B] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query2[A, B]) Without[T any]() *Query2[A, B] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query2[A, B]) Exclude[T any]() *Query2[A, B] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -263,22 +247,16 @@ func (q *Query2[A, B]) Execute() iter.Seq2[Entity, Row2[A, B]] {
 	}
 }
 
-// Each calls fn for each matching row until fn returns false.
-func (q *Query2[A, B]) Each(fn func(ent Entity, a *A, b *B) bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query2.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query2[A, B]) First() (Entity, A, B, bool) {
 	for e, row := range q.Execute() {
-		if !fn(e, row.A, row.B) {
-			break
-		}
+		return e, *row.A, *row.B, true
 	}
-}
-
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query2.Execute] pass, it advances the watermark.
-func (q *Query2[A, B]) First() (Entity, Row2[A, B], bool) {
-	for e, row := range q.Execute() {
-		return e, row, true
-	}
-	return Entity{}, Row2[A, B]{}, false
+	var zeroA A
+	var zeroB B
+	return Entity{}, zeroA, zeroB, false
 }
 
 // Row3[A, B, C any] is a typed row yielded by [Query3]: pointers into the matched
@@ -302,17 +280,8 @@ func (r Row3[A, B, C]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
 }
 
-// TouchA stamps the current pass tick on the component of type A when it implements [TrackChanges].
-func (r Row3[A, B, C]) TouchA() { r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick) }
-
-// TouchB stamps the current pass tick on the component of type B when it implements [TrackChanges].
-func (r Row3[A, B, C]) TouchB() { r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick) }
-
-// TouchC stamps the current pass tick on the component of type C when it implements [TrackChanges].
-func (r Row3[A, B, C]) TouchC() { r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick) }
-
 // Query3[A, B, C any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query3.Without], [Query3.Where],
+// iterates them as typed rows. Configure it with [Query3.Exclude], [Query3.Where],
 // [Query3.Added], and [Query3.Changed], then iterate with [Query3.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -330,9 +299,9 @@ func NewQuery3[A, B, C any](w *World) *Query3[A, B, C] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query3[A, B, C]) Without[T any]() *Query3[A, B, C] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query3[A, B, C]) Exclude[T any]() *Query3[A, B, C] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -411,22 +380,17 @@ func (q *Query3[A, B, C]) Execute() iter.Seq2[Entity, Row3[A, B, C]] {
 	}
 }
 
-// Each calls fn for each matching row until fn returns false.
-func (q *Query3[A, B, C]) Each(fn func(ent Entity, a *A, b *B, c *C) bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query3.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query3[A, B, C]) First() (Entity, A, B, C, bool) {
 	for e, row := range q.Execute() {
-		if !fn(e, row.A, row.B, row.C) {
-			break
-		}
+		return e, *row.A, *row.B, *row.C, true
 	}
-}
-
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query3.Execute] pass, it advances the watermark.
-func (q *Query3[A, B, C]) First() (Entity, Row3[A, B, C], bool) {
-	for e, row := range q.Execute() {
-		return e, row, true
-	}
-	return Entity{}, Row3[A, B, C]{}, false
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	return Entity{}, zeroA, zeroB, zeroC, false
 }
 
 // Row4[A, B, C, D any] is a typed row yielded by [Query4]: pointers into the matched
@@ -453,20 +417,8 @@ func (r Row4[A, B, C, D]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick)
 }
 
-// TouchA stamps the current pass tick on the component of type A when it implements [TrackChanges].
-func (r Row4[A, B, C, D]) TouchA() { r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick) }
-
-// TouchB stamps the current pass tick on the component of type B when it implements [TrackChanges].
-func (r Row4[A, B, C, D]) TouchB() { r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick) }
-
-// TouchC stamps the current pass tick on the component of type C when it implements [TrackChanges].
-func (r Row4[A, B, C, D]) TouchC() { r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick) }
-
-// TouchD stamps the current pass tick on the component of type D when it implements [TrackChanges].
-func (r Row4[A, B, C, D]) TouchD() { r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick) }
-
 // Query4[A, B, C, D any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query4.Without], [Query4.Where],
+// iterates them as typed rows. Configure it with [Query4.Exclude], [Query4.Where],
 // [Query4.Added], and [Query4.Changed], then iterate with [Query4.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -484,9 +436,9 @@ func NewQuery4[A, B, C, D any](w *World) *Query4[A, B, C, D] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query4[A, B, C, D]) Without[T any]() *Query4[A, B, C, D] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query4[A, B, C, D]) Exclude[T any]() *Query4[A, B, C, D] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -567,22 +519,18 @@ func (q *Query4[A, B, C, D]) Execute() iter.Seq2[Entity, Row4[A, B, C, D]] {
 	}
 }
 
-// Each calls fn for each matching row until fn returns false.
-func (q *Query4[A, B, C, D]) Each(fn func(ent Entity, a *A, b *B, c *C, d *D) bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query4.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query4[A, B, C, D]) First() (Entity, A, B, C, D, bool) {
 	for e, row := range q.Execute() {
-		if !fn(e, row.A, row.B, row.C, row.D) {
-			break
-		}
+		return e, *row.A, *row.B, *row.C, *row.D, true
 	}
-}
-
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query4.Execute] pass, it advances the watermark.
-func (q *Query4[A, B, C, D]) First() (Entity, Row4[A, B, C, D], bool) {
-	for e, row := range q.Execute() {
-		return e, row, true
-	}
-	return Entity{}, Row4[A, B, C, D]{}, false
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	var zeroD D
+	return Entity{}, zeroA, zeroB, zeroC, zeroD, false
 }
 
 // Row5[A, B, C, D, E any] is a typed row yielded by [Query5]: pointers into the matched
@@ -612,23 +560,8 @@ func (r Row5[A, B, C, D, E]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick)
 }
 
-// TouchA stamps the current pass tick on the component of type A when it implements [TrackChanges].
-func (r Row5[A, B, C, D, E]) TouchA() { r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick) }
-
-// TouchB stamps the current pass tick on the component of type B when it implements [TrackChanges].
-func (r Row5[A, B, C, D, E]) TouchB() { r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick) }
-
-// TouchC stamps the current pass tick on the component of type C when it implements [TrackChanges].
-func (r Row5[A, B, C, D, E]) TouchC() { r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick) }
-
-// TouchD stamps the current pass tick on the component of type D when it implements [TrackChanges].
-func (r Row5[A, B, C, D, E]) TouchD() { r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick) }
-
-// TouchE stamps the current pass tick on the component of type E when it implements [TrackChanges].
-func (r Row5[A, B, C, D, E]) TouchE() { r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick) }
-
 // Query5[A, B, C, D, E any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query5.Without], [Query5.Where],
+// iterates them as typed rows. Configure it with [Query5.Exclude], [Query5.Where],
 // [Query5.Added], and [Query5.Changed], then iterate with [Query5.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -646,9 +579,9 @@ func NewQuery5[A, B, C, D, E any](w *World) *Query5[A, B, C, D, E] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query5[A, B, C, D, E]) Without[T any]() *Query5[A, B, C, D, E] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query5[A, B, C, D, E]) Exclude[T any]() *Query5[A, B, C, D, E] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -731,22 +664,19 @@ func (q *Query5[A, B, C, D, E]) Execute() iter.Seq2[Entity, Row5[A, B, C, D, E]]
 	}
 }
 
-// Each calls fn for each matching row until fn returns false.
-func (q *Query5[A, B, C, D, E]) Each(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E) bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query5.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query5[A, B, C, D, E]) First() (Entity, A, B, C, D, E, bool) {
 	for e, row := range q.Execute() {
-		if !fn(e, row.A, row.B, row.C, row.D, row.E) {
-			break
-		}
+		return e, *row.A, *row.B, *row.C, *row.D, *row.E, true
 	}
-}
-
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query5.Execute] pass, it advances the watermark.
-func (q *Query5[A, B, C, D, E]) First() (Entity, Row5[A, B, C, D, E], bool) {
-	for e, row := range q.Execute() {
-		return e, row, true
-	}
-	return Entity{}, Row5[A, B, C, D, E]{}, false
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	var zeroD D
+	var zeroE E
+	return Entity{}, zeroA, zeroB, zeroC, zeroD, zeroE, false
 }
 
 // Row6[A, B, C, D, E, F any] is a typed row yielded by [Query6]: pointers into the matched
@@ -779,26 +709,8 @@ func (r Row6[A, B, C, D, E, F]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[F](), r.idx, r.tick)
 }
 
-// TouchA stamps the current pass tick on the component of type A when it implements [TrackChanges].
-func (r Row6[A, B, C, D, E, F]) TouchA() { r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick) }
-
-// TouchB stamps the current pass tick on the component of type B when it implements [TrackChanges].
-func (r Row6[A, B, C, D, E, F]) TouchB() { r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick) }
-
-// TouchC stamps the current pass tick on the component of type C when it implements [TrackChanges].
-func (r Row6[A, B, C, D, E, F]) TouchC() { r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick) }
-
-// TouchD stamps the current pass tick on the component of type D when it implements [TrackChanges].
-func (r Row6[A, B, C, D, E, F]) TouchD() { r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick) }
-
-// TouchE stamps the current pass tick on the component of type E when it implements [TrackChanges].
-func (r Row6[A, B, C, D, E, F]) TouchE() { r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick) }
-
-// TouchF stamps the current pass tick on the component of type F when it implements [TrackChanges].
-func (r Row6[A, B, C, D, E, F]) TouchF() { r.arch.StampChanged(reflect.TypeFor[F](), r.idx, r.tick) }
-
 // Query6[A, B, C, D, E, F any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query6.Without], [Query6.Where],
+// iterates them as typed rows. Configure it with [Query6.Exclude], [Query6.Where],
 // [Query6.Added], and [Query6.Changed], then iterate with [Query6.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -816,9 +728,9 @@ func NewQuery6[A, B, C, D, E, F any](w *World) *Query6[A, B, C, D, E, F] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query6[A, B, C, D, E, F]) Without[T any]() *Query6[A, B, C, D, E, F] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query6[A, B, C, D, E, F]) Exclude[T any]() *Query6[A, B, C, D, E, F] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -903,20 +815,18 @@ func (q *Query6[A, B, C, D, E, F]) Execute() iter.Seq2[Entity, Row6[A, B, C, D, 
 	}
 }
 
-// Each calls fn for each matching row until fn returns false.
-func (q *Query6[A, B, C, D, E, F]) Each(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F) bool) {
+// First returns the first matching entity, copies of its component values,
+// and whether a match exists. Like an early-stopped [Query6.Execute] pass, it
+// advances the watermark. The values are copies; writes need the entity handle.
+func (q *Query6[A, B, C, D, E, F]) First() (Entity, A, B, C, D, E, F, bool) {
 	for e, row := range q.Execute() {
-		if !fn(e, row.A, row.B, row.C, row.D, row.E, row.F) {
-			break
-		}
+		return e, *row.A, *row.B, *row.C, *row.D, *row.E, *row.F, true
 	}
-}
-
-// First returns the first matching row and whether a match exists. Like an
-// early-stopped [Query6.Execute] pass, it advances the watermark.
-func (q *Query6[A, B, C, D, E, F]) First() (Entity, Row6[A, B, C, D, E, F], bool) {
-	for e, row := range q.Execute() {
-		return e, row, true
-	}
-	return Entity{}, Row6[A, B, C, D, E, F]{}, false
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	var zeroD D
+	var zeroE E
+	var zeroF F
+	return Entity{}, zeroA, zeroB, zeroC, zeroD, zeroE, zeroF, false
 }
