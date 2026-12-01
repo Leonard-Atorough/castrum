@@ -33,14 +33,14 @@ if err != nil {
 
 Great... but this on its own won't do much. An entity without any components is like a key to an empty chest. To make it useful, we need to add components that define its properties and behaviour.
 
-Components are data containers. In Castrum, a component is a Go struct that can optionally implement `Validatable`. Castrum validates components when they are added through the world or entity APIs, but query updates with `Entry.Update` do not run validation.
+Components are data containers. In Castrum, a component is a Go struct that can optionally implement `Validatable`. Castrum validates components when they are added through the world or entity APIs. `Queries`, which we will come to, do not run validation.
 
 Castrum comes with a set of built-in components. One of the most important ones is the `Transform` component. The `Transform` component controls the position and rotation of entities in the game world, with rotation expressed in radians. It also handles scaling and offset, allowing for flexible manipulation of entity transforms.
 
 We can now update our earlier call to create an entity and add the component directly in the call. This is one of the main ways you'll create an entity with components in Castrum.
 
 ```go
-box, err = g.World().NewEntity(core.Transform{})
+_, err = g.World().NewEntity(core.Transform{})
 ```
 
 Now we have an entity handle with a component that holds some data. We just need something that can act. That's where systems come in.
@@ -73,24 +73,29 @@ Now that a system is registered and our entity has a component, we're ready to r
 
 ## Querying and Updating Components
 
-A `Query` in Castrum is used to find entities that have specific components. To create a query, you specify the component types you are interested in using the query builder and then execute it to retrieve matching entities.
+Castrum supports typed and untyped queries. Queries are used to find entities based on their components by using query filter methods. In general typed queries are the preferred option; they are faster than untyped queries and provide a quick way to work with data. In this tutorial we'll cover typed queries.
 
-In the rotate system we wrote earlier, we want to find all entities that have a `Transform` component.
+To create a query, you specify the component types you are interested in using the query builder and then execute it to retrieve matching entities. So that we can more easily locate the box entity let's add one more component to it; a marker component called boxTag:
+
+```go
+// declare outside of the main func
+type boxTag struct {}
+
+_, err = g.World().NewEntity(core.Transform{}, boxTag{})
+```
+
+In the rotate system we wrote earlier, we want to find all entities that have a `Transform` and `boxTag` component.
 
 Declare the following variable outside of the main function:
 
 ```go
-var transformQuery *core.Query
+var transformQuery *core.Query2[core.Transform, boxTag]
 ```
 
 Since the camera also has a `Transform`, we'll narrow the query to the `box`. Then add the following line after the entity:
 
 ```go
-transformQuery = core.NewQuery(g.World()).
-    With(core.Transform{}).
-    Where(func(entry core.Entry) bool {
-        return entry.ID() == box.ID()
-    })
+transformQuery = core.NewQuery2[core.Transform, boxTag](g.World())
 ```
 
 Now that we have the query, we can iterate over it by calling the `Execute` method. This method returns a Go iterator that allows us to loop through all matching entities.
@@ -98,24 +103,23 @@ Now that we have the query, we can iterate over it by calling the `Execute` meth
 Add the following loop to iterate over the query results in the `Rotate` system function:
 
 ```go
-for entry := range transformQuery.Execute() {
-    // Access the transform component in here
-}
+	for _, comps := range transformQuery.Execute() {
+		// we'll add
+	}
 ```
 
-Each query result is an `Entry` containing the entity ID and methods to read, update, and write component data. To make the transform rotate, update its `Rotation` field inside the loop.
+A typed query returns two values: The first value is the Entity handle and the second value is a Typed struct matching the number of types requested, keyed from A to H, in query order. In this case `A` is the `Transform` and `B` is the `boxTag`
 
-Update the `Execute` loop to modify the `Rotation` field of the `Transform` component:
+To make the box spin we update the `Rotation` field of the `A` component which is our `Transform`:
 
 ```go
-for entry := range transformQuery.Execute() {
-    entry.Update(func(transform *core.Transform) {
-        transform.Rotation += ctx.DeltaTime.Seconds() * 2
-    })
-}
+	for _, comps := range transformQuery.Execute() {
+		comps.A.Rotation += ctx.DeltaTime.Seconds() * 2
+	}
+	return nil
 ```
 
-With this, every entity that has a `Transform` component will rotate at 2 radians per second.
+With this, every entity that has a `Transform` and `boxTag` component will rotate at 2 radians per second.
 
 ## Finishing Up
 
@@ -131,6 +135,7 @@ Update your entity that we created earlier to this:
 
 box, err = g.World().NewEntity(
     core.Transform{},
+    boxTag{},
     sprite.Primitive{
         Shape: sprite.ShapeRect,
         Rect: geom.Vector2{X: 64, Y: 64},
