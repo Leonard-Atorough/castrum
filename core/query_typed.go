@@ -66,9 +66,9 @@ func (b *queryBase) checkStructural() {
 // finishPass records the pass tick as the Added/Changed watermark.
 func (b *queryBase) finishPass(tick uint64) { b.lastTick, b.hasRun = tick, true }
 
-func (b *queryBase) addWithout(t reflect.Type) {
+func (b *queryBase) addExclude(t reflect.Type) {
 	if t.Kind() == reflect.Pointer {
-		panic("castrum: Without: pointer types are not allowed, component types must be non-pointer")
+		panic("castrum: Exclude: pointer types are not allowed, component types must be non-pointer")
 	}
 	b.without = append(b.without, t)
 	b.matchValid = false

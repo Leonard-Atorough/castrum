@@ -251,7 +251,7 @@ func NewCameraResolver(world *core.World) *CameraResolver {
 	primary := func(cam *Camera) bool { return cam.Primary }
 	return &CameraResolver{
 		userCamera: core.NewQuery3[Camera, core.Transform, core.PrevTransform](world).
-			Without[engineCamera]().
+			Exclude[engineCamera]().
 			Where(func(_ core.Entity, cam *Camera, _ *core.Transform, _ *core.PrevTransform) bool {
 				return primary(cam)
 			}),

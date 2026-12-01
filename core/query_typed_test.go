@@ -42,7 +42,7 @@ func TestTypedQueryWithout(t *testing.T) {
 	mustQueryEntity(t, w, queryPos{}, queryTag{})
 	mustQueryEntity(t, w, queryPos{})
 
-	q := NewQuery1[queryPos](w).Without[queryTag]()
+	q := NewQuery1[queryPos](w).Exclude[queryTag]()
 	count := 0
 	for range q.Execute() {
 		count++

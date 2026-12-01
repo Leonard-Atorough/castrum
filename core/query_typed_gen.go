@@ -25,7 +25,7 @@ func (r Row1[A]) MarkChanged() {
 }
 
 // Query1[A any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query1.Without], [Query1.Where],
+// iterates them as typed rows. Configure it with [Query1.Exclude], [Query1.Where],
 // [Query1.Added], and [Query1.Changed], then iterate with [Query1.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -43,9 +43,9 @@ func NewQuery1[A any](w *World) *Query1[A] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query1[A]) Without[T any]() *Query1[A] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query1[A]) Exclude[T any]() *Query1[A] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -148,7 +148,7 @@ func (r Row2[A, B]) MarkChanged() {
 }
 
 // Query2[A, B any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query2.Without], [Query2.Where],
+// iterates them as typed rows. Configure it with [Query2.Exclude], [Query2.Where],
 // [Query2.Added], and [Query2.Changed], then iterate with [Query2.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -166,9 +166,9 @@ func NewQuery2[A, B any](w *World) *Query2[A, B] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query2[A, B]) Without[T any]() *Query2[A, B] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query2[A, B]) Exclude[T any]() *Query2[A, B] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -276,7 +276,7 @@ func (r Row3[A, B, C]) MarkChanged() {
 }
 
 // Query3[A, B, C any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query3.Without], [Query3.Where],
+// iterates them as typed rows. Configure it with [Query3.Exclude], [Query3.Where],
 // [Query3.Added], and [Query3.Changed], then iterate with [Query3.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -294,9 +294,9 @@ func NewQuery3[A, B, C any](w *World) *Query3[A, B, C] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query3[A, B, C]) Without[T any]() *Query3[A, B, C] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query3[A, B, C]) Exclude[T any]() *Query3[A, B, C] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -409,7 +409,7 @@ func (r Row4[A, B, C, D]) MarkChanged() {
 }
 
 // Query4[A, B, C, D any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query4.Without], [Query4.Where],
+// iterates them as typed rows. Configure it with [Query4.Exclude], [Query4.Where],
 // [Query4.Added], and [Query4.Changed], then iterate with [Query4.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -427,9 +427,9 @@ func NewQuery4[A, B, C, D any](w *World) *Query4[A, B, C, D] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query4[A, B, C, D]) Without[T any]() *Query4[A, B, C, D] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query4[A, B, C, D]) Exclude[T any]() *Query4[A, B, C, D] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -547,7 +547,7 @@ func (r Row5[A, B, C, D, E]) MarkChanged() {
 }
 
 // Query5[A, B, C, D, E any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query5.Without], [Query5.Where],
+// iterates them as typed rows. Configure it with [Query5.Exclude], [Query5.Where],
 // [Query5.Added], and [Query5.Changed], then iterate with [Query5.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -565,9 +565,9 @@ func NewQuery5[A, B, C, D, E any](w *World) *Query5[A, B, C, D, E] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query5[A, B, C, D, E]) Without[T any]() *Query5[A, B, C, D, E] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query5[A, B, C, D, E]) Exclude[T any]() *Query5[A, B, C, D, E] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
@@ -690,7 +690,7 @@ func (r Row6[A, B, C, D, E, F]) MarkChanged() {
 }
 
 // Query6[A, B, C, D, E, F any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query6.Without], [Query6.Where],
+// iterates them as typed rows. Configure it with [Query6.Exclude], [Query6.Where],
 // [Query6.Added], and [Query6.Changed], then iterate with [Query6.Execute]. Filter changes
 // between passes take effect on the next pass. Added and Changed filters admit all
 // candidates on the first pass and combine with OR.
@@ -708,9 +708,9 @@ func NewQuery6[A, B, C, D, E, F any](w *World) *Query6[A, B, C, D, E, F] {
 	return q
 }
 
-// Without excludes entities with a component of type T.
-func (q *Query6[A, B, C, D, E, F]) Without[T any]() *Query6[A, B, C, D, E, F] {
-	q.base.addWithout(reflect.TypeFor[T]())
+// Exclude excludes entities with a component of type T.
+func (q *Query6[A, B, C, D, E, F]) Exclude[T any]() *Query6[A, B, C, D, E, F] {
+	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
