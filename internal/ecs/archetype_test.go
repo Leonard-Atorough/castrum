@@ -171,13 +171,14 @@ func TestServiceDestroyClearsColumnTail(t *testing.T) {
 				t.Fatal(result.Error)
 			}
 			for _, typ := range types {
-				col := arch.Column(typ)
-				if len(col) != tc.count-1 {
-					t.Fatalf("column length = %d, want %d", len(col), tc.count-1)
+				rv := arch.Column(typ)
+				if rv.Len() != tc.count-1 {
+					t.Fatalf("column length = %d, want %d", rv.Len(), tc.count-1)
 				}
-				for i, value := range col[:cap(col)][len(col):] {
-					if value != nil {
-						t.Errorf("%v tail slot %d retains %v", typ, i, value)
+				tail := rv.Slice(rv.Len(), rv.Cap())
+				for i := 0; i < tail.Len(); i++ {
+					if !tail.Index(i).IsZero() {
+						t.Errorf("%v tail slot %d retains %v", typ, i, tail.Index(i))
 					}
 				}
 			}
@@ -798,8 +799,8 @@ func TestArchetypeColumnAliasesStorage(t *testing.T) {
 	index := a.insertEntity(7)
 	a.setComponent(index, position, Position{X: 3})
 
-	col := a.Column(position)
-	if len(col) != 1 || col[index].(Position).X != 3 {
+	col := TypedView[Position](a.Column(position))
+	if len(col) != 1 || col[index].X != 3 {
 		t.Fatalf("column = %v, want the stored value", col)
 	}
 	col[index] = Position{X: 9}
