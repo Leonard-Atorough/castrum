@@ -1,41 +1,54 @@
-import type {Config} from '@docusaurus/types';
-import type * as Preset from '@docusaurus/preset-classic';
+import type { Config } from "@docusaurus/types";
+import type * as Preset from "@docusaurus/preset-classic";
 
 const config: Config = {
-  title: 'Castrum',
-  url: 'https://leonard-atorough.github.io',
-  baseUrl: '/castrum/',
-  onBrokenLinks: 'throw',
-  onBrokenAnchors: 'throw',
+  title: "Castrum",
+  url: "https://leonard-atorough.github.io",
+  baseUrl: "/castrum/",
+  onBrokenLinks: "throw",
+  onBrokenAnchors: "throw",
   presets: [
     [
-      'classic',
+      "classic",
       {
         docs: {
-          sidebarPath: './sidebars.ts',
+          sidebarPath: "./sidebars.ts",
           versions: {
             current: {
-              label: 'Development',
+              label: "Development",
             },
           },
         },
-        blog: false,
+        blog: {},
+        theme: {
+          customCss: "./src/css/custom.css",
+        },
       } satisfies Preset.Options,
     ],
   ],
   themeConfig: {
     navbar: {
-      title: 'Castrum',
+      title: "Castrum",
       items: [
         {
-          type: 'docSidebar',
-          sidebarId: 'docsSidebar',
-          position: 'left',
-          label: 'Documentation',
+          type: "docSidebar",
+          sidebarId: "docsSidebar",
+          position: "left",
+          label: "Documentation",
         },
         {
-          type: 'docsVersionDropdown',
-          position: 'right',
+          to: `blog`,
+          label: "Posts",
+          position: "left",
+        },
+        {
+          href: "https://github.com/leonard-atorough/castrum",
+          label: "GitHub",
+          position: "right",
+        },
+        {
+          type: "docsVersionDropdown",
+          position: "right",
         },
       ],
     },
