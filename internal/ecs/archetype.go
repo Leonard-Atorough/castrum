@@ -255,6 +255,22 @@ func (a *Archetype) StampChanged(typ reflect.Type, index int, tick uint64) {
 	}
 }
 
+// AddedTicks returns the added-tick column for typ, or nil if typ is untracked.
+func (a *Archetype) AddedTicks(typ reflect.Type) []uint64 {
+	if tr, ok := a.tracks[typ]; ok {
+		return tr.added
+	}
+	return nil
+}
+
+// ChangedTicks returns the changed-tick column for typ, or nil if typ is untracked.
+func (a *Archetype) ChangedTicks(typ reflect.Type) []uint64 {
+	if tr, ok := a.tracks[typ]; ok {
+		return tr.changed
+	}
+	return nil
+}
+
 // Ticks returns when a tracked component was added and last written.
 // It reports false for untracked types and out-of-range rows.
 func (a *Archetype) Ticks(typ reflect.Type, index int) (added, changed uint64, ok bool) {
