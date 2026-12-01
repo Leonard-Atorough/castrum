@@ -365,10 +365,10 @@ func TestQueryExposesAllExceptOmitted(t *testing.T) {
 	excluded := NewQuery(w).Require(queryPos{}).Omit(queryVel{})
 	for e := range excluded.Execute() {
 		if _, ok := e.Component[queryVel](); ok {
-			t.Fatal("Except-ed component must report false")
+			t.Fatal("Omit-ed component must report false")
 		}
 		if p := e.ComponentPtr[queryVel](); p != nil {
-			t.Fatal("Except-ed component must have a nil pointer")
+			t.Fatal("Omit-ed component must have a nil pointer")
 		}
 	}
 }
@@ -599,11 +599,11 @@ func TestEntryUnavailableType(t *testing.T) {
 		q := NewQuery(w).Require(queryPos{}).Omit(queryVel{})
 		for entry := range q.Execute() {
 			if p := entry.ComponentPtr[queryVel](); p != nil {
-				t.Fatal("pointer for an Except-ed type should be nil")
+				t.Fatal("pointer for an Omit-ed type should be nil")
 			}
 			defer func() {
 				if recover() == nil {
-					t.Fatal("MarkChanged on an Except-ed type should panic")
+					t.Fatal("MarkChanged on an Omit-ed type should panic")
 				}
 			}()
 			entry.MarkChanged[queryVel]()
