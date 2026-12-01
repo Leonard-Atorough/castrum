@@ -32,19 +32,12 @@ func main() {
 }
 
 func run() error {
-	game, err := castrum.New(castrum.WithTitle("Audio tutorial"))
-	if err != nil {
-		return err
-	}
+	game := castrum.New(castrum.WithTitle("Audio tutorial"))
 
-	runner, err := ebitrun.New(game)
-	if err != nil {
-		return err
-	}
+	// We'll add the audio player here.
 
-    // We'll add the audio player after this point.
-
-	return game.Run(runner)
+	ebitrun.Run(game)
+	return nil
 }
 ```
 
@@ -55,14 +48,14 @@ To play audio, all you need is an audio player component on an entity. A player 
 - `audio.Source`: a sequence of asset IDs, called tracks, that the player can play.
 - `audio.Settings`: playback settings such as volume, looping, and loading mode.
 
-Let's add an audio player to our game. Add `"github.com/Leonard-Atorough/castrum/audio"` to the imports in `main.go`. Then add the following code inside `run`, after creating the runner and before `return game.Run(runner)`:
+Let's add an audio player to our game. Add `"github.com/Leonard-Atorough/castrum/audio"` to the imports in `main.go`. Then add the following code inside `run`, before `ebitrun.Run(game)`:
 
 ```go
 music, err := audio.NewPlayer(
 	audio.Track("audio/music.mp3"),
 	audio.Settings{
 		Volume: 1,
-		Bus:  audio.BusName("music"),
+		Bus:    audio.BusName("music"),
 		Load:   audio.LoadStream,
 		Loop:   audio.LoopTrack,
 	},
@@ -102,20 +95,20 @@ if err != nil {
 Add `"github.com/Leonard-Atorough/castrum/core"` and `"github.com/Leonard-Atorough/castrum/input"` to the imports. Then add this function outside `run`:
 
 ```go
-func audioControls(musicEntity core.Entity) core.System {
-	return core.SystemFunc(func(ctx *core.Context) error {
-		current, _ := ctx.World.Resource[*input.Snapshot]()
+func audioControls(musicEntity core.Entity) core.SystemFunc {
+	return func(ctx *core.Context) error {
+		current := ctx.World.MustResource[*input.Snapshot]()
 		if current.KeyPressed(input.KeyP) {
 			return musicEntity.Update(ctx.World, func(player *audio.Player) {
 				player.Paused = !player.Paused
 			})
 		}
 		return nil
-	})
+	}
 }
 ```
 
-Register the system inside `run`, after creating the music entity and before `return game.Run(runner)`:
+Register the system inside `run`, after creating the music entity and before `ebitrun.Run(game)`:
 
 ```go
 if err := game.AddSystem(core.PhaseFrame, "audio controls", audioControls(musicEntity)); err != nil {
@@ -129,12 +122,12 @@ Run the game again and press the P key to pause and resume the music.
 
 ## Play a sound effect
 
-What's a game without a sound effect? Let's play one when you press Space. Upate `audioControls` to this version:
+What's a game without a sound effect? Let's play one when you press Space. Update `audioControls` to this version:
 
 ```go
-func audioControls(musicEntity core.Entity) core.System {
-	return core.SystemFunc(func(ctx *core.Context) error {
-		current, _ := ctx.World.Resource[*input.Snapshot]()
+func audioControls(musicEntity core.Entity) core.SystemFunc {
+	return func(ctx *core.Context) error {
+		current := ctx.World.MustResource[*input.Snapshot]()
 		if current.KeyPressed(input.KeySpace) {
 			if _, err := audio.OneShot(ctx.World, audio.Track("audio/effect.wav"), audio.DefaultSettings()); err != nil {
 				return err
@@ -146,7 +139,7 @@ func audioControls(musicEntity core.Entity) core.System {
 			})
 		}
 		return nil
-	})
+	}
 }
 ```
 
@@ -154,4 +147,4 @@ Each call to `audio.OneShot` creates a temporary player that the audio system re
 
 ## Next steps
 
-That's your first bit of audio in Castrum! You've played and controlled music and added a sound effect. To explore the API further, run `go doc github.com/Leonard-Atorough/castrum/audio` from your project.
+That's your first bit of audio in Castrum! You've played and controlled music and added a sound effect. To explore the API further, browse the [Castrum audio examples on GitHub](https://github.com/Leonard-Atorough/castrum/tree/main/examples/audio).
