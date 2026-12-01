@@ -255,7 +255,7 @@ func addRoundSystems(
 		{
 			name: "round.collision-events",
 			run: func(ctx *core.Context) error {
-				player, _, ok := playerQuery.First()
+				player, _, _, ok := playerQuery.First()
 				if !ok {
 					return nil
 				}
@@ -296,8 +296,9 @@ func addRoundSystems(
 				}
 				state.score++
 				panel.Message(fmt.Sprintf("CORE RECOVERED  %d / %d", state.score, coreGoal))
-				if _, row, ok := scoreQuery.First(); ok {
+				for _, row := range scoreQuery.Execute() {
 					row.B.Text = fmt.Sprintf("CORES  %d / %d", state.score, coreGoal)
+					break
 				}
 				if state.score == coreGoal {
 					hub.Emit(roundEnded{won: true})
@@ -388,6 +389,9 @@ func makeBriefingScene() scene.Scene {
 
 func makeArenaScene() (scene.Scene, error) {
 	playerCollider, err := triggerCollider(16, playerLayer, coreLayer, droneLayer)
+	if err != nil {
+		return nil, err
+	}
 	coreCollider, err := triggerCollider(14, coreLayer, playerLayer)
 	if err != nil {
 		return nil, err
