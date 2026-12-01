@@ -108,9 +108,9 @@ func (e Entry) ComponentPtr[T any]() *T {
 	return &view[e.index]
 }
 
-// MarkChanged stamps component type T with the current pass tick, as if T were
-// written through [Entry.ComponentPtr]. It panics if T is not available on
-// this entry.
+// MarkChanged stamps the row's change tick for component type T, as if T were
+// written through [Entry.ComponentPtr]. It panics if T is
+// not available on this entry.
 func (e Entry) MarkChanged[T any]() {
 	e.checkLive()
 	e.checkWritable()
