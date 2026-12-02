@@ -1,6 +1,7 @@
 // Package scene builds and runs scenes for the Castrum engine. A scene is a
 // [Scene] builder that turns props into a [Node] tree. Entering an instance
 // spawns an entity for each node; exiting it destroys those entities.
+// Pass [Feature] to castrum.NewWithFeatures to enable the director and systems.
 //
 // A [Director] queues requests to switch, load, update, or remove scene
 // instances. Queuing does not apply a request. [NewSystem] applies the queue

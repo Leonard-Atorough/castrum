@@ -63,6 +63,28 @@ func newGame(opts ...option) (*Game, error) {
 	for _, o := range opts {
 		o.apply(&options)
 	}
+	return buildGame(options, nil)
+}
+
+// NewWithFeatures creates a game from config and registers features in order.
+// It panics if config is invalid or registration fails. Use [DefaultConfig]
+// for defaults. Built-in engine capabilities remain enabled.
+//
+// Systems in the same phase and registration position run in registration
+// order. Dependency resolution is not yet supported.
+func NewWithFeatures(config Config, features ...core.Feature) *Game {
+	options := Options{
+		Title: config.Title, Filesystem: config.Filesystem, AssetCodecs: config.AssetCodecs,
+		FixedTPS: config.FixedTPS, MaxFrameTime: config.MaxFrameTime, MaxTicksPerFrame: config.MaxTicksPerFrame,
+	}
+	g, err := buildGame(options, features)
+	if err != nil {
+		panic(err)
+	}
+	return g
+}
+
+func buildGame(options Options, features []core.Feature) (*Game, error) {
 	if err := options.finalize(); err != nil {
 		return nil, err
 	}
@@ -99,6 +121,11 @@ func newGame(opts ...option) (*Game, error) {
 	for _, f := range options.features {
 		if err := f.enable(g, &options); err != nil {
 			return nil, fmt.Errorf("castrum: enable %s: %w", f.name, err)
+		}
+	}
+	for _, f := range features {
+		if err := g.registerFeature(f); err != nil {
+			return nil, fmt.Errorf("castrum: register feature %T: %w", f, err)
 		}
 	}
 

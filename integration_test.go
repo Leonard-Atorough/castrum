@@ -416,6 +416,28 @@ func TestAudioFinishedSignalReachesPostFrameOnly(t *testing.T) {
 	}
 }
 
+func TestAudioBackendAttachedDuringFrameStartsNextFrame(t *testing.T) {
+	g := newTestGame(t)
+	newTestAudioEntity(t, g, audio.DefaultSettings())
+	controller := &integrationAudioController{}
+	attached := false
+	addTestSystem(t, g, core.PhaseFrame, "attach audio", func(*core.Context) error {
+		if !attached {
+			attached = true
+			return g.World().MustResource[*audio.Backend]().Attach(controller)
+		}
+		return nil
+	})
+	advanceTestGame(t, g, time.Millisecond)
+	if len(controller.playbacks) != 0 {
+		t.Fatal("controller attached during the frame was used immediately")
+	}
+	advanceTestGame(t, g, time.Millisecond)
+	if len(controller.playbacks) != 1 || !controller.playbacks[0].Restart {
+		t.Fatalf("next frame playbacks = %+v, want one initial playback", controller.playbacks)
+	}
+}
+
 func TestAudioBackendFailureSurfacesThroughAdvance(t *testing.T) {
 	g := newTestGame(t)
 	newTestAudioEntity(t, g, audio.DefaultSettings())

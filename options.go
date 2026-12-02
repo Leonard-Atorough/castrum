@@ -190,16 +190,7 @@ func WithInputPreferences(p input.Preferences) option {
 func WithScenes() option {
 	return optionFunc(func(o *Options) {
 		o.enableFeature("scenes", func(g *Game, _ *Options) error {
-			director := scene.NewDirector()
-			if err := g.world.Provide(func(*core.World) (*scene.Director, error) {
-				return director, nil
-			}); err != nil {
-				return fmt.Errorf("castrum: provide scene director: %w", err)
-			}
-			if err := g.addEngineFirst(core.PhaseStartup, scene.StartupSystemName, director.System()); err != nil {
-				return err
-			}
-			return g.addEngineFirst(core.PhasePreFrame, scene.FrameSystemName, director.System())
+			return g.registerFeature(scene.Feature{})
 		})
 	})
 }

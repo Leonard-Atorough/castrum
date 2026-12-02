@@ -146,36 +146,8 @@ func (g *Game) wireEngine(options *Options) error {
 		return fmt.Errorf("castrum: insert debug panel: %w", err)
 	}
 
-	mixer := audio.NewMixer()
-	if err := g.world.InsertResource(mixer); err != nil {
-		return fmt.Errorf("castrum: insert audio mixer: %w", err)
-	}
-	if err := g.world.InsertResource(&audio.Listener{}); err != nil {
-		return fmt.Errorf("castrum: insert audio listener: %w", err)
-	}
-	backend := &audio.Backend{}
-	if err := g.world.InsertResource(backend); err != nil {
-		return fmt.Errorf("castrum: insert audio backend: %w", err)
-	}
-	reconciler := audio.NewAudioSystem(nil)
-	attached := false
-	// Capture before other frame systems so mid-phase attachments wait for the next pass.
-	if err := g.addEngineFirst(core.PhaseFrame, "engine.audio-prepare", func(*core.Context) error {
-		if controller := backend.Controller(); !attached && controller != nil {
-			reconciler = audio.NewAudioSystem(controller)
-			attached = true
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	if err := g.schedule(core.PhaseFrame).AddLast(runtime.Entry{
-		Name: audio.SystemName,
-		System: func(ctx *core.Context) error {
-			return reconciler(ctx)
-		},
-	}); err != nil {
-		return fmt.Errorf("castrum: register audio system: %w", err)
+	if err := g.registerFeature(audio.Feature{}); err != nil {
+		return fmt.Errorf("castrum: register audio feature: %w", err)
 	}
 	return nil
 }
