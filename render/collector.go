@@ -1,5 +1,3 @@
-// Package render defines camera state and collects sprites into ordered
-// [DrawList] values for a renderer to draw.
 package render
 
 import (
@@ -17,48 +15,32 @@ import (
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
-// DrawList contains the sorted draw items for one frame.
-type DrawList struct {
-	// Items is the sorted set of drawables.
-	// When returned by [Collector.Collect], the slice is collector-owned; copy it
-	// before modifying it or retaining it across later collection calls.
-	Items []DrawItem
-}
+const (
+	initialFrameCap = 16
+	maxCachedTexts  = 1024
+)
 
-type workingItem struct {
-	DrawItem
-	layer     uint8
-	sortOrder int8
-	worldY    float64 // interpolated, the Y-fallback sort key
-}
-
-var zeroVec geom.Vector2
-
-// Collector collects draw items for a world and can be reused across frames.
+// Collector collects the visuals of one world into reusable frame buffers.
+// It is not safe for concurrent use.
 type Collector struct {
+	world      *core.World
 	camera     *CameraResolver
-	win        Window
 	loader     *asset.Loader
+	cache      derivedCache
+	frame      Frame
 	images     *core.Query3[sprite.Sprite, core.Transform, core.PrevTransform]
 	primitives *core.Query3[sprite.Primitive, core.Transform, core.PrevTransform]
 	texts      *core.Query3[sprite.Text, core.Transform, core.PrevTransform]
 	animators  *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
-	working    []workingItem
-	// SortedItems is the storage behind the items returned by [Collector.Collect].
-	SortedItems []DrawItem
 }
 
-func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C, core.Transform, core.PrevTransform] {
-	return core.NewQuery3[C, core.Transform, core.PrevTransform](world).
-		Where(func(_ core.Entity, c *C, _ *core.Transform, _ *core.PrevTransform) bool {
-			return visible(*c)
-		})
-}
-
-// NewCollector creates a [Collector] for world.
+// NewCollector creates a collector for world.
 func NewCollector(world *core.World) *Collector {
-	hidden := func(s sprite.Style) bool { return s.Hidden }
+	hidden := func(s sprite.Style) bool {
+		return s.Hidden
+	}
 	return &Collector{
+		world:  world,
 		camera: NewCameraResolver(world),
 		images: visibleQuery(world, func(s sprite.Sprite) bool {
 			return !hidden(s.Style)
@@ -72,373 +54,397 @@ func NewCollector(world *core.World) *Collector {
 		animators: visibleQuery(world, func(a animation.Animator) bool {
 			return !hidden(a.Style)
 		}),
-		working:     make([]workingItem, 0),
-		SortedItems: make([]DrawItem, 0),
+		cache: newDerivedCache(),
+		frame: NewFrame(initialFrameCap),
 	}
 }
 
-func collectAll[C any](q *core.Query3[C, core.Transform, core.PrevTransform], fn func(e core.Entity, comp C, prev core.PrevTransform, tr core.Transform) error) error {
-	for e, row := range q.Execute() {
-		if err := fn(e, *row.A, *row.C, *row.B); err != nil {
+// Collect resolves the world's visible visuals using alpha to interpolate
+// transforms. Alpha is expected to be in [0, 1] and is not validated; 1 selects
+// current transforms. The context must belong to the world passed to
+// [NewCollector].
+//
+// The returned slices are borrowed until the next Collect call, including a
+// call that returns an error. Colors and the returned camera are snapshots. A
+// missing primary camera returns an empty frame and an unframed camera; assets
+// require a loader only when needed.
+// Items are ordered by layer, sort order, and world Y. Ties preserve class
+// order: sprites, primitives, text, then animators.
+// Collect returns an error if camera, resource, asset, or animation resolution
+// fails; in that case, the returned frame and camera are zero values.
+func (c *Collector) Collect(ctx *core.Context, alpha float64) (Frame, Camera, error) {
+	c.frame.Reset()
+	c.loader = nil
+	if ctx.World != c.world {
+		return Frame{}, Camera{}, fmt.Errorf("castrum: collect: context belongs to a different world")
+	}
+	win, err := ctx.World.Resource[Window]()
+	if err != nil {
+		return Frame{}, Camera{}, fmt.Errorf("castrum: collect: resolve window: %w", err)
+	}
+	viewport := win.Viewport()
+	camera, ok, err := c.camera.fold(alpha, viewport.LogicalWidth, viewport.LogicalHeight)
+	if err != nil {
+		return Frame{}, Camera{}, fmt.Errorf("castrum: collect: resolve camera: %w", err)
+	}
+	if !ok {
+		return Frame{}, Camera{}, nil
+	}
+	cullRect, _ := camera.VisibleRect()
+
+	if err := c.collectImage(cullRect, alpha); err != nil {
+		return Frame{}, Camera{}, err
+	}
+	if err := c.collectPrimitive(cullRect, alpha); err != nil {
+		return Frame{}, Camera{}, err
+	}
+	if err := c.collectText(cullRect, alpha); err != nil {
+		return Frame{}, Camera{}, err
+	}
+	if err := c.collectAnimator(ctx, cullRect, alpha); err != nil {
+		return Frame{}, Camera{}, err
+	}
+
+	slices.SortStableFunc(c.frame.Order, compareOrderKeys)
+	return c.frame, camera, nil
+}
+
+func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
+	for _, row := range c.images.Execute() {
+		spr, tr, prev := *row.A, *row.B, *row.C
+		if spr.Asset == "" {
+			continue
+		}
+		t := interpolated(prev, tr, alpha)
+
+		id, rect, size, err := c.resolveImageSource(spr.Asset, asset.FileSheet(spr.Asset), spr.Region)
+		if err != nil {
+			return fmt.Errorf("castrum: collect: texture %q: %w", spr.Asset, err)
+		}
+
+		if !visible(t, geom.Vector2{X: size.X * t.Scale.X, Y: size.Y * t.Scale.Y}, cull) {
+			continue
+		}
+
+		idx := len(c.frame.Textures)
+		c.frame.Textures = append(c.frame.Textures, TextureItem{
+			Transform: t, Tint: textureTint(spr.Style.Color), Opacity: 1, Texture: id, Rect: rect,
+			FlipH: spr.Style.FlipH, FlipV: spr.Style.FlipV,
+		})
+		c.frame.Order = append(c.frame.Order, OrderKey{
+			Layer: spr.Style.Layer, SortOrder: spr.Style.SortOrder, WorldY: t.Pos.Y,
+			Bucket: BucketTexture, Index: uint32(idx),
+		})
+	}
+	return nil
+}
+
+func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
+	for _, row := range c.texts.Execute() {
+		text, tr, prev := *row.A, *row.B, *row.C
+		if text.Text == "" || text.Asset == "" {
+			continue
+		}
+
+		t := interpolated(prev, tr, alpha)
+
+		bounds, err := c.resolveTextBounds(text)
+		if err != nil {
 			return err
+		}
+
+		if !visible(t, geom.Vector2{X: bounds.X * t.Scale.X, Y: bounds.Y * t.Scale.Y}, cull) {
+			continue
+		}
+
+		idx := len(c.frame.Texts)
+		c.frame.Texts = append(c.frame.Texts, TextItem{
+			Transform: t, Text: text.Text, Color: styleTint(text.Style.Color, color.White),
+			Bounds: bounds, Size: text.TextSize, Font: text.Asset,
+		})
+		c.frame.Order = append(c.frame.Order, OrderKey{
+			Layer: text.Style.Layer, SortOrder: text.Style.SortOrder, WorldY: t.Pos.Y,
+			Bucket: BucketText, Index: uint32(idx),
+		})
+	}
+	return nil
+}
+
+func (c *Collector) collectPrimitive(cull geom.Rect, alpha float64) error {
+	for _, row := range c.primitives.Execute() {
+		prim, tr, prev := *row.A, *row.B, *row.C
+		if prim.Shape == sprite.ShapeNone {
+			continue
+		}
+
+		t := interpolated(prev, tr, alpha)
+
+		offset, size, expand, shape := resolvePrimitiveBounds(prim, t.Scale)
+		if shape == nil {
+			continue
+		}
+
+		if !visibleShape(t, size, offset, expand, cull) {
+			continue
+		}
+
+		idx := len(c.frame.Shapes)
+		c.frame.Shapes = append(c.frame.Shapes, ShapeItem{
+			Transform: t, Shape: shape, Color: styleTint(prim.Style.Color, color.Black), Outline: prim.Style.Outline,
+			StrokeWidth: prim.Style.StrokeWidth,
+		})
+		c.frame.Order = append(c.frame.Order, OrderKey{
+			Layer: prim.Style.Layer, SortOrder: prim.Style.SortOrder, WorldY: t.Pos.Y,
+			Bucket: BucketShape, Index: uint32(idx),
+		})
+	}
+	return nil
+}
+
+func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha float64) error {
+	var sets animation.Sets
+	if _, _, _, _, ok := c.animators.First(); ok && ctx.World.HasResource[animation.Sets]() {
+		var err error
+		sets, err = ctx.World.Resource[animation.Sets]()
+		if err != nil {
+			return fmt.Errorf("castrum: collect: resolve animation sets: %w", err)
+		}
+	}
+	for e, row := range c.animators.Execute() {
+		anim, tr, prev := *row.A, *row.B, *row.C
+		frames, err := anim.Frames(sets)
+		if err != nil {
+			return fmt.Errorf("castrum: collect: animator: entity %d: %w", e.ID(), err)
+		}
+
+		t := interpolated(prev, tr, alpha)
+
+		for _, f := range frames {
+			style := anim.Style
+			id, rect, size, err := c.resolveImageSource("", f.Source, f.Region)
+			if err != nil {
+				return fmt.Errorf("castrum: collect: animator: entity %d: %w", e.ID(), err)
+			}
+
+			if !visible(t, geom.Vector2{X: size.X * t.Scale.X, Y: size.Y * t.Scale.Y}, cull) {
+				continue
+			}
+
+			idx := len(c.frame.Textures)
+			c.frame.Textures = append(c.frame.Textures, TextureItem{
+				Transform: t, Tint: textureTint(style.Color), Opacity: f.Weight, Texture: id, Rect: rect,
+				FlipH: style.FlipH, FlipV: style.FlipV,
+			})
+			c.frame.Order = append(c.frame.Order, OrderKey{
+				Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.Pos.Y,
+				Bucket: BucketTexture, Index: uint32(idx),
+			})
 		}
 	}
 	return nil
 }
 
-func interpolate(prev core.PrevTransform, tr core.Transform, alpha float64) (geom.Vector2, float64, geom.Vector2) {
+func (c *Collector) resolveImageSource(id asset.ID, ref asset.SheetRef, region string) (asset.ID, image.Rectangle, geom.Vector2, error) {
+	if err := c.resolveLoader(); err != nil {
+		return "", image.Rectangle{}, geom.Vector2{}, err
+	}
+	key := regionKey{ref, region}
+	if region != "" {
+		if r, ok := c.cache.Regions[key]; ok {
+			return r.texture, r.rect, geom.Vector2{X: float64(r.rect.Dx()), Y: float64(r.rect.Dy())}, nil
+		}
+	} else if size, ok := c.cache.Textures[id]; ok {
+		return id, image.Rectangle{}, size, nil
+	}
+
+	if region != "" {
+		resolved, err := ref.Resolve(c.loader)
+		if err != nil {
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet: %w", err)
+		}
+		rect, err := resolved.Region(region)
+		if err != nil {
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet region %q: %w", region, err)
+		}
+		texture, err := c.loadTexture(resolved.Texture)
+		if err != nil {
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet region %q: %w", region, err)
+		}
+		if texture.Image == nil {
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet texture %q has no decoded image", resolved.Texture)
+		}
+		if !rect.In(texture.Image.Bounds()) {
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet region %q falls outside texture %q bounds %v",
+				region, resolved.Texture, texture.Image.Bounds())
+		}
+		if c.cache.cacheable {
+			c.cache.Regions[key] = cachedRegion{resolved.Texture, rect}
+		}
+		return resolved.Texture, rect, geom.Vector2{X: float64(rect.Dx()), Y: float64(rect.Dy())}, nil
+	}
+
+	texture, err := c.loadTexture(id)
+	if err != nil {
+		return "", image.Rectangle{}, geom.Vector2{}, err
+	}
+	if texture.Image == nil {
+		return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: texture %q has no decoded image", id)
+	}
+	size := geom.Vector2{X: float64(texture.Width), Y: float64(texture.Height)}
+	if c.cache.cacheable {
+		c.cache.Textures[id] = size
+	}
+	return id, image.Rectangle{}, size, nil
+}
+
+func (c *Collector) resolveTextBounds(x sprite.Text) (geom.Vector2, error) {
+	if err := c.resolveLoader(); err != nil {
+		return geom.Vector2{}, err
+	}
+	key := textKey{Font: x.Asset, Size: x.TextSize, Text: x.Text}
+	if bounds, ok := c.cache.Texts[key]; ok {
+		return bounds, nil
+	}
+
+	font, err := c.loadFont(x.Asset)
+	if err != nil {
+		return geom.Vector2{}, err
+	}
+	width, height := font.Measure(x.TextSize, x.Text)
+	bounds := geom.Vector2{X: width, Y: height}
+	if c.cache.cacheable {
+		if len(c.cache.Texts) >= maxCachedTexts {
+			clear(c.cache.Texts)
+		}
+		c.cache.Texts[key] = bounds
+	}
+	return bounds, nil
+}
+
+func (c *Collector) resolveLoader() error {
+	if c.loader != nil {
+		return nil
+	}
+	loader, err := c.world.Resource[*asset.Loader]()
+	if err != nil {
+		return fmt.Errorf("castrum: collect: resolve asset loader: %w", err)
+	}
+	c.loader = loader
+	c.cache.sync(loader)
+	return nil
+}
+
+func textureTint(clr *color.RGBA) color.Color {
+	if clr == nil {
+		return nil
+	}
+	return *clr
+}
+
+func (c *Collector) loadTexture(id asset.ID) (asset.TextureData, error) {
+	data, err := c.loader.Load[asset.TextureData](string(id))
+	if err != nil {
+		return asset.TextureData{}, fmt.Errorf("castrum: collect: load texture %q: %w", id, err)
+	}
+
+	return data, nil
+}
+
+func (c *Collector) loadFont(id asset.ID) (asset.FontData, error) {
+	data, err := c.loader.Load[asset.FontData](string(id))
+	if err != nil {
+		return asset.FontData{}, fmt.Errorf("castrum: collect: load text %q: %w", id, err)
+	}
+	return data, nil
+}
+
+func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C, core.Transform, core.PrevTransform] {
+	return core.NewQuery3[C, core.Transform, core.PrevTransform](world).
+		Where(func(_ core.Entity, c *C, _ *core.Transform, _ *core.PrevTransform) bool {
+			return visible(*c)
+		})
+}
+
+func resolvePrimitiveBounds(p sprite.Primitive, scale geom.Vector2) (offset, size geom.Vector2,
+	expand float64, shape sprite.DrawShape) {
+	switch p.Shape {
+	case sprite.ShapeRect:
+		shape = sprite.RectShape{Size: p.Rect}
+		size = geom.Vector2{X: p.Rect.X * scale.X, Y: p.Rect.Y * scale.Y}
+	case sprite.ShapeCircle:
+		shape = sprite.CircleShape{Radii: p.Radii}
+		size = geom.Vector2{X: 2 * p.Radii.X * scale.X, Y: 2 * p.Radii.Y * scale.Y}
+	case sprite.ShapeLine:
+		shape = sprite.LineShape{From: p.From, To: p.To}
+		bounds := geom.Segment{
+			Start: geom.Vector2{X: p.From.X * scale.X, Y: p.From.Y * scale.Y},
+			End:   geom.Vector2{X: p.To.X * scale.X, Y: p.To.Y * scale.Y},
+		}.BoundingBox()
+		offset, size = bounds.Center(), bounds.Size()
+	default:
+		return geom.Vector2{}, geom.Vector2{}, 0, nil
+	}
+
+	if p.Style.Outline || p.Shape == sprite.ShapeLine {
+		expand = p.Style.StrokeWidth / 2
+	}
+	return offset, size, expand, shape
+}
+
+func interpolated(prev core.PrevTransform, tr core.Transform, alpha float64) ItemTransform {
 	if tr.Scale.X == 0 {
 		tr.Scale.X = 1
 	}
 	if tr.Scale.Y == 0 {
 		tr.Scale.Y = 1
 	}
-	return prev.Position.Lerp(tr.Position, alpha),
-		prev.Rotation + (tr.Rotation-prev.Rotation)*alpha,
-		prev.Scale.Lerp(tr.Scale, alpha)
+	return ItemTransform{
+		Pos:   prev.Position.Lerp(tr.Position, alpha),
+		Scale: prev.Scale.Lerp(tr.Scale, alpha),
+		Rot:   prev.Rotation + (tr.Rotation-prev.Rotation)*alpha,
+	}
 }
 
-// Collect resolves the draw list for the current frame using alpha to
-// interpolate transforms. An alpha of 1 uses current transforms.
-//
-// Items outside the camera view are culled; the rest are sorted by layer,
-// sort order, and world Y. Ties preserve class order: sprites, primitives,
-// text, then animators. An animator contributes one item per weighted frame
-// layer.
-//
-// If no primary camera is available, Collect returns an empty list without an
-// error. Otherwise the resolved framing is folded into the primary camera's
-// [Camera] component for the framing getters, before items are collected.
-// It returns an error if camera, resource, asset, or animation resolution fails.
-func (c *Collector) Collect(ctx *core.Context, alpha float64) (DrawList, error) {
-	if c.win == nil {
-		win, err := ctx.World.Resource[Window]()
-		if err != nil {
-			return DrawList{}, fmt.Errorf("castrum: collect: resolve window: %w", err)
-		}
-		c.win = win
-	}
-	vp := c.win.Viewport()
-	camera, ok, err := c.camera.fold(alpha, vp.LogicalWidth, vp.LogicalHeight)
-	if err != nil {
-		return DrawList{}, err
-	}
-	if !ok {
-		return DrawList{}, nil
-	}
-
-	viewport, _ := camera.VisibleRect()
-	c.working = c.working[:0]
-
-	if err := collectAll(c.images, func(_ core.Entity, s sprite.Sprite, prev core.PrevTransform, tr core.Transform) error {
-		return c.collectImage(ctx, viewport, alpha, s, prev, tr)
-	}); err != nil {
-		return DrawList{}, err
-	}
-
-	if err := collectAll(c.primitives, func(_ core.Entity, p sprite.Primitive, prev core.PrevTransform, tr core.Transform) error {
-		return c.collectPrimitive(viewport, alpha, p, prev, tr)
-	}); err != nil {
-		return DrawList{}, err
-	}
-
-	if err := collectAll(c.texts, func(_ core.Entity, x sprite.Text, prev core.PrevTransform, tr core.Transform) error {
-		return c.collectTextItem(ctx, viewport, alpha, x, prev, tr)
-	}); err != nil {
-		return DrawList{}, err
-	}
-
-	var sets animation.Sets
-	if _, _, _, _, ok := c.animators.First(); ok {
-		if ctx.World.HasResource[animation.Sets]() {
-			sets, err = ctx.World.Resource[animation.Sets]()
-			if err != nil {
-				return DrawList{}, fmt.Errorf("castrum: collect: resolve animation sets: %w", err)
-			}
-		}
-	}
-	if err := collectAll(c.animators, func(e core.Entity, a animation.Animator, prev core.PrevTransform, tr core.Transform) error {
-		frames, err := a.Frames(sets)
-		if err != nil {
-			return fmt.Errorf("castrum: collect: animator: entity %d: %w", e.ID(), err)
-		}
-		position, rotation, scale := interpolate(prev, tr, alpha)
-		for _, frame := range frames {
-			style := a.Style
-			if frame.Weight < 1 {
-				style.Color = blendAlpha(style.Color, frame.Weight)
-			}
-			item, texSize, err := c.collectSheet(ctx, style, rotation, scale, frame.Source, frame.Region)
-			if err != nil {
-				return err
-			}
-			c.stage(viewport, a.Style.Layer, a.Style.SortOrder, position, texSize, item)
-		}
-		return nil
-	}); err != nil {
-		return DrawList{}, err
-	}
-
-	slices.SortStableFunc(c.working, func(a, b workingItem) int {
-		if a.layer != b.layer {
-			return cmp.Compare(a.layer, b.layer)
-		}
-		if a.sortOrder != b.sortOrder {
-			return cmp.Compare(a.sortOrder, b.sortOrder)
-		}
-		return cmp.Compare(a.worldY, b.worldY)
-	})
-
-	c.SortedItems = c.SortedItems[:0]
-	for _, item := range c.working {
-		c.SortedItems = append(c.SortedItems, item.DrawItem)
-	}
-
-	return DrawList{Items: c.SortedItems}, nil
-}
-
-func (c *Collector) assetLoader(ctx *core.Context) (*asset.Loader, error) {
-	if c.loader == nil {
-		loader, err := ctx.World.Resource[*asset.Loader]()
-		if err != nil {
-			return nil, fmt.Errorf("castrum: collect: resolve asset loader: %w", err)
-		}
-		c.loader = loader
-	}
-	return c.loader, nil
-}
-
-// FoldedCamera returns the primary camera's component with the framing
-// folded by the most recent successful [Collector.Collect] with a camera.
-func (c *Collector) FoldedCamera() (Camera, bool) {
-	return c.camera.FoldedCamera()
-}
-
-func (c *Collector) collectImage(ctx *core.Context, viewport geom.Rect, alpha float64, s sprite.Sprite, prev core.PrevTransform, tr core.Transform) error {
-	if s.Asset == "" {
-		// Style without a picture: legal, not drawn.
-		return nil
-	}
-	position, rotation, scale := interpolate(prev, tr, alpha)
-
-	var item DrawItem
-	var texSize geom.Vector2
-	var err error
-	if s.Region == "" {
-		item, texSize, err = c.collectTexture(ctx, s, rotation, scale)
-	} else {
-		item, texSize, err = c.collectSheet(ctx, s.Style, rotation, scale, asset.FileSheet(s.Asset), s.Region)
-	}
-	if err != nil {
-		return err
-	}
-	c.stage(viewport, s.Style.Layer, s.Style.SortOrder, position, texSize, item)
-	return nil
-}
-
-func (c *Collector) collectPrimitive(viewport geom.Rect, alpha float64, p sprite.Primitive, prev core.PrevTransform, tr core.Transform) error {
-	if p.Shape == sprite.ShapeNone {
-		// Style without geometry: legal, not drawn.
-		return nil
-	}
-	position, rotation, scale := interpolate(prev, tr, alpha)
-
-	var item DrawItem
-	switch p.Shape {
-	case sprite.ShapeRect:
-		item = shapeItem(p.Style, rotation, scale, sprite.RectShape{Size: p.Rect})
-	case sprite.ShapeCircle:
-		item = shapeItem(p.Style, rotation, scale, sprite.CircleShape{Radii: p.Radii})
-	case sprite.ShapeLine:
-		item = shapeItem(p.Style, rotation, scale, sprite.LineShape{From: p.From, To: p.To})
-	default:
-		// Unreachable: Validate rejects unknown shapes at the boundary.
-		return nil
-	}
-	c.stage(viewport, p.Style.Layer, p.Style.SortOrder, position, zeroVec, item)
-	return nil
-}
-
-func (c *Collector) collectTextItem(ctx *core.Context, viewport geom.Rect, alpha float64, x sprite.Text, prev core.PrevTransform, tr core.Transform) error {
-	if x.Asset == "" || x.Text == "" {
-		// No font or nothing to say: legal, not drawn.
-		return nil
-	}
-	position, rotation, scale := interpolate(prev, tr, alpha)
-
-	item, err := c.collectText(ctx, x, rotation, scale)
-	if err != nil {
-		return err
-	}
-	c.stage(viewport, x.Style.Layer, x.Style.SortOrder, position, zeroVec, item)
-	return nil
-}
-
-func (c *Collector) collectSheet(ctx *core.Context, style sprite.Style, rotation float64, scale geom.Vector2, ref asset.SheetRef, region string) (DrawItem, geom.Vector2, error) {
-	srv, err := c.assetLoader(ctx)
-	if err != nil {
-		return DrawItem{}, geom.Vector2{}, err
-	}
-	sheet, err := ref.Resolve(srv)
-	if err != nil {
-		return DrawItem{}, geom.Vector2{}, fmt.Errorf("castrum: collect: %w", err)
-	}
-	regionRect, err := sheet.Region(region)
-	if err != nil {
-		return DrawItem{}, geom.Vector2{}, fmt.Errorf("castrum: collect: %w", err)
-	}
-	texture, err := srv.Load[asset.TextureData](string(sheet.Texture))
-	if err != nil {
-		return DrawItem{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet region %q: %w", region, err)
-	}
-	if texture.Image == nil {
-		return DrawItem{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet texture %q has no decoded image", sheet.Texture)
-	}
-	if !regionRect.In(texture.Image.Bounds()) {
-		return DrawItem{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet region %q falls outside texture %q bounds %v",
-			region, sheet.Texture, texture.Image.Bounds())
-	}
-	texSize := geom.Vector2{X: float64(texture.Width), Y: float64(texture.Height)}
-	return textureItem(style, rotation, scale, sheet.Texture, regionRect), texSize, nil
-}
-
-func (c *Collector) collectTexture(ctx *core.Context, s sprite.Sprite, rotation float64, scale geom.Vector2) (DrawItem, geom.Vector2, error) {
-	srv, err := c.assetLoader(ctx)
-	if err != nil {
-		return DrawItem{}, geom.Vector2{}, err
-	}
-	data, err := srv.Load[asset.TextureData](string(s.Asset))
-	if err != nil {
-		return DrawItem{}, geom.Vector2{}, fmt.Errorf("castrum: collect: texture %q: %w", s.Asset, err)
-	}
-	texSize := geom.Vector2{X: float64(data.Width), Y: float64(data.Height)}
-	return textureItem(s.Style, rotation, scale, s.Asset, image.Rectangle{}), texSize, nil
-}
-
-func (c *Collector) collectText(ctx *core.Context, x sprite.Text, rotation float64, scale geom.Vector2) (DrawItem, error) {
-	srv, err := c.assetLoader(ctx)
-	if err != nil {
-		return DrawItem{}, err
-	}
-	font, err := srv.Load[asset.FontData](string(x.Asset))
-	if err != nil {
-		return DrawItem{}, fmt.Errorf("castrum: collect: font %q: %w", x.Asset, err)
-	}
-	textWidth, textHeight := font.Measure(x.TextSize, x.Text)
-	fill := styleTint(x.Style.Color, color.White)
-	item := DrawItem{
-		Rotation: rotation,
-		Scale:    scale,
-		Color:    fill,
-		payload: TextDraw{
-			Text:   x.Text,
-			Font:   x.Asset,
-			Size:   x.TextSize,
-			Bounds: geom.Vector2{X: textWidth, Y: textHeight},
-		},
-	}
-	return item, nil
-}
-
-func payloadBounds(p DrawPayload, scale, texSize geom.Vector2) (offset, size geom.Vector2, expand float64) {
-	switch p := p.(type) {
-	case TextureDraw:
-		size = texSize
-		if !p.Rect.Empty() {
-			size = geom.Vector2{X: float64(p.Rect.Dx()), Y: float64(p.Rect.Dy())}
-		}
-		size = geom.Vector2{X: size.X * scale.X, Y: size.Y * scale.Y}
-	case TextDraw:
-		size = geom.Vector2{X: p.Bounds.X * scale.X, Y: p.Bounds.Y * scale.Y}
-	case ShapeDraw:
-		switch shape := p.Shape.(type) {
-		case sprite.RectShape:
-			size = geom.Vector2{X: shape.Size.X * scale.X, Y: shape.Size.Y * scale.Y}
-		case sprite.CircleShape:
-			size = geom.Vector2{X: 2 * shape.Radii.X * scale.X, Y: 2 * shape.Radii.Y * scale.Y}
-		case sprite.LineShape:
-			bounds := geom.Segment{
-				Start: geom.Vector2{X: shape.From.X * scale.X, Y: shape.From.Y * scale.Y},
-				End:   geom.Vector2{X: shape.To.X * scale.X, Y: shape.To.Y * scale.Y},
-			}.BoundingBox()
-			offset, size = bounds.Center(), bounds.Size()
-		}
-		if _, line := p.Shape.(sprite.LineShape); p.Outline || line {
-			expand = p.StrokeWidth / 2
-		}
-	}
-	return offset, size, expand
-}
-
-func (c *Collector) stage(viewport geom.Rect, layer uint8, sortOrder int8, position, texSize geom.Vector2, item DrawItem) {
-	offset, size, expand := payloadBounds(item.payload, item.Scale, texSize)
-	half := geom.Vector2{
-		X: math.Abs(size.X)/2 + expand,
-		Y: math.Abs(size.Y)/2 + expand,
-	}
-	sin, cos := math.Sincos(item.Rotation)
+func visible(t ItemTransform, size geom.Vector2, cull geom.Rect) bool {
+	half := geom.Vector2{X: math.Abs(size.X) / 2, Y: math.Abs(size.Y) / 2}
+	sin, cos := math.Sincos(t.Rot)
 	extent := geom.Vector2{
 		X: math.Abs(cos)*half.X + math.Abs(sin)*half.Y,
 		Y: math.Abs(sin)*half.X + math.Abs(cos)*half.Y,
 	}
-	center := position.Add(geom.Vector2{
+	bounds := geom.RectFromCenterSize(t.Pos, extent.Mul(2))
+	return cull.OverlapsOrTouches(bounds)
+}
+
+func visibleShape(t ItemTransform, size, offset geom.Vector2, expand float64, cull geom.Rect) bool {
+	sin, cos := math.Sincos(t.Rot)
+	center := t.Pos.Add(geom.Vector2{
 		X: offset.X*cos - offset.Y*sin,
 		Y: offset.X*sin + offset.Y*cos,
 	})
+	half := geom.Vector2{
+		X: math.Abs(size.X)/2 + expand,
+		Y: math.Abs(size.Y)/2 + expand,
+	}
+	extent := geom.Vector2{
+		X: math.Abs(cos)*half.X + math.Abs(sin)*half.Y,
+		Y: math.Abs(sin)*half.X + math.Abs(cos)*half.Y,
+	}
 	bounds := geom.RectFromCenterSize(center, extent.Mul(2))
-	if !viewport.OverlapsOrTouches(bounds) {
-		return
-	}
-	item.Position = position
-	c.working = append(c.working, workingItem{
-		DrawItem:  item,
-		layer:     layer,
-		sortOrder: sortOrder,
-		worldY:    position.Y,
-	})
+	return cull.OverlapsOrTouches(bounds)
 }
 
-func textureItem(style sprite.Style, rotation float64, scale geom.Vector2, texture asset.ID, region image.Rectangle) DrawItem {
-	var tint color.Color
-	if style.Color != nil {
-		tint = *style.Color
+func compareOrderKeys(a, b OrderKey) int {
+	if a.Layer != b.Layer {
+		return cmp.Compare(a.Layer, b.Layer)
 	}
-	return DrawItem{
-		Rotation: rotation,
-		Scale:    scale,
-		Color:    tint,
-		payload: TextureDraw{
-			Texture: texture,
-			Rect:    region,
-			FlipH:   style.FlipH,
-			FlipV:   style.FlipV,
-		},
+	if a.SortOrder != b.SortOrder {
+		return cmp.Compare(a.SortOrder, b.SortOrder)
 	}
-}
-
-func shapeItem(style sprite.Style, rotation float64, scale geom.Vector2, shape sprite.DrawShape) DrawItem {
-	fill := styleTint(style.Color, color.Black)
-	return DrawItem{
-		Rotation: rotation,
-		Scale:    scale,
-		Color:    fill,
-		payload: ShapeDraw{
-			Shape:       shape,
-			Outline:     style.Outline,
-			StrokeWidth: style.StrokeWidth,
-		},
+	if a.WorldY != b.WorldY {
+		return cmp.Compare(a.WorldY, b.WorldY)
 	}
-}
-
-// blendAlpha returns a tint whose alpha is scaled by a frame layer's blend
-// weight; a nil style color becomes opaque white at that weight.
-func blendAlpha(clr *color.RGBA, weight float64) *color.RGBA {
-	out := color.RGBA{R: 255, G: 255, B: 255, A: 255}
-	if clr != nil {
-		out = *clr
-	}
-	out.A = uint8(math.Round(float64(out.A) * weight))
-	return &out
+	return 0
 }
 
 func styleTint(clr *color.RGBA, fallback color.Color) color.Color {
@@ -446,4 +452,48 @@ func styleTint(clr *color.RGBA, fallback color.Color) color.Color {
 		return fallback
 	}
 	return *clr
+}
+
+type regionKey struct {
+	Sheet  asset.SheetRef
+	Region string
+}
+
+type textKey struct {
+	Font asset.ID
+	Size float64
+	Text string
+}
+
+type cachedRegion struct {
+	texture asset.ID
+	rect    image.Rectangle
+}
+
+type derivedCache struct {
+	loader    *asset.Loader
+	epoch     uint64
+	cacheable bool
+	Textures  map[asset.ID]geom.Vector2
+	Regions   map[regionKey]cachedRegion
+	Texts     map[textKey]geom.Vector2
+}
+
+func newDerivedCache() derivedCache {
+	return derivedCache{
+		Textures: map[asset.ID]geom.Vector2{},
+		Regions:  map[regionKey]cachedRegion{},
+		Texts:    map[textKey]geom.Vector2{},
+	}
+}
+
+func (dc *derivedCache) sync(loader *asset.Loader) {
+	if e := loader.Epoch(); loader != dc.loader || e != dc.epoch || loader.CachePolicy() == asset.CacheBypass {
+		clear(dc.Textures)
+		clear(dc.Regions)
+		clear(dc.Texts)
+		dc.epoch = e
+	}
+	dc.loader = loader
+	dc.cacheable = loader.CachePolicy() != asset.CacheBypass
 }
