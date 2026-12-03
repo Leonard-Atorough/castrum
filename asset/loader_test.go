@@ -704,8 +704,6 @@ func TestInvalidateAll(t *testing.T) {
 	}
 }
 
-// InvalidateAll and InvalidatePath do not cancel in-flight loads; an in-flight
-// load may repopulate the cache after the invalidation.
 func TestInvalidateDoesNotCancelInFlightLoads(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		files := fstest.MapFS{"a.json": {Data: []byte(`{"name":"a"}`)}}
