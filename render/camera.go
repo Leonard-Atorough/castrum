@@ -62,6 +62,11 @@ func (c *Camera) fold(position geom.Vector2, zoom, rotation float64, width, heig
 	c.framed = true
 }
 
+// Framed reports whether the camera has received framing.
+func (c Camera) Framed() bool {
+	return c.framed
+}
+
 // ScreenToWorld converts a point on the collected viewport to world coordinates
 // without rounding.
 func (c Camera) ScreenToWorld(screen geom.Vector2) (geom.Vector2, bool) {
@@ -100,6 +105,25 @@ func (c Camera) Center() (geom.Vector2, bool) {
 		return geom.Vector2{}, false
 	}
 	return rect.Center(), true
+}
+
+// ViewMatrix returns an affine transform from world coordinates to viewport
+// coordinates without pixel rounding. It reports false until the camera has
+// been framed.
+func (c Camera) ViewMatrix() (geom.Transformation2D, bool) {
+	if !c.framed {
+		return geom.Transformation2D{}, false
+	}
+
+	t := geom.NewTransformation2D(
+		geom.Vector2{},
+		-c.rotation,
+		geom.Vector2{X: c.zoom, Y: c.zoom},
+	)
+
+	anchor := anchorOffset(c.Anchor, c.viewportW, c.viewportH)
+	t = t.Translate(anchor.Sub(t.MapPoint(c.position)))
+	return t, true
 }
 
 // Position returns the framing's world-space position after interpolation and
