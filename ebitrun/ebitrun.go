@@ -34,15 +34,16 @@ type DrawFunc func(ctx *core.Context, screen *ebiten.Image, alpha float64) error
 //
 // Start the game with [Runner.Run].
 type Runner struct {
-	g       *castrum.Game
-	win     *window
-	hub     *signal.Hub
-	opts    Options
-	draws   []DrawFunc
-	engine  DrawFunc
-	input   poller
-	last    time.Time
-	drawErr error
+	g         *castrum.Game
+	win       *window
+	hub       *signal.Hub
+	collector *render.Collector
+	renderer  render.Renderer
+	opts      Options
+	draws     []DrawFunc
+	input     poller
+	last      time.Time
+	drawErr   error
 }
 
 // AudioSystemName is the name of the game's audio reconciler.
@@ -117,13 +118,15 @@ func (r *Runner) bind(g *castrum.Game) error {
 		return fmt.Errorf("ebitrun: set render window: %w", err)
 	}
 
-	collector := render.NewCollector(g.World())
 	fonts := newFontProvider(loader)
 	if err := g.World().ProvideEager(func(*core.World) (*FontProvider, error) {
 		return fonts, nil
 	}); err != nil {
 		return fmt.Errorf("ebitrun: provide font provider: %w", err)
 	}
+
+	r.collector = render.NewCollector(g.World())
+	r.renderer = newEngineRenderer(provider, fonts)
 
 	if r.opts.DebugOverlay {
 		overlay := newDebugOverlay(g)
@@ -133,7 +136,6 @@ func (r *Runner) bind(g *castrum.Game) error {
 		return fmt.Errorf("ebitrun: attach audio controller: %w", err)
 	}
 	r.g = g
-	r.engine = newEngineDrawFunc(collector, provider, fonts)
 	r.last = time.Now()
 	return nil
 }
@@ -218,7 +220,7 @@ func (r *Runner) Draw(screen *ebiten.Image) {
 	ctx := r.g.Context()
 	alpha := r.g.Alpha()
 
-	if err := r.engine(ctx, screen, alpha); err != nil && r.drawErr == nil {
+	if err := r.engineDraw(ctx, screen, alpha); err != nil && r.drawErr == nil {
 		r.drawErr = fmt.Errorf("engine draw: %w", err)
 	}
 	for _, f := range r.draws {
@@ -244,6 +246,18 @@ func (r *Runner) Layout(outsideWidth, outsideHeight int) (int, int) {
 		return vp.LogicalWidth, vp.LogicalHeight
 	}
 	return r.opts.Logical.Width, r.opts.Logical.Height
+}
+
+func (r *Runner) engineDraw(ctx *core.Context, screen *ebiten.Image, alpha float64) error {
+	frame, camera, err := r.collector.Collect(ctx, alpha)
+	if err != nil {
+		return err
+	}
+	if !camera.Framed() {
+		return nil
+	}
+
+	return r.renderer.Render(&frame, camera, ScreenTarget{Image: screen})
 }
 
 // ViewportChanged is emitted when the window's viewport changes size. It contains
