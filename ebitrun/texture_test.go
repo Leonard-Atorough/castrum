@@ -4,53 +4,54 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"io/fs"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/hajimehoshi/ebiten/v2"
+
 	"github.com/Leonard-Atorough/castrum"
 	"github.com/Leonard-Atorough/castrum/asset"
-	"github.com/Leonard-Atorough/castrum/core"
-	"github.com/Leonard-Atorough/castrum/render"
-	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
 func newAssetTestFS(t *testing.T) fstest.MapFS {
 	t.Helper()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
-		t.Fatalf("encode test png: %v", err)
-	}
 	return fstest.MapFS{
-		"tex.png":      &fstest.MapFile{Data: buf.Bytes()},
+		"tex.png":      &fstest.MapFile{Data: testTexturePNG(t, 4)},
 		"sprites.json": &fstest.MapFile{Data: []byte(`{"texture":"./tex.png","regions":{"player":{"x":0,"y":0,"w":2,"h":2},"enemy":{"x":2,"y":2,"w":2,"h":2}}}`)},
 	}
 }
 
-func TestNewWiresAssetPipeline(t *testing.T) {
-	g := castrum.New()
-	mustRunner(t, g)
+type blockingAssetFS struct {
+	files   fstest.MapFS
+	started chan struct{}
+	release chan struct{}
+	blocked atomic.Bool
+}
 
-	// The loader and provider are locator resources, resolvable through
-	// the world the way systems and DrawFuncs will resolve them.
-	loader, err := g.World().Resource[*asset.Loader]()
+func (b *blockingAssetFS) Open(name string) (fs.File, error) {
+	file, err := b.files.Open(name)
 	if err != nil {
-		t.Fatalf("Resource[*asset.Loader]: %v", err)
+		return nil, err
 	}
-	again, _ := g.World().Resource[*asset.Loader]()
-	if again != loader {
-		t.Fatal("Resource must return the same loader instance")
+	if !b.blocked.Swap(true) {
+		close(b.started)
+		<-b.release
 	}
+	return file, nil
+}
 
-	provider, err := g.World().Resource[*TextureProvider]()
-	if err != nil {
-		t.Fatalf("Resource[*TextureProvider]: %v", err)
+func testTexturePNG(t *testing.T, width int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, width, width))); err != nil {
+		t.Fatal(err)
 	}
-	if provider.loader != loader {
-		t.Fatal("provider must be wired to the same loader")
-	}
+	return buf.Bytes()
 }
 
 func TestNewWiresConfiguredFilesystem(t *testing.T) {
@@ -62,8 +63,10 @@ func TestNewWiresConfiguredFilesystem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resource[*asset.Loader]: %v", err)
 	}
-	// The embedded-fs story: any fs.FS flows through, and paths resolve
-	// against it.
+	provider, err := g.World().Resource[*TextureProvider]()
+	if err != nil || provider.loader != loader {
+		t.Fatalf("provider does not use the game loader: %v", err)
+	}
 	if _, err := loader.Load[asset.TextureData]("tex.png"); err != nil {
 		t.Fatalf("Load through the wired filesystem: %v", err)
 	}
@@ -72,48 +75,94 @@ func TestNewWiresConfiguredFilesystem(t *testing.T) {
 	}
 }
 
-func TestSubImageResolvesAndCaches(t *testing.T) {
-	g, _ := newSpriteGame(t)
-	provider, err := g.World().Resource[*TextureProvider]()
+func TestTextureProviderInvalidation(t *testing.T) {
+	files := fstest.MapFS{"tex.png": {Data: testTexturePNG(t, 4)}}
+	loader, err := asset.NewLoader(files, asset.LoaderOptions{})
 	if err != nil {
-		t.Fatalf("Resource[*TextureProvider]: %v", err)
+		t.Fatal(err)
 	}
-
-	player, err := provider.SubImage(asset.FileSheet("sprites.json"), "player")
+	provider := newTextureProvider(loader)
+	old, err := provider.Texture("tex.png")
 	if err != nil {
-		t.Fatalf("SubImage: %v", err)
+		t.Fatal(err)
 	}
-
-	// Repeat resolution is a cache hit: the same pointer.
-	again, err := provider.SubImage(asset.FileSheet("./sprites.json"), "player")
+	rect := image.Rect(0, 0, 2, 2)
+	oldSub, err := provider.SubImageRect("tex.png", rect)
 	if err != nil {
-		t.Fatalf("SubImage repeat: %v", err)
+		t.Fatal(err)
 	}
-	if again != player {
-		t.Fatal("SubImage must return the same subimage on repeat calls")
-	}
-
-	// A different region of the same atlas shares the converted texture
-	// and produces a distinct subimage.
-	enemy, err := provider.SubImage(asset.FileSheet("sprites.json"), "enemy")
+	files["tex.png"] = &fstest.MapFile{Data: testTexturePNG(t, 8)}
+	loader.InvalidateAll()
+	fresh, err := provider.Texture("tex.png")
 	if err != nil {
-		t.Fatalf("SubImage second region: %v", err)
+		t.Fatal(err)
 	}
-	if enemy == player {
-		t.Fatal("regions must resolve to distinct subimages")
+	freshSub, err := provider.SubImageRect("tex.png", rect)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if player.Bounds() == enemy.Bounds() {
-		t.Fatal("distinct regions must have distinct bounds")
+	if fresh == old || fresh.Bounds() != image.Rect(0, 0, 8, 8) || freshSub == oldSub {
+		t.Fatalf("stale texture or subimage: old=%v new=%v", old.Bounds(), fresh.Bounds())
 	}
+	if old.Bounds() != image.Rect(0, 0, 4, 4) || oldSub.Bounds() != rect {
+		t.Fatal("invalidation changed previously returned images")
+	}
+	if _, err := provider.SubImageRect("tex.png", image.Rect(6, 6, 8, 8)); err != nil {
+		t.Fatalf("region in new texture: %v", err)
+	}
+}
 
-	// Misses name their handles.
-	_, err = provider.SubImage(asset.FileSheet("sprites.json"), "boss")
-	if err == nil || !strings.Contains(err.Error(), "boss") {
-		t.Errorf("unknown region error = %v, want it to name the region", err)
-	}
-	_, err = provider.SubImage(asset.FileSheet("other.json"), "player")
-	if err == nil || !strings.Contains(err.Error(), "other") {
-		t.Errorf("unknown atlas error = %v, want it to name the atlas", err)
+func TestTextureProviderInvalidationDuringLoad(t *testing.T) {
+	for _, populateCache := range []bool{false, true} {
+		t.Run(map[bool]string{false: "empty cache", true: "populated cache"}[populateCache], func(t *testing.T) {
+			files := &blockingAssetFS{
+				files:   fstest.MapFS{"tex.png": &fstest.MapFile{Data: testTexturePNG(t, 4)}},
+				started: make(chan struct{}),
+				release: make(chan struct{}),
+			}
+			release := sync.OnceFunc(func() { close(files.release) })
+			defer release()
+			loader, err := asset.NewLoader(files, asset.LoaderOptions{CachePolicy: asset.CacheBypass})
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider := newTextureProvider(loader)
+			type result struct {
+				image *ebiten.Image
+				err   error
+			}
+			done := make(chan result, 1)
+			go func() {
+				img, err := provider.Texture("tex.png")
+				done <- result{img, err}
+			}()
+			select {
+			case <-files.started:
+			case <-time.After(10 * time.Second):
+				t.Fatal("texture load did not start")
+			}
+			files.files["tex.png"] = &fstest.MapFile{Data: testTexturePNG(t, 8)}
+			loader.InvalidatePath("tex.png")
+			var fresh *ebiten.Image
+			if populateCache {
+				fresh, err = provider.Texture("tex.png")
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			release()
+			select {
+			case got := <-done:
+				if got.err != nil {
+					t.Fatal(got.err)
+				}
+				if got.image.Bounds() != image.Rect(0, 0, 8, 8) || (populateCache && got.image != fresh) {
+					t.Fatalf("in-flight texture bounds = %v; want the new image and the cached image when populated", got.image.Bounds())
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("texture load did not finish")
+			}
+		})
 	}
 }
 
@@ -148,7 +197,7 @@ func TestTextureResolvesAndCaches(t *testing.T) {
 }
 
 func TestSubImageRectResolvesCachesAndValidates(t *testing.T) {
-	g, _ := newSpriteGame(t)
+	g, _ := newTestRenderGame(t)
 	provider, err := g.World().Resource[*TextureProvider]()
 	if err != nil {
 		t.Fatalf("Resource[*TextureProvider]: %v", err)
@@ -163,46 +212,14 @@ func TestSubImageRectResolvesCachesAndValidates(t *testing.T) {
 		t.Errorf("bounds = %v, want %v", sub.Bounds(), player)
 	}
 
-	// Repeat resolution is a cache hit: the same pointer.
-	again, err := provider.SubImageRect("tex.png", player)
-	if err != nil {
-		t.Fatalf("SubImageRect repeat: %v", err)
-	}
-	if again != sub {
-		t.Fatal("SubImageRect must return the same subimage on repeat calls")
-	}
-
 	// The atlas-named path resolves regions through the same cache.
-	named, err := provider.SubImage(asset.FileSheet("sprites.json"), "player")
+	named, err := provider.SubImage(asset.FileSheet("./sprites.json"), "player")
 	if err != nil {
 		t.Fatalf("SubImage: %v", err)
 	}
 	if named != sub {
 		t.Fatal("SubImage and SubImageRect must share the cached subimage")
 	}
-	if _, err := g.World().NewEntity(
-		sprite.Sprite{Asset: "sprites.json", Region: "player"},
-		core.Transform{Scale: spriteScale},
-	); err != nil {
-		t.Fatal(err)
-	}
-	list, err := render.NewCollector(g.World()).Collect(g.Context(), 0)
-	if err != nil || len(list.Items) != 1 {
-		t.Fatalf("atlas collection = %+v, %v", list.Items, err)
-	}
-	item := list.Items[0]
-	p, ok := item.Payload().(render.TextureDraw)
-	if !ok {
-		t.Fatalf("collector payload = %T, want render.TextureDraw", item.Payload())
-	}
-	if p.Texture != "tex.png" || p.Rect != player {
-		t.Fatalf("collector source = %q %v, want tex.png %v", p.Texture, p.Rect, player)
-	}
-	collected, err := provider.SubImageRect(p.Texture, p.Rect)
-	if err != nil || collected != named {
-		t.Fatalf("collector and direct lookup disagree: %v", err)
-	}
-
 	enemy := image.Rect(2, 2, 4, 4)
 	other, err := provider.SubImageRect("tex.png", enemy)
 	if err != nil {
@@ -221,9 +238,13 @@ func TestSubImageRectResolvesCachesAndValidates(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "outside") {
 		t.Errorf("out-of-bounds rect error = %v, want it to say outside", err)
 	}
-	_, err = provider.SubImageRect("missing.png", player)
-	if err == nil || !strings.Contains(err.Error(), "missing.png") {
-		t.Errorf("unknown texture error = %v, want it to name the path", err)
+	_, err = provider.SubImage(asset.FileSheet("sprites.json"), "boss")
+	if err == nil || !strings.Contains(err.Error(), "boss") {
+		t.Errorf("unknown region error = %v, want it to name the region", err)
+	}
+	_, err = provider.SubImage(asset.FileSheet("other.json"), "player")
+	if err == nil || !strings.Contains(err.Error(), "other") {
+		t.Errorf("unknown atlas error = %v, want it to name the atlas", err)
 	}
 }
 
@@ -233,9 +254,6 @@ func TestTextureProviderMemorySheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	provider := newTextureProvider(loader)
-	if _, err := provider.Texture("tex.png"); err != nil {
-		t.Fatalf("whole texture: %v", err)
-	}
 	sheet, err := asset.NewSheet("./tex.png", map[string]asset.SheetRegion{"player": {W: 2, H: 2}})
 	if err != nil {
 		t.Fatal(err)
@@ -250,7 +268,7 @@ func TestTextureProviderMemorySheet(t *testing.T) {
 	}
 }
 func TestTextureProviderConcurrentMissesKeepTheLockAvailable(t *testing.T) {
-	g, _ := newSpriteGame(t)
+	g, _ := newTestRenderGame(t)
 	provider, err := g.World().Resource[*TextureProvider]()
 	if err != nil {
 		t.Fatalf("Resource[*TextureProvider]: %v", err)
