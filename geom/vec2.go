@@ -1,6 +1,3 @@
-// Package geom provides [Vector2] and the shapes [Circle], [Rect], and
-// [Segment] for spatial calculations, along with [Lerp] and easing curves for
-// interpolation.
 package geom
 
 import (
@@ -38,6 +35,11 @@ func (v Vector2) Mul(scalar float64) Vector2 {
 		X: v.X * scalar,
 		Y: v.Y * scalar,
 	}
+}
+
+// MulV returns component-wise multiplication with other.
+func (v Vector2) MulV(other Vector2) Vector2 {
+	return Vector2{X: v.X * other.X, Y: v.Y * other.Y}
 }
 
 // Div returns v divided by scalar.
