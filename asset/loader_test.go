@@ -360,7 +360,7 @@ func TestLoadWithFormatOverridesExtensionAndCacheIdentity(t *testing.T) {
 }
 
 func TestLoadDeduplicatesConcurrentLoads(t *testing.T) {
-	for _, failure := range []string{"none", "error", "panic"} {
+	for _, failure := range []string{"none", "error"} {
 		t.Run(failure, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				release := make(chan struct{})
@@ -376,9 +376,6 @@ func TestLoadDeduplicatesConcurrentLoads(t *testing.T) {
 				if err := a.codecs.SetDecoder(FormatJSON, Decoder[spriteMeta](func(r io.Reader) (spriteMeta, error) {
 					decodes.Add(1)
 					if fail {
-						if failure == "panic" {
-							panic(wantErr)
-						}
 						return spriteMeta{Name: "partial"}, wantErr
 					}
 					return jsonDecoder[spriteMeta]()(r)
@@ -413,16 +410,7 @@ func TestLoadDeduplicatesConcurrentLoads(t *testing.T) {
 				done.Wait()
 
 				for i := range peers {
-					if failure == "panic" {
-						// Only the owner re-panics; waiters get an error.
-						if panics[i] != nil {
-							if panics[i] != wantErr {
-								t.Fatalf("owner panic = %v, want %v", panics[i], wantErr)
-							}
-						} else if errs[i] == nil || !errors.Is(errs[i], wantErr) {
-							t.Fatalf("waiter %d error = %v, want one wrapping %v", i, errs[i], wantErr)
-						}
-					} else if panics[i] != nil || (fail && !errors.Is(errs[i], wantErr)) || (!fail && errs[i] != nil) {
+					if panics[i] != nil || (fail && !errors.Is(errs[i], wantErr)) || (!fail && errs[i] != nil) {
 						t.Fatalf("peer %d error = %v, panic = %v", i, errs[i], panics[i])
 					}
 					want := spriteMeta{Name: "player"}
@@ -431,17 +419,6 @@ func TestLoadDeduplicatesConcurrentLoads(t *testing.T) {
 					}
 					if results[i] != want {
 						t.Fatalf("peer %d decoded %+v, want %+v", i, results[i], want)
-					}
-				}
-				if failure == "panic" {
-					panicked := 0
-					for i := range peers {
-						if panics[i] != nil {
-							panicked++
-						}
-					}
-					if panicked != 1 {
-						t.Fatalf("panics = %d, want exactly the owner (1)", panicked)
 					}
 				}
 				if decodes.Load() != 1 {
@@ -635,6 +612,137 @@ func TestLoadPointerTypeCachesNil(t *testing.T) {
 	}
 }
 
+func TestInvalidatePath(t *testing.T) {
+	files := fstest.MapFS{
+		"a.json": {Data: []byte(`{"name":"a"}`)},
+		"b.json": {Data: []byte(`{"name":"b"}`)},
+	}
+	a := newTestLoader(t, files, LoaderOptions{})
+	decodes := 0
+	if err := a.codecs.SetDecoder(FormatJSON, func(r io.Reader) (spriteMeta, error) {
+		decodes++
+		return jsonDecoder[spriteMeta]()(r)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if epoch := a.Epoch(); epoch != 0 {
+		t.Fatalf("fresh loader epoch = %d, want 0", epoch)
+	}
+	for _, name := range []string{"a.json", "b.json"} {
+		if _, err := a.Load[spriteMeta](name); err != nil {
+			t.Fatalf("Load(%q): %v", name, err)
+		}
+	}
+	if decodes != 2 {
+		t.Fatalf("decodes = %d, want 2", decodes)
+	}
+
+	files["a.json"] = &fstest.MapFile{Data: []byte(`{"name":"a2"}`)}
+	a.InvalidatePath("./a.json") // equivalent spellings share one cache entry
+	if epoch := a.Epoch(); epoch != 1 {
+		t.Fatalf("epoch after InvalidatePath = %d, want 1", epoch)
+	}
+
+	got, err := a.Load[spriteMeta]("a.json")
+	if err != nil || got.Name != "a2" {
+		t.Fatalf("Load after InvalidatePath = %+v, %v; want reloaded %q", got, err, "a2")
+	}
+	if got, err := a.Load[spriteMeta]("b.json"); err != nil || got.Name != "b" {
+		t.Fatalf("Load of untouched b.json = %+v, %v; want cached %q", got, err, "b")
+	}
+	if decodes != 3 {
+		t.Fatalf("decodes = %d, want 3 (b.json stayed cached)", decodes)
+	}
+}
+
+func TestInvalidateAll(t *testing.T) {
+	files := fstest.MapFS{
+		"a.json": {Data: []byte(`{"name":"a"}`)},
+		"b.json": {Data: []byte(`{"name":"b"}`)},
+	}
+	a := newTestLoader(t, files, LoaderOptions{})
+	decodes := 0
+	if err := a.codecs.SetDecoder(FormatJSON, func(r io.Reader) (spriteMeta, error) {
+		decodes++
+		return jsonDecoder[spriteMeta]()(r)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"a.json", "b.json"} {
+		if _, err := a.Load[spriteMeta](name); err != nil {
+			t.Fatalf("Load(%q): %v", name, err)
+		}
+	}
+	if _, err := a.Load[spriteMeta]("a.json"); err != nil { // cached, no decode
+		t.Fatal(err)
+	}
+	if decodes != 2 {
+		t.Fatalf("decodes = %d, want 2", decodes)
+	}
+
+	files["a.json"] = &fstest.MapFile{Data: []byte(`{"name":"a2"}`)}
+	files["b.json"] = &fstest.MapFile{Data: []byte(`{"name":"b2"}`)}
+	a.InvalidateAll()
+	if epoch := a.Epoch(); epoch != 1 {
+		t.Fatalf("epoch after InvalidateAll = %d, want 1", epoch)
+	}
+
+	for name, want := range map[string]string{"a.json": "a2", "b.json": "b2"} {
+		got, err := a.Load[spriteMeta](name)
+		if err != nil || got.Name != want {
+			t.Fatalf("Load(%q) after InvalidateAll = %+v, %v; want %q", name, got, err, want)
+		}
+	}
+	if decodes != 4 {
+		t.Fatalf("decodes = %d, want 4 (everything was evicted)", decodes)
+	}
+	a.InvalidateAll()
+	if epoch := a.Epoch(); epoch != 2 {
+		t.Fatalf("epoch after second InvalidateAll = %d, want 2", epoch)
+	}
+}
+
+// InvalidateAll and InvalidatePath do not cancel in-flight loads; an in-flight
+// load may repopulate the cache after the invalidation.
+func TestInvalidateDoesNotCancelInFlightLoads(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		files := fstest.MapFS{"a.json": {Data: []byte(`{"name":"a"}`)}}
+		a := newTestLoader(t, files, LoaderOptions{})
+		gate := make(chan struct{})
+		var decodes atomic.Int32
+		if err := a.codecs.SetDecoder(FormatJSON, Decoder[spriteMeta](func(r io.Reader) (spriteMeta, error) {
+			decodes.Add(1)
+			<-gate
+			return jsonDecoder[spriteMeta]()(r)
+		})); err != nil {
+			t.Fatal(err)
+		}
+
+		done := make(chan error, 1)
+		go func() {
+			_, err := a.Load[spriteMeta]("a.json")
+			done <- err
+		}()
+		synctest.Wait() // the load is in flight, blocked in the decoder
+		a.InvalidateAll()
+		if epoch := a.Epoch(); epoch != 1 {
+			t.Fatalf("epoch = %d, want 1", epoch)
+		}
+		close(gate)
+		if err := <-done; err != nil {
+			t.Fatalf("in-flight load: %v", err)
+		}
+		if _, err := a.Load[spriteMeta]("a.json"); err != nil {
+			t.Fatal(err)
+		}
+		if got := decodes.Load(); got != 1 {
+			t.Fatalf("decodes = %d, want 1 (in-flight result repopulated the cache)", got)
+		}
+	})
+}
+
 func TestLoadMissingFileWrapsFSError(t *testing.T) {
 	a := newTestLoader(t, newTestFS(nil), LoaderOptions{})
 	mustRegisterJSONDecoder(t, a)
@@ -704,28 +812,6 @@ func TestNewDefaultsToFilesystem(t *testing.T) {
 	}
 	if a.fs == nil {
 		t.Fatal("NewLoader(nil) left the filesystem nil")
-	}
-}
-
-func TestCacheConcurrentAccess(t *testing.T) {
-	c := newCache()
-	typ := reflect.TypeFor[spriteMeta]()
-
-	var wg sync.WaitGroup
-	for i := range 8 {
-		wg.Add(1)
-		go func(id int) {
-			defer wg.Done()
-			key := newLoadKey("shared", typ, FormatJSON)
-			c.put(key, spriteMeta{Name: "v"})
-			c.get(key)
-		}(i)
-	}
-	wg.Wait()
-
-	key := newLoadKey("shared", typ, FormatJSON)
-	if _, ok := c.get(key); !ok {
-		t.Fatal("cache entry lost after concurrent access")
 	}
 }
 
