@@ -68,17 +68,17 @@ func newGame() (*castrum.Game, error) {
 		cells []cell
 	}{
 		{
-			color: &color.RGBA{G: 200, A: 128},
+			color: &color.RGBA{G: 100, A: 128},
 			cells: []cell{
 				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}}},
 				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
 				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}}, spin: true},
 				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}}, scale: stretch},
-				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Color: &color.RGBA{G: 200, A: 64}}}},
+				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Color: &color.RGBA{G: 50, A: 64}}}},
 			},
 		},
 		{
-			color: &color.RGBA{R: 220, A: 128},
+			color: &color.RGBA{R: 110, A: 128},
 			cells: []cell{
 				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}}},
 				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
@@ -86,11 +86,11 @@ func newGame() (*castrum.Game, error) {
 				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 80, Y: 50}}, spin: true},
 				// Stretched by transform.
 				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}}, scale: stretch},
-				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Color: &color.RGBA{R: 220, A: 64}}}},
+				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Color: &color.RGBA{R: 55, A: 64}}}},
 			},
 		},
 		{
-			color: &color.RGBA{B: 220, A: 128},
+			color: &color.RGBA{B: 110, A: 128},
 			cells: []cell{
 				// A zero From anchors the segment at the position.
 				{s: sprite.Primitive{Shape: sprite.ShapeLine, To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
@@ -100,7 +100,7 @@ func newGame() (*castrum.Game, error) {
 				{s: sprite.Primitive{Shape: sprite.ShapeLine, To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, spin: true},
 				// Scale tilts a diagonal segment into a new slope.
 				{s: sprite.Primitive{Shape: sprite.ShapeLine, From: geom.Vector2{X: -40, Y: -40}, To: geom.Vector2{X: 40, Y: 40}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, scale: stretch},
-				{s: sprite.Primitive{Shape: sprite.ShapeLine, From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4, Color: &color.RGBA{B: 110, A: 64}}}},
+				{s: sprite.Primitive{Shape: sprite.ShapeLine, From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4, Color: &color.RGBA{B: 55, A: 64}}}},
 			},
 		},
 	}
