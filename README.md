@@ -2,11 +2,7 @@
 
 Castrum is a game engine designed to provide a flexible and efficient framework for developing games. It focuses on a clear separation between configuration, simulation, and rendering, allowing developers to fine-tune their game's behavior and performance.
 
-You declare what your game contains - an entity with a position and a picture, an entity with a looping music file - and the engine renders it, advances it, and plays it every frame. There is no draw loop to write and no play call to make.
-
 Castrum uses [Ebitengine](https://ebitengine.org) as its underlying rendering and window management library, leveraging its capabilities to handle graphics, input, and other low-level tasks efficiently. To facilitate this, castrum wraps Ebitengine functionality within its own abstractions, providing a more structured and game-focused interface for developers.
-
-See the [roadmap](ROADMAP.md) for candidate directions tracked in GitHub Issues. Version labels are proposals, not dated commitments; released guides describe the behavior supported by their matching release.
 
 ## Documentation
 
@@ -25,10 +21,7 @@ Castrum is pre-1.0 and should be treated as unstable. Migration notes will be pr
 A _castrum_ (Latin) was a Roman fortified camp: a garrison built to a standard layout from local materials, quickly, wherever the legions needed to hold ground. The name fits an engine that aims to be the standard-built base your game stands on - small, planned, and hard to knock over.
 
 ## How this is made
-
-Castrum is developed using an AI-assisted workflow: a person owns the design, the direction, and every line that lands; AI helps implement, test, and document it; the person reviews the whole diff, and nothing merges without passing gates nobody can talk past - vet, tests, coverage, and benchmarks. The contribution policy in [CONTRIBUTING.md](CONTRIBUTING.md) draws the same line for others: AI assistance is welcome, delegation is not.
-
-We declare this because it is true, and because we would rather read a one-line "built with AI assistance, reviewed by me" than guess. If castrum is part of something you make, transparency in your own style is encouraged - say what the machine did and what you did. The tooling has changed how software gets written and honesty and integrity is how we as a community build trust in each other, and in the projects we create.
+Castrum is developed in Go with an AI-assisted workflow. The scope of AI assistance is limited to implementation and planning support and actively being phase out of documentation and whole-feature implmentation. AI is a hot topic and as a developer I'm acutely aware of it. It's encouraged to always disclose AI use when contributing. The contribution policy in [CONTRIBUTING.md](CONTRIBUTING.md) covers this.
 
 ## Contributing
 
