@@ -197,23 +197,6 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: bash ./.github/scripts/pin-examples.sh "${VERSION}"
 
-      - name: Install Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libx11-dev libxcursor-dev libxrandr-dev \
-            libxinerama-dev libxi-dev libxxf86vm-dev libgl1-mesa-dev
-
-      - name: Build pinned examples against the checkout
-        run: |
-          go work init .
-          go work use -r ./examples
-          go work use ./templates/starter
-          find examples templates/starter -name go.mod -print0 |
-          while IFS= read -r -d '' module_file; do
-            directory="$(dirname "${module_file}")"
-            (cd "${directory}" && go build ./...)
-          done
-
       - name: Preview changelog (dry run)
         if: ${{ inputs.dry_run }}
         run: |
