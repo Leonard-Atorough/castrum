@@ -45,8 +45,9 @@ CI is the final check. It runs formatting, vetting, tests and coverage checks, b
   `benchmark/` module, compared with `benchstat`.
 
 For documentation, read the [documentation contribution guide](docs/CONTRIBUTING.md).
-Put in-development documentation under `docs/docs`; make corrections to
-released documentation in the snapshot for that version under docs/versioned_docs. Documentation-only
+Put current documentation under `docs/docs`; make corrections to a versioned
+snapshot under `docs/versioned_docs`. Snapshots are manually created from the
+live documentation on `main`, independently of code releases. Documentation-only
 changes do not need the full engine test suite. To check the website, follow
 the commands in [docs/README.md](docs/README.md).
 
@@ -64,6 +65,6 @@ Disclose AI assistance in the pull request, briefly describing what it helped wi
 
 ## Releases
 
-Maintainers publish releases with the [Release workflow](.github/workflows/release.yaml) on `main`; contributors do not need to create release tags. After a stable release, the workflow snapshots documentation from that release tag. See the [documentation website guide](docs/README.md) for versioning details.
+Maintainers publish releases with the [Release workflow](.github/workflows/release.yaml) on `main`; contributors do not need to create release tags. Documentation snapshots are created separately with the **Version documentation** workflow. See the [documentation website guide](docs/README.md) for versioning details.
 
 Keep discussion respectful and focused on the code, behavior, and design.

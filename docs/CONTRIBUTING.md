@@ -21,7 +21,10 @@ Check API names, behavior, errors, and important constraints against the public 
 
 ## Keep versions and links in mind
 
-Write documentation for the in-development API under `docs/docs`. Released documentation describes its matching version, so corrections to a release should remain accurate for that release. Link readers to examples and API documentation that match the version they're using.
+Write current documentation under `docs/docs`. A versioned snapshot is created
+from the live pages on `main` and labeled by the author; it does not come from a
+code release tag. Keep the snapshot accurate for the API version named by its
+label. Make later corrections to that version under `versioned_docs/`.
 
 Use relative links to pages and examples in the repository. If you move or rename a page or heading, check for incoming links and update them where needed. Keep Markdown readable in the repository without relying on a particular website generator.
 

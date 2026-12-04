@@ -22,16 +22,15 @@ type-check the website; publishing requires the repository's Pages source to
 be set to GitHub Actions. Its address is
 `https://leonard-atorough.github.io/castrum/`.
 
-After a release without an explicit pre-release suffix, the release workflow
-snapshots documentation from the release tag and commits it to `main`. The
-latest release is the default; the version menu also links to development docs.
-Tags such as `v0.4.0-rc.1` do not create a documentation snapshot.
-The v0.3.0 documentation was imported from the earlier archive; its tag
-predates this website and cannot be regenerated with the versioning workflow.
+To create a versioned snapshot, run **Version documentation** from the Actions
+tab on `main` and enter a documentation label, such as `v0.4.0` or
+`docs-2026-12`. The workflow snapshots the current `docs/` pages from `main`;
+it does not read a code tag or require a GitHub release. It builds the site,
+then pushes a branch for a pull request. Merge that pull request to publish the
+snapshot. The version menu shows the newest snapshot first and also links to
+the current development docs.
 
-If snapshotting fails after a release is published, fix the reported problem
-and run the **Version documentation** workflow manually with the existing
-release tag. It is safe to rerun for an already-created matching snapshot.
-The workflow uses the release environment and the same GitHub App credentials
-as the release workflow, so it may require a separate release-environment
-approval. The app must be allowed to push to `main`.
+The label identifies a documentation snapshot, not a Go module release. Choose
+content that matches the API version the snapshot is meant to explain. After a
+snapshot exists, make corrections to that version under `versioned_docs/` in a
+normal pull request.
