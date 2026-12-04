@@ -19,7 +19,7 @@ Choose a mode from the request. Default to `implement` for a request to write or
 
 Identify the reader's goal, intended audience, target version, affected guide or area, owning public API, and closest runnable example or test. If the guide exists, read it first and preserve valid user-authored material. Inspect only the related material needed to understand the task; a cross-cutting workflow may involve more than one package.
 
-Keep changes within the requested scope. Do not move or split pages, change released snapshots, or alter examples or Go docs unless requested or necessary to correct an affected link or claim. If a necessary change would materially broaden scope, explain it and ask before proceeding. Follow the repository's versioning policy: development documentation lives under `docs/unreleased`, while released snapshots describe their matching tagged API.
+Keep changes within the requested scope. Do not move or split pages, or alter examples or Go docs unless requested or necessary to correct an affected link or claim. If a necessary change would materially broaden scope, explain it and ask before proceeding. Maintain one living set of guides; do not create Docusaurus snapshots. Keep release notes and migration guides as individual release-labelled files.
 
 ## Procedure
 

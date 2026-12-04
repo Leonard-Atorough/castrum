@@ -19,12 +19,19 @@ When possible, start with an existing example or test for the version you're doc
 
 Check API names, behavior, errors, and important constraints against the public API and relevant examples or tests. Go documentation is the primary reference for exported APIs; guides should give readers the details they need for the task and link to the full contract where useful.
 
-## Keep versions and links in mind
+## Keep the documentation simple
 
-Write current documentation under `docs/docs`. A versioned snapshot is created
-from the live pages on `main` and labeled by the author; it does not come from a
-code release tag. Keep the snapshot accurate for the API version named by its
-label. Make later corrections to that version under `versioned_docs/`.
+Maintain one living set of guides under `docs/docs`; do not create whole-site
+snapshots or duplicate guides for releases. Keep release notes as individual
+blog posts and migration guides as individual files under `docs/docs/migrations`,
+with the relevant release versions in their titles or filenames.
+
+For current docs, merge a normal pull request to `main`; it publishes the live
+site. For an unreleased feature, open a separate draft docs pull request against
+`main` and link it to the feature pull request. CI checks it, but it does not
+publish. Keep it unmerged until the feature ships, then mark it ready and merge.
+Current docs can be updated while the draft stays open. Use `npm start` for a
+local preview. No temporary files or whole-site snapshots are needed.
 
 Use relative links to pages and examples in the repository. If you move or rename a page or heading, check for incoming links and update them where needed. Keep Markdown readable in the repository without relying on a particular website generator.
 

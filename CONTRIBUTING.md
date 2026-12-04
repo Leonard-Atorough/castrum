@@ -45,11 +45,16 @@ CI is the final check. It runs formatting, vetting, tests and coverage checks, b
   `benchmark/` module, compared with `benchstat`.
 
 For documentation, read the [documentation contribution guide](docs/CONTRIBUTING.md).
-Put current documentation under `docs/docs`; make corrections to a versioned
-snapshot under `docs/versioned_docs`. Snapshots are manually created from the
-live documentation on `main`, independently of code releases. Documentation-only
-changes do not need the full engine test suite. To check the website, follow
-the commands in [docs/README.md](docs/README.md).
+Maintain one living set of guides under `docs/docs`; do not create full-site
+snapshots. Keep release notes and migration guides as individual
+release-labelled files. Documentation-only changes do not need the full engine
+test suite. To check the website, follow the commands in
+[docs/README.md](docs/README.md).
+
+Current docs changes can merge and publish at any time. Keep docs for
+unreleased features in a separate draft docs pull request until the feature
+ships. See [docs/README.md](docs/README.md) for the workflow; no temporary files
+or snapshots are needed.
 
 ## Open a pull request
 
@@ -65,6 +70,6 @@ Disclose AI assistance in the pull request, briefly describing what it helped wi
 
 ## Releases
 
-Maintainers publish releases with the [Release workflow](.github/workflows/release.yaml) on `main`; contributors do not need to create release tags. Documentation snapshots are created separately with the **Version documentation** workflow. See the [documentation website guide](docs/README.md) for versioning details.
+Maintainers publish releases with the [Release workflow](.github/workflows/release.yaml) on `main`; contributors do not need to create release tags. Release notes and migration guides live as individual files; the rest of the documentation is maintained as one living set. See the [documentation website guide](docs/README.md) for local development and publishing details.
 
 Keep discussion respectful and focused on the code, behavior, and design.
