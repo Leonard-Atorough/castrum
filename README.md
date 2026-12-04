@@ -9,7 +9,7 @@ Castrum uses [Ebitengine](https://ebitengine.org) as its underlying rendering an
 - [Documentation](https://leonard-atorough.github.io/castrum/docs/introduction) - guides for the latest release.
 - [Starter project](templates/starter/README.md) - copyable, asset-free project with a runnable Castrum game.
 - [Migration notes](https://leonard-atorough.github.io/castrum/docs/migrations) - upgrade guidance between releases.
-- [Examples](examples/README.md) - standalone projects pinned to the v0.3.0 release.
+- [Examples](examples/README.md) - standalone exampleprojects for reference.
 - [API reference](https://pkg.go.dev/github.com/Leonard-Atorough/castrum) - browse exported types and methods for this release.
 
 ## Status
@@ -21,6 +21,7 @@ Castrum is pre-1.0 and should be treated as unstable. Migration notes will be pr
 A _castrum_ (Latin) was a Roman fortified camp: a garrison built to a standard layout from local materials, quickly, wherever the legions needed to hold ground. The name fits an engine that aims to be the standard-built base your game stands on - small, planned, and hard to knock over.
 
 ## How this is made
+
 Castrum is developed in Go with an AI-assisted workflow. In my own development, I use AI mainly for implementation and planning, and am reducing its use for documentation and whole-feature implementation. Contributors may use AI more broadly, including for prose and documentation, provided they follow the disclosure and review expectations in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Contributing
