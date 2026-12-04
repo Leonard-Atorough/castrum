@@ -56,26 +56,27 @@ func (t Text) Validate() error {
 }
 
 type ComputedText struct {
-	Lines  []DynamicLine `json:"lines,omitempty"`
-	Width  float64       `json:"width,omitempty"`
-	Height float64       `json:"height,omitempty"`
+	Lines  []TextLine
+	Width  float64
+	Height float64
 }
 
-type DynamicLine struct {
-	Text   string       `json:"text,omitempty"`
-	Offset geom.Vector2 `json:"offset"`
-	Width  float64      `json:"width,omitempty"`
+type TextLine struct {
+	Text   string
+	Offset geom.Vector2
+	Width  float64
 }
 
-func ComputeText(font *asset.FontData, src Text) (ComputedText, error)
-
-// Missing Style properties for the text. Either one TextStyle struct or several structs. undecided.
+// ComputeText computes layout for multiline text. It returns line offsets and overall size.
+func ComputeText(font *asset.FontData, src Text) (ComputedText, error) {
+	return ComputedText{}, nil
+}
 
 type Align uint8
 
 const (
-	AlignLeft Align = iota
-	AlignCenter
+	AlignCenter Align = iota
+	AlignLeft
 	AlignRight
 )
 
@@ -86,6 +87,21 @@ const (
 	WrapWord
 )
 
+type AnchorX uint8
+type AnchorY uint8
+
+const (
+	AnchorXCenter AnchorX = iota
+	AnchorXLeft
+	AnchorXRight
+)
+
+const (
+	AnchorYCenter AnchorY = iota
+	AnchorYTop
+	AnchorYBottom
+)
+
 const (
 	MaxLineWidth   = 1000
 	MaxLineSpacing = 100
@@ -94,6 +110,22 @@ const (
 type TextStyle struct {
 	Align       Align   `json:"align"`
 	Wrap        Wrap    `json:"wrap"`
+	// LineSpacing is extra space between lines.
 	LineSpacing float64 `json:"lineSpacing,omitempty"`
 	MaxWidth    float64 `json:"maxWidth,omitempty"`
+	AnchorX     AnchorX `json:"anchorX,omitempty"`
+	AnchorY     AnchorY `json:"anchorY,omitempty"`
+}
+
+func (s TextStyle) Validate() error {
+	if s.LineSpacing < 0 || s.LineSpacing > MaxLineSpacing {
+		return fmt.Errorf("invalid line spacing")
+	}
+	if s.Wrap == WrapWord && s.MaxWidth <= 0 {
+		return fmt.Errorf("max width required for word wrap")
+	}
+	if s.MaxWidth > MaxLineWidth {
+		return fmt.Errorf("max width too large")
+	}
+	return nil
 }
