@@ -148,6 +148,6 @@ _, err = g.World().NewEntity(
 
 That's it! The entity now has both a `Transform` and a `Primitive` component, so it will be visible and will rotate according to the system we defined earlier. Run the game using `go run .` and you should see a rotating green square on the screen.
 
-![Spinning](../../static/cube.png)
+![Spinning](/cube.png)
 
 You can find a complete, runnable version of this example in [examples/your-first-ecs](https://github.com/Leonard-Atorough/castrum/tree/main/examples/your-first-ecs).
