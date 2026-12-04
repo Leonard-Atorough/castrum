@@ -273,12 +273,3 @@ jobs:
 
       - name: Build, vet and test without checkout replacements
         run: bash ./.github/scripts/check-examples.sh "${VERSION}"
-
-  version-documentation:
-    name: Version documentation
-    needs: [release, verify-published]
-    if: ${{ !inputs.dry_run && !contains(needs.release.outputs.version, '-') }}
-    uses: ./.github/workflows/docs-version.yml
-    with:
-      version: ${{ needs.release.outputs.version }}
-    secrets: inherit
