@@ -138,7 +138,7 @@ func spriteWorld(b *testing.B, n int, shape bool, viewportFraction float64) (*co
 		style := spr.Style{Layer: uint8(i % 3), SortOrder: int8(i % 5)}
 		var drawable any
 		if shape {
-			drawable = spr.Primitive{Shape: spr.ShapeCircle, Radii: geom.Vector2{X: 16, Y: 16}, Style: style}
+			drawable = spr.Ellipse{Radii: geom.Vector2{X: 16, Y: 16}, Style: style}
 		} else {
 			drawable = spr.Sprite{Asset: "tex.png", Style: style}
 		}

@@ -182,8 +182,8 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 
 	if _, err := g.World().NewEntity(
 		core.Transform{Position: SpawnPos},
-		sprite.Primitive{
-			Shape: sprite.ShapeRect, Rect: geom.Vector2{X: PadSize, Y: PadSize},
+		sprite.Rectangle{
+			Size:  geom.Vector2{X: PadSize, Y: PadSize},
 			Style: sprite.Style{Color: padColor, SortOrder: -1},
 		},
 	); err != nil {
@@ -193,8 +193,8 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		for y := -GridHalf; y <= GridHalf; y += PadSize {
 			if _, err := g.World().NewEntity(
 				core.Transform{Position: SpawnPos.Add(geom.Vector2{X: float64(x), Y: float64(y)})},
-				sprite.Primitive{
-					Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: dotRadius, Y: dotRadius},
+				sprite.Ellipse{
+					Radii: geom.Vector2{X: dotRadius, Y: dotRadius},
 					Style: sprite.Style{Color: dotColor, SortOrder: -2},
 				},
 			); err != nil {
@@ -576,8 +576,8 @@ func spawnBullet(world *core.World, at geom.Vector2, rotation float64) (core.Ent
 	}
 	return world.NewEntity(
 		core.Transform{Position: at, Rotation: rotation, Scale: geom.Vector2{X: 1, Y: 1}},
-		sprite.Primitive{
-			Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: BulletRadius, Y: BulletRadius},
+		sprite.Ellipse{
+			Radii: geom.Vector2{X: BulletRadius, Y: BulletRadius},
 			Style: sprite.Style{Color: bulletColor},
 		},
 		collider,

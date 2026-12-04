@@ -38,7 +38,9 @@ func TestRegisterEngineMapsComponentKeys(t *testing.T) {
 		ColliderKey:  reflect.TypeFor[collision.Collider](),
 		SpriteKey:    reflect.TypeFor[sprite.Sprite](),
 		TextKey:      reflect.TypeFor[sprite.Text](),
-		PrimitiveKey: reflect.TypeFor[sprite.Primitive](),
+		RectangleKey: reflect.TypeFor[sprite.Rectangle](),
+		EllipseKey:   reflect.TypeFor[sprite.Ellipse](),
+		LineKey:      reflect.TypeFor[sprite.Line](),
 	} {
 		typ, ok := reg.ComponentType(key)
 		if !ok || typ != want {
@@ -70,10 +72,12 @@ func TestRegisterEngineComponentRoundTrip(t *testing.T) {
 			Asset: "fonts/go.ttf", Text: "hello, castrum", TextSize: 16,
 			Style: sprite.Style{Color: &color.RGBA{R: 25, G: 237, B: 237, A: 255}},
 		}},
-		{PrimitiveKey, sprite.Primitive{
-			Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 32, Y: 16},
+		{RectangleKey, sprite.Rectangle{
+			Size:  geom.Vector2{X: 32, Y: 16},
 			Style: sprite.Style{Outline: true, StrokeWidth: 2},
 		}},
+		{EllipseKey, sprite.Ellipse{Radii: geom.Vector2{X: 8, Y: 4}}},
+		{LineKey, sprite.Line{From: geom.Vector2{X: -1}, To: geom.Vector2{X: 1}}},
 	} {
 		t.Run(tt.key, func(t *testing.T) {
 			var buf bytes.Buffer

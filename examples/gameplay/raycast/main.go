@@ -48,7 +48,7 @@ func run() error {
 
 	if _, err := world.NewEntity(
 		core.Transform{Position: origin},
-		sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 9, Y: 9},
+		sprite.Ellipse{Radii: geom.Vector2{X: 9, Y: 9},
 			Style: sprite.Style{Color: markerColor}},
 	); err != nil {
 		return err
@@ -56,7 +56,7 @@ func run() error {
 
 	if err := addTarget(world, geom.Vector2{X: -180, Y: -120},
 		collision.Circle{Radius: 42},
-		sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 42, Y: 42}},
+		sprite.Ellipse{Radii: geom.Vector2{X: 42, Y: 42}},
 		0, circleColor); err != nil {
 		return err
 	}
@@ -65,13 +65,13 @@ func run() error {
 			Min: geom.Vector2{X: -70, Y: -35},
 			Max: geom.Vector2{X: 70, Y: 35},
 		},
-		sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 140, Y: 70}},
+		sprite.Rectangle{Size: geom.Vector2{X: 140, Y: 70}},
 		1, boxColor); err != nil {
 		return err
 	}
 	if err := addTarget(world, geom.Vector2{X: 340, Y: 150},
 		collision.Circle{Radius: 56},
-		sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 56, Y: 56}},
+		sprite.Ellipse{Radii: geom.Vector2{X: 56, Y: 56}},
 		0, circleColor); err != nil {
 		return err
 	}
@@ -80,20 +80,20 @@ func run() error {
 			Min: geom.Vector2{X: -60, Y: -40},
 			Max: geom.Vector2{X: 60, Y: 40},
 		},
-		sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 120, Y: 80}},
+		sprite.Rectangle{Size: geom.Vector2{X: 120, Y: 80}},
 		1, boxColor); err != nil {
 		return err
 	}
 	if err := addTarget(world, geom.Vector2{X: 550, Y: 250},
 		collision.Circle{Radius: 50},
-		sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}},
+		sprite.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}},
 		0, circleColor); err != nil {
 		return err
 	}
 
 	beam, err := world.NewEntity(
 		core.Transform{Position: origin},
-		sprite.Primitive{Shape: sprite.ShapeLine, To: geom.Vector2{X: 1},
+		sprite.Line{To: geom.Vector2{X: 1},
 			Style: sprite.Style{StrokeWidth: 3, Color: missColor}},
 	)
 	if err != nil {
@@ -133,7 +133,7 @@ func run() error {
 		} else {
 			panel.Status("hit", "No hit.")
 		}
-		return beam.SetComponent(ctx.World, sprite.Primitive{Shape: sprite.ShapeLine, To: lineEnd,
+		return beam.SetComponent(ctx.World, sprite.Line{To: lineEnd,
 			Style: sprite.Style{StrokeWidth: 3, Color: lineColor}})
 	}); err != nil {
 		return err
@@ -148,7 +148,7 @@ func addTarget(
 	world *core.World,
 	position geom.Vector2,
 	shape collision.ColliderShape,
-	drawable sprite.Primitive,
+	drawable any,
 	layer int,
 	tint *color.RGBA,
 ) error {
@@ -160,14 +160,20 @@ func addTarget(
 	if err != nil {
 		return err
 	}
+	switch shape := drawable.(type) {
+	case sprite.Rectangle:
+		shape.Style.Color = tint
+		drawable = shape
+	case sprite.Ellipse:
+		shape.Style.Color = tint
+		drawable = shape
+	default:
+		return fmt.Errorf("unsupported target shape %T", drawable)
+	}
 	_, err = world.NewEntity(
 		core.Transform{Position: position},
 		collider,
-		sprite.Primitive{
-			Shape: drawable.Shape, Rect: drawable.Rect, Radii: drawable.Radii,
-			From: drawable.From, To: drawable.To,
-			Style: sprite.Style{Color: tint},
-		},
+		drawable,
 	)
 	return err
 }
