@@ -37,13 +37,12 @@ func Rotate(ctx *core.Context) error {
 func main() {
 	g := castrum.New(castrum.WithTitle("Hello World"))
 
-	// Create the box entity with a Transform and a visible green Primitive.
+	// Create the box entity with a Transform and a visible green Rectangle.
 	_, err := g.World().NewEntity(
 		core.Transform{},
 		boxTag{},
-		sprite.Primitive{
-			Shape: sprite.ShapeRect,
-			Rect:  geom.Vector2{X: 64, Y: 64},
+		sprite.Rectangle{
+			Size: geom.Vector2{X: 64, Y: 64},
 			Style: sprite.Style{
 				Color: &color.RGBA{G: 255, A: 255},
 			},

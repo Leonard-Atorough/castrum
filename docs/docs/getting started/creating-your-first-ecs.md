@@ -123,7 +123,7 @@ With this, every entity that has a `Transform` and `boxTag` component will rotat
 
 ## Finishing Up
 
-We now have almost everything we need. At this stage if we run the game using `go run .` from the root of the project directory, our window will appear and we'll see a black screen with nothing. This is because while our update on the transform is happening, we have nothing to visualise. To fix this, we'll use another engine component, `Primitive`.
+We now have almost everything we need. At this stage if we run the game using `go run .` from the root of the project directory, our window will appear and we'll see a black screen with nothing. This is because while our update on the transform is happening, we have nothing to visualise. To fix this, we'll use another engine component, `Rectangle`.
 
 Update your entity that we created earlier to this:
 
@@ -136,9 +136,8 @@ Update your entity that we created earlier to this:
 _, err = g.World().NewEntity(
     core.Transform{},
     boxTag{},
-    sprite.Primitive{
-        Shape: sprite.ShapeRect,
-        Rect: geom.Vector2{X: 64, Y: 64},
+    sprite.Rectangle{
+        Size: geom.Vector2{X: 64, Y: 64},
         Style: sprite.Style{
             Color: &color.RGBA{G: 255, A: 255},
         },
@@ -146,7 +145,9 @@ _, err = g.World().NewEntity(
 )
 ```
 
-That's it! The entity now has both a `Transform` and a `Primitive` component, so it will be visible and will rotate according to the system we defined earlier. Run the game using `go run .` and you should see a rotating green square on the screen.
+That's it! The entity now has both a `Transform` and a `Rectangle` component, so it will be visible and will rotate according to the system we defined earlier. Run the game using `go run .` and you should see a rotating green square on the screen.
+
+If upgrading from `sprite.Primitive`, use `sprite.Rectangle` with `Size` instead of `Rect`, `sprite.Ellipse` with `Radii`, or `sprite.Line` with `From` and `To`. Migrate saved or authored `sprite.Primitive` components to the corresponding new component key and fields; old keys are not loaded automatically. Unlike an empty `Primitive`, a zero-value shape is invalid. Equal layer, sort order, and world Y now draw rectangles before ellipses before lines.
 
 ![Spinning](/cube.png)
 

@@ -1,6 +1,6 @@
 // Package sprite defines the visual components: one component per visual
 // concept - [Sprite] for textures and sheet regions, [Text] for text, and
-// [Primitive] for geometry.
+// [Rectangle], [Ellipse], and [Line] for geometry.
 //
 // Each component is plain data with JSON tags and holds asset IDs, never
 // runtime pointers; asset resolution happens in the render collector. An
@@ -10,7 +10,6 @@
 package sprite
 
 import (
-	"encoding/json"
 	"fmt"
 	"image/color"
 	"math"
@@ -158,128 +157,64 @@ func (t Text) Validate() error {
 	return nil
 }
 
-// Shape selects the geometry a [Primitive] draws. Its zero value is
-// ShapeNone. The wire identities below are contracts: renaming one is a
-// breaking change.
-type Shape uint8
-
-const (
-	// ShapeNone draws nothing. It is the zero value.
-	ShapeNone Shape = iota
-	// ShapeRect draws a rectangle of Rect size centered on the position.
-	ShapeRect
-	// ShapeCircle draws a circle with Radii centered on the position, or an
-	// ellipse when the radii differ.
-	ShapeCircle
-	// ShapeLine draws a segment with From and To endpoints relative to the
-	// position.
-	ShapeLine
-)
-
-// String returns the wire identity of the shape.
-func (s Shape) String() string {
-	switch s {
-	case ShapeNone:
-		return "none"
-	case ShapeRect:
-		return "rect"
-	case ShapeCircle:
-		return "circle"
-	case ShapeLine:
-		return "line"
-	default:
-		return fmt.Sprintf("Shape(%d)", uint8(s))
-	}
-}
-
-// MarshalJSON writes the shape as its wire identity.
-func (s Shape) MarshalJSON() ([]byte, error) {
-	return []byte(`"` + s.String() + `"`), nil
-}
-
-// UnmarshalJSON reads a shape from its wire identity. It returns an error
-// for an unknown identity.
-func (s *Shape) UnmarshalJSON(data []byte) error {
-	var name string
-	if err := json.Unmarshal(data, &name); err != nil {
-		return err
-	}
-	switch name {
-	case "none":
-		*s = ShapeNone
-	case "rect":
-		*s = ShapeRect
-	case "circle":
-		*s = ShapeCircle
-	case "line":
-		*s = ShapeLine
-	default:
-		return fmt.Errorf("unknown primitive shape %q", name)
-	}
-	return nil
-}
-
-// Primitive draws geometry: a rectangle, a circle, or a line segment, with
-// fill or outline from Style.
-//
-// The zero value is valid and draws nothing. Authoring a shapeless
-// primitive in file content is a mistake; see [Primitive.Authored].
-type Primitive struct {
-	// Shape selects the geometry.
-	Shape Shape `json:"shape"`
-	// Rect is the rectangle's width and height in world units (ShapeRect).
-	Rect geom.Vector2 `json:"rect,omitempty"`
-	// Radii are the circle's horizontal and vertical radii in world units
-	// (ShapeCircle).
-	Radii geom.Vector2 `json:"radii,omitempty"`
-	// From is the segment's start relative to the position (ShapeLine).
-	From geom.Vector2 `json:"from,omitempty"`
-	// To is the segment's end relative to the position (ShapeLine).
-	To geom.Vector2 `json:"to,omitempty"`
+// Rectangle draws a filled or outlined rectangle centered on the entity's position.
+type Rectangle struct {
+	// Size is the width and height in world units; both must be positive and finite.
+	Size geom.Vector2 `json:"size"`
 	// Style holds the visual style.
 	Style Style `json:"style,omitempty"`
 }
 
-// Authored reports an error when the primitive has no shape. File content
-// must name one; runtime zero values stay legal.
-func (p Primitive) Authored() error {
-	if p.Shape == ShapeNone {
-		return fmt.Errorf("authored primitive requires a shape")
+// Validate reports whether the rectangle's size and style are valid.
+func (r Rectangle) Validate() error {
+	if err := r.Style.Validate(); err != nil {
+		return fmt.Errorf("style: %w", err)
+	}
+	if !isFiniteVector(r.Size) || r.Size.X <= 0 || r.Size.Y <= 0 {
+		return fmt.Errorf("rectangle size must be positive and finite")
 	}
 	return nil
 }
 
-// Validate reports whether the primitive and its style are valid.
-func (p Primitive) Validate() error {
-	if err := p.Style.Validate(); err != nil {
+// Ellipse draws a filled or outlined ellipse centered on the entity's position.
+type Ellipse struct {
+	// Radii are the horizontal and vertical radii; both must be positive and finite.
+	Radii geom.Vector2 `json:"radii"`
+	// Style holds the visual style.
+	Style Style `json:"style,omitempty"`
+}
+
+// Validate reports whether the ellipse's radii and style are valid.
+func (e Ellipse) Validate() error {
+	if err := e.Style.Validate(); err != nil {
 		return fmt.Errorf("style: %w", err)
 	}
-	switch p.Shape {
-	case ShapeNone:
-		return nil
-	case ShapeRect:
-		if !isFiniteVector(p.Rect) {
-			return fmt.Errorf("rect size must be finite")
-		}
-		if p.Rect.X <= 0 || p.Rect.Y <= 0 {
-			return fmt.Errorf("rect size must be positive")
-		}
-	case ShapeCircle:
-		if !isFiniteVector(p.Radii) {
-			return fmt.Errorf("circle radii must be finite")
-		}
-		if p.Radii.X <= 0 || p.Radii.Y <= 0 {
-			return fmt.Errorf("circle radii must be positive")
-		}
-	case ShapeLine:
-		if !isFiniteVector(p.From) || !isFiniteVector(p.To) {
-			return fmt.Errorf("line endpoints must be finite")
-		}
-		if p.From == p.To {
-			return fmt.Errorf("line endpoints must be distinct")
-		}
-	default:
-		return fmt.Errorf("unknown primitive shape %d", uint8(p.Shape))
+	if !isFiniteVector(e.Radii) || e.Radii.X <= 0 || e.Radii.Y <= 0 {
+		return fmt.Errorf("ellipse radii must be positive and finite")
+	}
+	return nil
+}
+
+// Line draws a segment between two endpoints relative to the entity's position.
+type Line struct {
+	// From is the finite start point.
+	From geom.Vector2 `json:"from,omitempty"`
+	// To is the finite end point; it must differ from From.
+	To geom.Vector2 `json:"to"`
+	// Style holds the visual style.
+	Style Style `json:"style,omitempty"`
+}
+
+// Validate reports whether the line's endpoints and style are valid.
+func (l Line) Validate() error {
+	if err := l.Style.Validate(); err != nil {
+		return fmt.Errorf("style: %w", err)
+	}
+	if !isFiniteVector(l.From) || !isFiniteVector(l.To) {
+		return fmt.Errorf("line endpoints must be finite")
+	}
+	if l.From == l.To {
+		return fmt.Errorf("line endpoints must be distinct")
 	}
 	return nil
 }
@@ -291,38 +226,3 @@ func isFinite(value float64) bool {
 func isFiniteVector(v geom.Vector2) bool {
 	return isFinite(v.X) && isFinite(v.Y)
 }
-
-// DrawShape is a geometry value used by the render pipeline's dispatch list.
-// Implementations are [RectShape], [CircleShape], and [LineShape]. Shapes
-// are not components: components spell geometry as Primitive data, and the
-// collector builds these values when it resolves a frame.
-type DrawShape interface {
-	isShape()
-}
-
-// RectShape is a rectangle centered on the drawn position. Its fill or
-// outline comes from the item's style.
-type RectShape struct {
-	// Size is the rectangle's width and height in world units.
-	Size geom.Vector2
-}
-
-// CircleShape is a circle centered on the drawn position, or an ellipse
-// when its radii differ. Its fill or outline comes from the item's style.
-type CircleShape struct {
-	// Radii are the circle's horizontal and vertical radii in world units.
-	Radii geom.Vector2
-}
-
-// LineShape is a segment whose endpoints are relative to the drawn
-// position.
-type LineShape struct {
-	// From is the segment's start point relative to the drawn position.
-	From geom.Vector2
-	// To is the segment's end point relative to the drawn position.
-	To geom.Vector2
-}
-
-func (RectShape) isShape()   {}
-func (CircleShape) isShape() {}
-func (LineShape) isShape()   {}

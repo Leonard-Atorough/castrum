@@ -6,7 +6,6 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/geom"
-	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
 // ItemTransform is a drawable's interpolated world transform.
@@ -53,18 +52,46 @@ type TextItem struct {
 	Bounds geom.Vector2
 }
 
-// ShapeItem describes a primitive to draw.
-type ShapeItem struct {
-	// Transform is the world transform.
-	Transform ItemTransform
-	// Color is the shape color.
-	Color color.Color
-	// Shape is the geometry in local space.
-	Shape sprite.DrawShape
+// ShapeStyle describes a shape's color and stroke.
+type ShapeStyle struct {
+	// Color is the premultiplied shape color.
+	Color color.RGBA
 	// Outline selects a stroked border for non-line shapes.
 	Outline bool
 	// StrokeWidth is the line or outline width in world units.
 	StrokeWidth float64
+}
+
+// RectangleItem describes a rectangle to draw.
+type RectangleItem struct {
+	// Transform is the world transform.
+	Transform ItemTransform
+	// Size is the width and height in local space.
+	Size geom.Vector2
+	// Style is the shape's color and stroke.
+	Style ShapeStyle
+}
+
+// EllipseItem describes an ellipse to draw.
+type EllipseItem struct {
+	// Transform is the world transform.
+	Transform ItemTransform
+	// Radii are the horizontal and vertical radii in local space.
+	Radii geom.Vector2
+	// Style is the shape's color and stroke.
+	Style ShapeStyle
+}
+
+// LineItem describes a line to draw.
+type LineItem struct {
+	// Transform is the world transform.
+	Transform ItemTransform
+	// From is the start point in local space.
+	From geom.Vector2
+	// To is the end point in local space.
+	To geom.Vector2
+	// Style is the shape's color and stroke.
+	Style ShapeStyle
 }
 
 const (
@@ -72,8 +99,12 @@ const (
 	BucketTexture uint8 = iota
 	// BucketText identifies a text item.
 	BucketText
-	// BucketShape identifies a shape item.
-	BucketShape
+	// BucketRectangle identifies a rectangle item.
+	BucketRectangle
+	// BucketEllipse identifies an ellipse item.
+	BucketEllipse
+	// BucketLine identifies a line item.
+	BucketLine
 )
 
 // OrderKey identifies an item and its ordering attributes.
@@ -96,8 +127,12 @@ type Frame struct {
 	Textures []TextureItem
 	// Texts contains text items.
 	Texts []TextItem
-	// Shapes contains shape items.
-	Shapes []ShapeItem
+	// Rectangles contains rectangle items.
+	Rectangles []RectangleItem
+	// Ellipses contains ellipse items.
+	Ellipses []EllipseItem
+	// Lines contains line items.
+	Lines []LineItem
 	// Order references each item once in draw order.
 	Order []OrderKey
 }
@@ -105,10 +140,12 @@ type Frame struct {
 // NewFrame creates an empty frame with capacity reserved for each slice.
 func NewFrame(cap int) Frame {
 	return Frame{
-		Textures: make([]TextureItem, 0, cap),
-		Texts:    make([]TextItem, 0, cap),
-		Shapes:   make([]ShapeItem, 0, cap),
-		Order:    make([]OrderKey, 0, cap),
+		Textures:   make([]TextureItem, 0, cap),
+		Texts:      make([]TextItem, 0, cap),
+		Rectangles: make([]RectangleItem, 0, cap),
+		Ellipses:   make([]EllipseItem, 0, cap),
+		Lines:      make([]LineItem, 0, cap),
+		Order:      make([]OrderKey, 0, cap),
 	}
 }
 
@@ -116,9 +153,10 @@ func NewFrame(cap int) Frame {
 func (f *Frame) Reset() {
 	clear(f.Textures)
 	clear(f.Texts)
-	clear(f.Shapes)
 	f.Textures = f.Textures[:0]
 	f.Texts = f.Texts[:0]
-	f.Shapes = f.Shapes[:0]
+	f.Rectangles = f.Rectangles[:0]
+	f.Ellipses = f.Ellipses[:0]
+	f.Lines = f.Lines[:0]
 	f.Order = f.Order[:0]
 }

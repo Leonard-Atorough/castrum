@@ -121,7 +121,7 @@ func run() error {
 	stats := newPlayerStats(maxHealth, moveSpeed)
 	player, err := g.World().NewEntity(
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: 0 + wallThickness*2}},
-		sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: playerRadius, Y: playerRadius},
+		sprite.Ellipse{Radii: geom.Vector2{X: playerRadius, Y: playerRadius},
 			Style: sprite.Style{Color: playerColor}},
 		playerCollider,
 		stats,
@@ -176,7 +176,7 @@ func run() error {
 		collider.Trigger = true
 		pickups[i], err = g.World().NewEntity(
 			core.Transform{Position: randomPosition()},
-			sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: pickupRadius, Y: pickupRadius},
+			sprite.Ellipse{Radii: geom.Vector2{X: pickupRadius, Y: pickupRadius},
 				Style: sprite.Style{Color: pickupColor}},
 			collider,
 		)
@@ -215,7 +215,7 @@ func run() error {
 				}
 			}
 		}
-		return player.SetComponent(ctx.World, sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: playerRadius, Y: playerRadius},
+		return player.SetComponent(ctx.World, sprite.Ellipse{Radii: geom.Vector2{X: playerRadius, Y: playerRadius},
 			Style: sprite.Style{Color: tint}})
 	}); err != nil {
 		return err
@@ -325,7 +325,7 @@ func spawnRect(world *core.World, position, min, max geom.Vector2, fill *color.R
 	size := max.Sub(min)
 	return world.NewEntity(append([]any{
 		core.Transform{Position: position},
-		sprite.Primitive{Shape: sprite.ShapeRect, Rect: size, Style: sprite.Style{Color: fill}},
+		sprite.Rectangle{Size: size, Style: sprite.Style{Color: fill}},
 		collider,
 	}, extra...)...)
 }

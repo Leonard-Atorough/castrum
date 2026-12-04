@@ -250,7 +250,7 @@ func spawnBar(world *core.World, y float64, duration time.Duration, repeating bo
 }
 
 // barSprite builds the bar's drawable rect in the given state color.
-func barSprite(fill *color.RGBA) sprite.Primitive {
-	return sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: barWidth, Y: barHeight},
+func barSprite(fill *color.RGBA) sprite.Rectangle {
+	return sprite.Rectangle{Size: geom.Vector2{X: barWidth, Y: barHeight},
 		Style: sprite.Style{Color: fill}}
 }

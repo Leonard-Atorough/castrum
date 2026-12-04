@@ -20,8 +20,12 @@ const (
 	SpriteKey = "sprite.Sprite"
 	// TextKey identifies [sprite.Text] in save data.
 	TextKey = "sprite.Text"
-	// PrimitiveKey identifies [sprite.Primitive] in save data.
-	PrimitiveKey = "sprite.Primitive"
+	// RectangleKey identifies [sprite.Rectangle] in save data.
+	RectangleKey = "sprite.Rectangle"
+	// EllipseKey identifies [sprite.Ellipse] in save data.
+	EllipseKey = "sprite.Ellipse"
+	// LineKey identifies [sprite.Line] in save data.
+	LineKey = "sprite.Line"
 	// AnimatorKey identifies [animation.Animator] in save data.
 	AnimatorKey = "animation.Animator"
 )
@@ -52,7 +56,13 @@ func registerEngine(reg *serialization.Registry) error {
 	if err := reg.Component[sprite.Text](TextKey); err != nil {
 		return err
 	}
-	if err := reg.Component[sprite.Primitive](PrimitiveKey); err != nil {
+	if err := reg.Component[sprite.Rectangle](RectangleKey); err != nil {
+		return err
+	}
+	if err := reg.Component[sprite.Ellipse](EllipseKey); err != nil {
+		return err
+	}
+	if err := reg.Component[sprite.Line](LineKey); err != nil {
 		return err
 	}
 	return reg.Component[animation.Animator](AnimatorKey)
