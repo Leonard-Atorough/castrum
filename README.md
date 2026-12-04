@@ -1,21 +1,14 @@
 # castrum
 
-Castrum is a game engine designed to provide a flexible and efficient framework for developing games. It focuses on a clear separation between configuration, simulation, and rendering, allowing developers to fine-tune their game's behavior and performance.
-
-You declare what your game contains - an entity with a position and a picture, an entity with a looping music file - and the engine renders it, advances it, and plays it every frame. There is no draw loop to write and no play call to make.
-
-Castrum uses [Ebitengine](https://ebitengine.org) as its underlying rendering and window management library, leveraging its capabilities to handle graphics, input, and other low-level tasks efficiently. To facilitate this, castrum wraps Ebitengine functionality within its own abstractions, providing a more structured and game-focused interface for developers.
-
-See the [feature overview](docs/versioned_docs/version-v0.3.0/getting-started/features.md) for what Castrum supports in the current release and the [roadmap](ROADMAP.md) for candidate directions tracked in GitHub Issues. Version labels are proposals, not dated commitments; released guides describe the behavior supported by their matching release.
+Castrum is an ECS framework for building 2D games in Go. Its built on Ebitengine which provides rendering, input, audio and window management. 
 
 ## Documentation
 
-- [New documentation](docs/docs/introduction.md) - the documentation being developed for Castrum.
-- [v0.3.0 documentation](docs/versioned_docs/version-v0.3.0/README.md) - guides for the v0.3.0 release.
+- [Documentation](https://leonard-atorough.github.io/castrum/docs/introduction) - guides for the latest release.
 - [Starter project](templates/starter/README.md) - copyable, asset-free project with a runnable Castrum game.
-- [Migration notes](docs/versioned_docs/version-v0.3.0/migrations/README.md) - upgrade guidance between releases.
-- [Examples](examples/README.md) - standalone projects pinned to the v0.3.0 release.
-- [API reference](https://pkg.go.dev/github.com/Leonard-Atorough/castrum@v0.3.0) - browse exported types and methods for this release.
+- [Migration notes](https://leonard-atorough.github.io/castrum/docs/migrations) - upgrade guidance between releases.
+- [Examples](examples/README.md) - standalone example projects for reference.
+- [API reference](https://pkg.go.dev/github.com/Leonard-Atorough/castrum) - browse exported types and methods for this release.
 
 ## Status
 
@@ -27,9 +20,7 @@ A _castrum_ (Latin) was a Roman fortified camp: a garrison built to a standard l
 
 ## How this is made
 
-Castrum is developed using an AI-assisted workflow: a person owns the design, the direction, and every line that lands; AI helps implement, test, and document it; the person reviews the whole diff, and nothing merges without passing gates nobody can talk past - vet, tests, coverage, and benchmarks. The contribution policy in [CONTRIBUTING.md](CONTRIBUTING.md) draws the same line for others: AI assistance is welcome, delegation is not.
-
-We declare this because it is true, and because we would rather read a one-line "built with AI assistance, reviewed by me" than guess. If castrum is part of something you make, transparency in your own style is encouraged - say what the machine did and what you did. The tooling has changed how software gets written and honesty and integrity is how we as a community build trust in each other, and in the projects we create.
+Castrum is developed in Go with an AI-assisted workflow. In my own development, I use AI mainly for implementation and planning, and am reducing its use for documentation and whole-feature implementation. Contributors may use AI more broadly, including for prose and documentation, provided they follow the disclosure and review expectations in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Contributing
 

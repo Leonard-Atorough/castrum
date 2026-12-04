@@ -1,0 +1,84 @@
+:root {
+  --ifm-color-primary: #744a32;
+  --ifm-color-primary-dark: #68432d;
+  --ifm-color-primary-darker: #623f2a;
+  --ifm-color-primary-darkest: #513323;
+  --ifm-color-primary-light: #805137;
+  --ifm-color-primary-lighter: #86553a;
+  --ifm-color-primary-lightest: #975f41;
+  --ifm-background-color: #faf7f0;
+  --ifm-background-surface-color: #f2ebe0;
+  --ifm-font-color-base: #000000;
+  --ifm-font-family-base: "Segoe UI", "Trebuchet MS", system-ui, sans-serif;
+  --ifm-heading-font-family: Georgia, "Times New Roman", serif;
+  --ifm-heading-font-weight: 700;
+  --ifm-line-height-base: 1.65;
+  --ifm-heading-line-height: 1.2;
+  --ifm-h1-font-size: 2rem;
+  --ifm-h2-font-size: 1.7411rem;
+  --ifm-h3-font-size: 1.5157rem;
+  --ifm-h4-font-size: 1.3195rem;
+  --ifm-h5-font-size: 1.1487rem;
+  --ifm-h6-font-size: 1rem;
+  --ifm-code-background: #eee6d9;
+  --ifm-toc-border-color: #d9cab9;
+  --ifm-navbar-shadow: 0 1px 0 #d9cab9;
+}
+
+html {
+  font-size: 114.87%;
+  /* font-family: Consolas, "Andale Mono WT", "Andale Mono", "Lucida Console", "Lucida Sans Typewriter", "DejaVu Sans Mono", "Bitstream Vera Sans Mono", "Liberation Mono", "Nimbus Mono L", Monaco, "Courier New", Courier, monospace; */
+}
+
+html[data-theme="dark"] {
+  --ifm-color-primary: #ddbc98;
+  --ifm-color-primary-dark: #d3a87a;
+  --ifm-color-primary-darker: #cfa06a;
+  --ifm-color-primary-darkest: #bc8550;
+  --ifm-color-primary-light: #e7d0b6;
+  --ifm-color-primary-lighter: #ecdac5;
+  --ifm-color-primary-lightest: #f6eee3;
+  --ifm-background-color: #201b18;
+  --ifm-background-surface-color: #2c241f;
+  --ifm-font-color-base: #ffffff;
+  --ifm-code-background: #3a302a;
+  --ifm-toc-border-color: #58483b;
+  --ifm-navbar-shadow: 0 1px 0 #58483b;
+}
+
+.navbar__title {
+  font-family: var(--ifm-heading-font-family);
+  font-size: 1.1487rem;
+  letter-spacing: 0.02em;
+}
+
+.theme-doc-sidebar-container {
+  background-color: var(--ifm-background-surface-color);
+}
+
+.markdown h1:first-child {
+  --ifm-h1-font-size: 2rem;
+}
+
+.blog-post-page article > header > h1 {
+  font-size: var(--ifm-h1-font-size);
+}
+
+html .markdown > h2 {
+  --ifm-h2-font-size: 1.7411rem;
+}
+
+html .markdown > h3 {
+  --ifm-h3-font-size: 1.5157rem;
+}
+
+.markdown a:not(.hash-link) {
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-underline-offset: 0.16em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 3px;
+}

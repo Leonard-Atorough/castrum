@@ -25,7 +25,7 @@ Let's create an entity called `box` in the starter project from the previous gui
 // github.com/Leonard-Atorough/castrum/core
 
 // add this before the runner execution
-box, err := g.World().NewEntity()
+_, err := g.World().NewEntity()
 if err != nil {
     panic(err)
 }
@@ -133,7 +133,7 @@ Update your entity that we created earlier to this:
 // github.com/Leonard-Atorough/castrum/sprite
 // github.com/Leonard-Atorough/castrum/geom
 
-box, err = g.World().NewEntity(
+_, err = g.World().NewEntity(
     core.Transform{},
     boxTag{},
     sprite.Primitive{
@@ -148,6 +148,6 @@ box, err = g.World().NewEntity(
 
 That's it! The entity now has both a `Transform` and a `Primitive` component, so it will be visible and will rotate according to the system we defined earlier. Run the game using `go run .` and you should see a rotating green square on the screen.
 
-![Spinning](../../assets/Screenshot%202026-11-29%20231435.png)
+![Spinning](../../static/cube.png)
 
 You can find a complete, runnable version of this example in [examples/your-first-ecs](https://github.com/Leonard-Atorough/castrum/tree/main/examples/your-first-ecs).

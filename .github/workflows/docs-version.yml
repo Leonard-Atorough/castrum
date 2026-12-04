@@ -106,7 +106,7 @@ jobs:
           fi
           git config user.name "github-castrum[bot]"
           git config user.email "41898282+github-castrum[bot]@users.noreply.github.com"
-          git commit -m "docs: snapshot documentation for ${VERSION}" \
+          git commit -m "docs: snapshot documentation for ${VERSION}"
           auth="$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w 0)"
           echo "::add-mask::${auth}"
           git -c "http.extraheader=AUTHORIZATION: basic ${auth}" \

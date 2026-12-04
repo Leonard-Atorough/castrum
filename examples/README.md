@@ -6,10 +6,10 @@ Source on `main` follows the engine's development API. Release tags preserve sou
 
 ## Start here
 
-| Project | What it teaches | What to try or observe | Before reading | Guide |
-| --- | --- | --- | --- | --- |
-| [Starter](../templates/starter) | Minimal project structure, input bindings, fixed-tick movement, and the runner | Move the blue square with WASD; use this as your project scaffold | Basic Go | [Starter instructions](../templates/starter/README.md) |
-| [Your first game](your-first-game) | The capstone tutorial game: movement, aiming, combat, audio, timers, collision, camera, and a state machine with restart | Drive and aim the tank, survive enemy waves; SPACE starts and restarts runs | All getting-started chapters | [Your first game](../docs/unreleased/getting-started/your-first-game.md) |
+| Project | What it teaches | What to try or observe | Before reading |
+| --- | --- | --- | --- |
+| [Starter](../templates/starter) | Minimal project structure, input bindings, fixed-tick movement, and the runner | Move the blue square with WASD; use this as your project scaffold | Basic Go |
+| [Your first game](your-first-game) | The capstone tutorial game: movement, aiming, combat, audio, timers, collision, camera, and a state machine with restart | Drive and aim the tank, survive enemy waves; SPACE starts and restarts runs | All getting-started chapters |
 
 The tutorial is a complete game, not the shortest introduction to each API it uses. Use the focused examples below when you only need one feature.
 
@@ -19,30 +19,30 @@ Each example has one primary teaching purpose. Supporting controls, shapes, text
 
 ### Rendering and presentation
 
-| Project | What it teaches | What to try or observe | Before reading | Guide |
-| --- | --- | --- | --- | --- |
-| [Wander](wander) | Fixed-tick movement rendered with transform interpolation, using an embedded sheet region | Watch the sprite move smoothly between randomly chosen targets | Transforms and fixed ticks | [Rendering](../docs/unreleased/guides/rendering.md) |
-| [Animate](animate) | File-backed sheets, setup validation, explicit grid authoring, and animation completion | SPACE pauses, R restarts, 1 plays once, and 2 loops; `-author` saves metadata without opening a window | Sprites and asset loading | [Spritesheets](../docs/unreleased/guides/spritesheets.md#run-the-complete-example) |
-| [Primitive](primitive) | Rectangle, ellipse, and line drawables with different styles | Compare the rows and columns for outlines, rotation, scale, and alpha | Sprites and transforms | [Rendering](../docs/unreleased/guides/rendering.md) |
-| [Text](text) | Text as a drawable, including changing content, tint, and scale | Compare the static labels and changing text | Sprites and asset loading | [Rendering](../docs/unreleased/guides/rendering.md) |
-| [Camera](camera) | Camera movement, rotation, zoom, and bounds | Use arrows to move, A/D to rotate, and W/S to zoom; observe the bounded view | Transforms and input bindings | [Camera](../docs/unreleased/guides/camera.md) |
-| [Tween](tween) | Caller-advanced tweening on fixed versus frame clocks | Pause, change simulation speed, or restart; compare motion with tint progression | Fixed and frame phases | [Tweening](../docs/unreleased/guides/tweening.md) |
+| Project | What it teaches | What to try or observe | Before reading |
+| --- | --- | --- | --- |
+| [Wander](2d%20rendering/wander) | Fixed-tick movement rendered with transform interpolation, using an embedded sheet region | Watch the sprite move smoothly between randomly chosen targets | Transforms and fixed ticks |
+| [Animation](2d%20rendering/animation) | File-backed sheets, setup validation, explicit grid authoring, and animation completion | SPACE pauses, R restarts, 1 plays once, and 2 loops; `-author` saves metadata without opening a window | Sprites and asset loading |
+| [Primitives](2d%20rendering/primitives) | Rectangle, ellipse, and line drawables with different styles | Compare the rows and columns for outlines, rotation, scale, and alpha | Sprites and transforms |
+| [Text](2d%20rendering/text) | Text as a drawable, including changing content, tint, and scale | Compare the static labels and changing text | Sprites and asset loading |
+| [Camera](camera) | Camera movement, rotation, zoom, and bounds | Use arrows to move, A/D to rotate, and W/S to zoom; observe the bounded view | Transforms and input bindings |
+| [Tween](2d%20rendering/tween) | Caller-advanced tweening on fixed versus frame clocks | Pause, change simulation speed, or restart; compare motion with tint progression | Fixed and frame phases |
 
 ### Input and gameplay
 
-| Project | What it teaches | What to try or observe | Before reading | Guide |
-| --- | --- | --- | --- | --- |
-| [Input](input) | Named keyboard/gamepad bindings alongside raw cursor and wheel input | Drive the tank, aim with the mouse, and zoom with Q/E or the wheel | Entities, transforms, and cameras | [Input](../docs/unreleased/guides/input.md) |
-| [Rebinding](rebinding) | Restore controls, edit an owned draft, confirm/cancel, apply, and save | F2 edits ping; choose a key, ENTER confirms, ESC cancels; restart to restore | Input actions and typed preferences | [Persistent rebinding](../docs/unreleased/guides/input.md#run-the-persistent-rebinding-example) |
-| [Collision](collision) | Circle/box detection, layer masks, triggers, and contact-entry reactions | Move through hazards and pickups; observe health and score changes | Queries and fixed systems | [Collision](../docs/unreleased/guides/collision.md) |
-| [Raycast](raycast) | Segment queries against synchronized collider state, with layer filtering | Aim with the cursor; inspect the displayed hit or miss | Colliders and camera coordinates | [Collision queries](../docs/unreleased/guides/collision.md) |
-| [Scenes](scenes) | Blueprint switching, additive scenes, lifecycle hooks, and entity ownership | SPACE changes location; S toggles the scanner in the field | Entities, queries, and resources | [Scenes](../docs/unreleased/guides/scenes.md) |
-| [State](state) | Queued mode changes, enter/exit hooks, restart, and lifecycle signals | SPACE cycles modes; R restarts; compare Current/Pending and the hook/signal log | Frame systems and input actions | [State](../docs/unreleased/guides/state.md#run-the-focused-example) |
-| [Time control](time-control) | Simulation pause and scale while frame-phase controls keep running | Pause or change speed; compare the orbiting bodies with the live status display | Fixed and frame phases | [Time in Castrum](../docs/unreleased/guides/time-control.md) |
-| [Timer](timer) | One-shot/repeating timers, completion state, and timer groups | R restarts the one-shot, SPACE starts the held timer, and P pauses one group | Components and fixed ticks | [Timers](../docs/unreleased/guides/timer.md) |
-| [Signals](signals) | Consuming engine signals, emitting game signals, and independent readers across phases | Watch the repeating charge/countdown/launch sequence and its debug messages | Timers and phase ordering | [Signals](../docs/unreleased/guides/signals.md) |
-| [Scheduling](scheduling) | Explicit `Before`/`After` insertion within one user phase | Run the headless command; observe sample/apply/audit/report despite registration order | Basic systems; no window required | [Relative ordering](../docs/unreleased/reference/the-scheduler.md#run-the-relative-ordering-example) |
-| [Settings](settings) | Restore, validate, apply, and save typed preferences | Compare printed values across runs; writes to the OS user config directory by default, or a supplied `-directory` | Basic Go; no running game required | [Settings](../docs/unreleased/guides/settings.md#run-the-persistence-example) |
+| Project | What it teaches | What to try or observe | Before reading |
+| --- | --- | --- | --- |
+| [Input bindings](input/bindings) | Named keyboard/gamepad bindings alongside raw cursor and wheel input | Drive the tank, aim with the mouse, and zoom with Q/E or the wheel | Entities, transforms, and cameras |
+| [Rebinding](input/rebinding) | Restore controls, edit an owned draft, confirm/cancel, apply, and save | F2 edits ping; choose a key, ENTER confirms, ESC cancels; restart to restore | Input actions and typed preferences |
+| [Collision](collision) | Circle/box detection, layer masks, triggers, and contact-entry reactions | Move through hazards and pickups; observe health and score changes | Queries and fixed systems |
+| [Raycast](gameplay/raycast) | Segment queries against synchronized collider state, with layer filtering | Aim with the cursor; inspect the displayed hit or miss | Colliders and camera coordinates |
+| [Scenes](gameplay/scenes) | Builder scenes, switching and additive instances, lifecycle hooks, and entity ownership | SPACE changes location; S toggles the scanner in the field | Entities, queries, and resources |
+| [State](gameplay/state) | Queued mode changes, enter/exit hooks, restart, and lifecycle signals | SPACE cycles modes; R restarts; compare Current/Pending and the hook/signal log | Frame systems and input actions |
+| [Time control](application/time) | Simulation pause and scale while frame-phase controls keep running | Pause or change speed; compare the orbiting bodies with the live status display | Fixed and frame phases |
+| [Timer](gameplay/timer) | One-shot/repeating timers, completion state, and timer groups | R restarts the one-shot, SPACE starts the held timer, and P pauses one group | Components and fixed ticks |
+| [Signals](gameplay/signals) | Consuming engine signals, emitting game signals, and independent readers across phases | Watch the repeating charge/countdown/launch sequence and its debug messages | Timers and phase ordering |
+| [Scheduling](application/scheduling) | Explicit `Before`/`After` insertion within one user phase | Run the headless command; observe sample/apply/audit/report despite registration order | Basic systems; no window required |
+| [Settings](application/settings) | Restore, validate, apply, and save typed preferences | Compare printed values across runs; writes to the OS user config directory by default, or a supplied `-directory` | Basic Go; no running game required |
 
 Collision demonstrates detection and game-owned reactions, not physical separation or collision resolution. Settings is a command-line persistence example, not a preferences screen.
 
@@ -50,20 +50,20 @@ Collision demonstrates detection and game-owned reactions, not physical separati
 
 These examples embed shared recordings. Audio output is required to hear the behavior; attribution is in [CREDITS.md](../CREDITS.md).
 
-| Project | What it teaches | What to try or observe | Before reading | Guide |
-| --- | --- | --- | --- | --- |
-| [Playback](audio/playback) | A persistent streamed player with declarative pause, restart, and live settings | P pauses, R restarts, and UP/DOWN changes the volume | Audio players and sources | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
-| [One-shot](audio/oneshot) | Fire-and-forget effects on engine-owned entities, observed through Finished signals | SPACE fires a sting; tap it repeatedly to overlap plays and watch the finish counter | Playback example | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
-| [Playlist](audio/playlist) | Track selection, sequence looping, and source swaps that continue playback | N/P select, R toggles repeat, and S swaps the source without interrupting the current track | One-shot example | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
-| [Mixing](audio/mixing) | Mixer buses, fades, global pause policies, and per-player balance | Adjust volumes with arrows, Q/A balances, F fades the music bus, ENTER pauses; SPACE effects play through the pause | Playback example | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
-| [Spatial](audio/spatial) | Listener-relative playback with named attenuation curves | Move the listener with WASD/arrows, switch curves with 1/2/3, and SPACE fires a spatial one-shot | Transforms and audio players/listeners | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
-| [State audio](audio/state-audio) | Music driven by a state machine through enter hooks, source swaps, and mixer ducks | SPACE toggles explore/combat; the music, stings, and bus level follow the mode | The state example and playback example | [Audio](../docs/docs/audio/getting-started-with-audio.md) |
+| Project | What it teaches | What to try or observe | Before reading |
+| --- | --- | --- | --- |
+| [Playback](audio/playback) | A persistent streamed player with declarative pause, restart, and live settings | P pauses, R restarts, and UP/DOWN changes the volume | Audio players and sources |
+| [One-shot](audio/oneshot) | Fire-and-forget effects on engine-owned entities, observed through Finished signals | SPACE fires a sting; tap it repeatedly to overlap plays and watch the finish counter | Playback example |
+| [Playlist](audio/playlist) | Track selection, sequence looping, and source swaps that continue playback | N/P select, R toggles repeat, and S swaps the source without interrupting the current track | One-shot example |
+| [Mixing](audio/mixing) | Mixer buses, fades, global pause policies, and per-player balance | Adjust volumes with arrows, Q/A balances, F fades the music bus, ENTER pauses; SPACE effects play through the pause | Playback example |
+| [Spatial](audio/spatial) | Listener-relative playback with named attenuation curves | Move the listener with WASD/arrows, switch curves with 1/2/3, and SPACE fires a spatial one-shot | Transforms and audio players/listeners |
+| [State audio](audio/state-audio) | Music driven by a state machine through enter hooks, source swaps, and mixer ducks | SPACE toggles explore/combat; the music, stings, and bus level follow the mode | The state example and playback example |
 
 ## Integrated games
 
-| Project | What it teaches | What to try or observe | Before reading | Guides |
-| --- | --- | --- | --- | --- |
-| [Signal salvage](signal-salvage) | Scenes, signals, collision, timers, and system groups coordinating a complete round | SPACE starts; collect five cores before timeout, avoid the pulse, and use ENTER to return to briefing | Focused scenes, signals, timers, and collision examples | [Scenes](../docs/unreleased/guides/scenes.md), [Signals](../docs/unreleased/guides/signals.md) |
+| Project | What it teaches | What to try or observe | Before reading |
+| --- | --- | --- | --- |
+| [Signal salvage](signal-salvage) | Scenes, signals, collision, timers, and system groups coordinating a complete round | SPACE starts; collect five cores before timeout, avoid the pulse, and use ENTER to return to briefing | Focused scenes, signals, timers, and collision examples |
 
 Use this game to see features cooperate, not as the first explanation of each API. The first-game tutorial above remains the guided route through building a game.
 
