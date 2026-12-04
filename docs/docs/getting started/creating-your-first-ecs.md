@@ -147,8 +147,6 @@ _, err = g.World().NewEntity(
 
 That's it! The entity now has both a `Transform` and a `Rectangle` component, so it will be visible and will rotate according to the system we defined earlier. Run the game using `go run .` and you should see a rotating green square on the screen.
 
-If upgrading from `sprite.Primitive`, use `sprite.Rectangle` with `Size` instead of `Rect`, `sprite.Ellipse` with `Radii`, or `sprite.Line` with `From` and `To`. Migrate saved or authored `sprite.Primitive` components to the corresponding new component key and fields; old keys are not loaded automatically. Unlike an empty `Primitive`, a zero-value shape is invalid. Equal layer, sort order, and world Y now draw rectangles before ellipses before lines.
-
 ![Spinning](/cube.png)
 
 You can find a complete, runnable version of this example in [examples/your-first-ecs](https://github.com/Leonard-Atorough/castrum/tree/main/examples/your-first-ecs).
