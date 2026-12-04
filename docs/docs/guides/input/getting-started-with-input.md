@@ -41,7 +41,7 @@ if err := g.AddSystem(core.PhaseFrame, "toggle box style", func(ctx *core.Contex
 	if !actions.JustPressed(toggleStyle) {
 		return nil
 	}
-	return box.Update(ctx.World, func(p *sprite.Primitive) {
+	return box.Update(ctx.World, func(p *sprite.Rectangle) {
 		p.Style.Outline = !p.Style.Outline
 		if p.Style.Outline {
 			p.Style.StrokeWidth = 4
