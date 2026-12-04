@@ -8,7 +8,7 @@
   --ifm-color-primary-lightest: #975f41;
   --ifm-background-color: #faf7f0;
   --ifm-background-surface-color: #f2ebe0;
-  --ifm-font-color-base: #302a24;
+  --ifm-font-color-base: #000000;
   --ifm-font-family-base: "Segoe UI", "Trebuchet MS", system-ui, sans-serif;
   --ifm-heading-font-family: Georgia, "Times New Roman", serif;
   --ifm-heading-font-weight: 700;
@@ -27,6 +27,7 @@
 
 html {
   font-size: 114.87%;
+  /* font-family: Consolas, "Andale Mono WT", "Andale Mono", "Lucida Console", "Lucida Sans Typewriter", "DejaVu Sans Mono", "Bitstream Vera Sans Mono", "Liberation Mono", "Nimbus Mono L", Monaco, "Courier New", Courier, monospace; */
 }
 
 html[data-theme="dark"] {
@@ -39,7 +40,7 @@ html[data-theme="dark"] {
   --ifm-color-primary-lightest: #f6eee3;
   --ifm-background-color: #201b18;
   --ifm-background-surface-color: #2c241f;
-  --ifm-font-color-base: #e9dfd0;
+  --ifm-font-color-base: #ffffff;
   --ifm-code-background: #3a302a;
   --ifm-toc-border-color: #58483b;
   --ifm-navbar-shadow: 0 1px 0 #58483b;
