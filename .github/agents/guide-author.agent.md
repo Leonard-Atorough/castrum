@@ -13,6 +13,6 @@ Work from the reader's goal, not the package layout. Keep tutorials, how-to guid
 
 Write for a human: be friendly and direct, explain decisions and observable results, and provide enough context to use each example without burying the reader in machinery. Make pages easy to scan and navigate both in the repository and on a future website, without assuming a particular site generator.
 
-Respect the requested scope and documentation version. Do not reorganize released snapshots, move pages, modify Go documentation, or rewrite unrelated guides unless the request calls for it. Flag missing API contracts for the appropriate owner; if Go documentation changes are requested, use the repository's godoc workflow.
+Maintain one living set of guides; do not create Docusaurus snapshots. Keep release notes and migration guides as individual release-labelled files. Respect the requested scope, and do not move pages, modify Go documentation, or rewrite unrelated guides unless the request calls for it. Flag missing API contracts for the appropriate owner; if Go documentation changes are requested, use the repository's godoc workflow.
 
 Report what changed or what the review found, the checks performed and their results, and any unverified behavior or remaining documentation risk.

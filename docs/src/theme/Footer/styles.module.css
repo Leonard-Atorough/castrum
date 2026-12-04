@@ -1,0 +1,40 @@
+.footer {
+  padding: 2rem 0;
+  background: var(--ifm-background-surface-color);
+  border-top: 1px solid var(--ifm-toc-border-color);
+}
+
+.links {
+  display: flex;
+  justify-content: center;
+  width: min(100% - 3rem, 72rem);
+  gap: 1rem;
+  margin-inline: auto;
+}
+
+.iconLink {
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  color: var(--ifm-font-color-base);
+  border: 1px solid var(--ifm-toc-border-color);
+  border-bottom: 3px solid var(--ifm-color-primary);
+  box-shadow: 0 3px 0 var(--ifm-toc-border-color);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.iconLink:hover {
+  color: var(--ifm-font-color-base);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 var(--ifm-toc-border-color);
+}
+
+.iconLink svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
+}
