@@ -25,6 +25,10 @@
   --ifm-navbar-shadow: 0 1px 0 #d9cab9;
 }
 
+html {
+  font-size: 114.87%;
+}
+
 html[data-theme="dark"] {
   --ifm-color-primary: #ddbc98;
   --ifm-color-primary-dark: #d3a87a;
