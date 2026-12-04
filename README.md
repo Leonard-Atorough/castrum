@@ -1,15 +1,13 @@
 # castrum
 
-Castrum is a game engine designed to provide a flexible and efficient framework for developing games. It focuses on a clear separation between configuration, simulation, and rendering, allowing developers to fine-tune their game's behavior and performance.
-
-Castrum uses [Ebitengine](https://ebitengine.org) as its underlying rendering and window management library, leveraging its capabilities to handle graphics, input, and other low-level tasks efficiently. To facilitate this, castrum wraps Ebitengine functionality within its own abstractions, providing a more structured and game-focused interface for developers.
+Castrum is an ECS framework for building 2D games in Go. Its built on Ebitengine which provides rendering, input, audio and window management. 
 
 ## Documentation
 
 - [Documentation](https://leonard-atorough.github.io/castrum/docs/introduction) - guides for the latest release.
 - [Starter project](templates/starter/README.md) - copyable, asset-free project with a runnable Castrum game.
 - [Migration notes](https://leonard-atorough.github.io/castrum/docs/migrations) - upgrade guidance between releases.
-- [Examples](examples/README.md) - standalone exampleprojects for reference.
+- [Examples](examples/README.md) - standalone example projects for reference.
 - [API reference](https://pkg.go.dev/github.com/Leonard-Atorough/castrum) - browse exported types and methods for this release.
 
 ## Status
