@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > prototyping phase. The first rendered release is v0.1.0, the first
 > public beta. See git history for v0.0.x details.
 
+## [Unreleased]
+
+### Added
+- **breaking:** Castrum renderer v2 (#343)
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
