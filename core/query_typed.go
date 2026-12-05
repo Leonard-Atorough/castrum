@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"iter"
 	"reflect"
 	"slices"
 
@@ -65,6 +66,54 @@ func (b *queryBase) checkStructural() {
 
 // finishPass records the pass tick as the Added/Changed watermark.
 func (b *queryBase) finishPass(tick uint64) { b.lastTick, b.hasRun = tick, true }
+
+// ExecuteChangedSince iterates rows whose A or B component was stamped as
+// changed at or after since. Unlike the Added and Changed filters, the tick
+// is caller-controlled and the comparison is inclusive, so consumers that
+// sync on their own schedule (for example the collision broadphase) observe
+// writes made during the tick of their previous pass. Components that do not
+// implement TrackChanges never match.
+func (q *Query2[A, B]) ExecuteChangedSince(since uint64) iter.Seq2[Entity, Row2[A, B]] {
+	return func(yield func(Entity, Row2[A, B]) bool) {
+		tick := q.base.beginPass()
+		defer q.base.endPass()
+		types := q.base.with
+		var cols [2]tickCols
+		stopped := false
+	rows:
+		for _, arch := range q.base.matches {
+			colA := ecs.TypedView[A](arch.Column(types[0]))
+			colB := ecs.TypedView[B](arch.Column(types[1]))
+			for i, t := range types {
+				cols[i] = tickCols{changed: arch.ChangedTicks(t)}
+			}
+			arch.EachEntity(func(index int, id EntityID) bool {
+				for _, c := range cols[:len(types)] {
+					if c.changed != nil && index < len(c.changed) && c.changed[index] >= since {
+						goto match
+					}
+				}
+				return true
+			match:
+				entity := NewEntity(id)
+				if q.where != nil && !q.where(entity, &colA[index], &colB[index]) {
+					q.base.checkStructural()
+					return true
+				}
+				if !yield(entity, Row2[A, B]{A: &colA[index], B: &colB[index], arch: arch, idx: index, tick: tick}) {
+					stopped = true
+					return false
+				}
+				q.base.checkStructural()
+				return true
+			})
+			if stopped {
+				break rows
+			}
+		}
+		q.base.finishPass(tick)
+	}
+}
 
 func (b *queryBase) addExclude(t reflect.Type) {
 	if t.Kind() == reflect.Pointer {

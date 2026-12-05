@@ -59,6 +59,7 @@ func TestSystem_AllocationsFollowMovement(t *testing.T) {
 				tick(t, world, sys)
 			}
 			if allocs := testing.AllocsPerRun(20, func() {
+				advanceTick(world, ctx)
 				if err := sys(ctx); err != nil {
 					t.Fatal(err)
 				}
@@ -72,6 +73,7 @@ func TestSystem_AllocationsFollowMovement(t *testing.T) {
 				if err := moving.SetComponent(world, core.Transform{Position: geom.Vector2{X: base + offset}}); err != nil {
 					t.Fatal(err)
 				}
+				advanceTick(world, ctx)
 				if err := sys(ctx); err != nil {
 					t.Fatal(err)
 				}
@@ -91,6 +93,7 @@ func TestSystem_SettledContactsAllocateNothing(t *testing.T) {
 		tick(t, world, sys)
 	}
 	if allocs := testing.AllocsPerRun(20, func() {
+		advanceTick(world, ctx)
 		if err := sys(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +125,7 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 				tick(t, world, sys.Update)
 			}
 			if allocs := testing.AllocsPerRun(20, func() {
-				ctx.Tick++
+				advanceTick(world, ctx)
 				if err := sys.Update(ctx); err != nil {
 					t.Fatal(err)
 				}

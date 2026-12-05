@@ -37,6 +37,10 @@ type PrevTransform struct {
 	Scale geom.Vector2
 }
 
+// TrackChanges opts Transform into change detection so change-driven
+// consumers (for example the collision broadphase) can skip unchanged rows.
+func (Transform) TrackChanges() {}
+
 // snapshot returns t's motion state for a PrevTransform. A zero
 // scale axis normalizes to 1: the snapshot must read the same
 // zero-value rule as the transform, or interpolation lerps from 0
