@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // ID identifies an asset by its slash-separated source path.
@@ -223,6 +224,28 @@ func (l *Loader) LoadReader[T any](reader io.Reader, format Format) (T, error) {
 	return value, nil
 }
 
+// Epoch returns the loader's cache invalidation generation.
+func (l *Loader) Epoch() uint64 {
+	return l.cache.epoch.Load()
+}
+
+// CachePolicy returns the loader's default cache policy.
+func (l *Loader) CachePolicy() CachePolicy {
+	return l.cachePolicy
+}
+
+// InvalidateAll clears cached values and advances the invalidation generation.
+// It does not cancel in-flight loads, which may repopulate the cache.
+func (l *Loader) InvalidateAll() {
+	l.cache.invalidateAll()
+}
+
+// InvalidatePath removes cached values for fpath and advances the invalidation
+// generation. It does not cancel in-flight loads, which may repopulate the cache.
+func (l *Loader) InvalidatePath(fpath string) {
+	l.cache.InvalidatePath(ID(normalizeAssetPath(fpath)))
+}
+
 // WithCachePolicy overrides the loader's default cache policy for one [Loader.Load].
 // [CacheBypass] does not refresh or invalidate an existing cached value.
 func WithCachePolicy(policy CachePolicy) loadOption {
@@ -287,6 +310,7 @@ type cache struct {
 	entries  map[loadKey]any
 	pending  map[loadKey]*loadCall
 	decoding map[loadKey]uint64
+	epoch    atomic.Uint64
 }
 
 type loadCall struct {
@@ -388,6 +412,24 @@ func (c *cache) deduplicate(key loadKey, load func() (any, error)) (any, error) 
 		panic(call.pan)
 	}
 	return call.value, call.err
+}
+
+func (c *cache) invalidateAll() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.entries)
+	c.epoch.Add(1)
+}
+
+func (c *cache) InvalidatePath(path ID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.entries {
+		if k.id == path {
+			delete(c.entries, k)
+		}
+	}
+	c.epoch.Add(1)
 }
 
 type loadOption interface {

@@ -29,9 +29,10 @@ type Style struct {
 	// StrokeWidth is the outline width in world units. It must not be
 	// negative and must be positive when Outline is set.
 	StrokeWidth float64 `json:"strokeWidth,omitempty"`
-	// Color tints texture pixels or sets the text or primitive color. A nil
-	// value leaves textures untinted, defaults text to white, and defaults
-	// primitives to black; an RGBA with zero alpha is explicitly transparent.
+	// Color tints texture pixels or sets the text or primitive color. Its RGB
+	// components are premultiplied by alpha. A nil value leaves textures
+	// untinted, defaults text to white, and defaults primitives to black; an
+	// RGBA with zero alpha is explicitly transparent.
 	Color *color.RGBA `json:"color,omitempty"`
 	// Layer orders sprites from back to front, from 0 through 31.
 	Layer uint8 `json:"layer,omitempty"`
