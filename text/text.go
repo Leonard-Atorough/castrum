@@ -6,36 +6,38 @@ import (
 	"strings"
 
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/builtin"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
-// Text describes text to draw on an entity.
-//
-// The zero value is valid and draws nothing.
+// Text describes the content, font, layout, and drawing style of an entity's
+// text. The zero value is an inactive component.
 type Text struct {
-	// Font is the ID of the font asset to render with.
+	// Font identifies the font asset. An empty ID defaults to [builtin.Font].
 	Font asset.ID `json:"asset,omitempty"`
-	// Content is the text to draw. Empty text draws nothing.
+	// Content is the text content. It uses '\n' for line breaks.
 	Content string `json:"text,omitempty"`
-	// Size is the font size in pixels before scaling.
-	Size float64 `json:"textSize,omitempty"`
-	// Style holds the visual style.
-	Style sprite.Style `json:"style"`
-	// TextLayout holds paragraph layout options.
-	TextLayout TextLayout `json:"textLayout"`
+	// Size is the font size in pixels. It must be positive and finite when Font or Content is set.
+	Size       float64      `json:"textSize,omitempty"`
+	Style      sprite.Style `json:"style"`
+	TextLayout TextLayout   `json:"textLayout"`
 }
 
-// Authored reports whether the text is acceptable as authored file
-// content: file text requires a font. Runtime zero values stay legal.
+// Authored reports whether text meets additional authored-file requirements.
+// Text has no additional requirements beyond [Text.Validate].
 func (t Text) Authored() error {
-	if t.Font == "" {
-		return fmt.Errorf("authored text requires a font")
-	}
 	return nil
 }
 
-// Validate reports whether the text component and its style are valid. An
-// empty Font draws nothing.
+// ResolvedFont returns Font, or [builtin.Font] when Font is empty.
+func (t Text) ResolvedFont() asset.ID {
+	if t.Font == "" {
+		return builtin.Font
+	}
+	return t.Font
+}
+
+// Validate checks the style, layout, size, and text content.
 func (t Text) Validate() error {
 	if err := t.Style.Validate(); err != nil {
 		return fmt.Errorf("style: %w", err)
@@ -43,7 +45,7 @@ func (t Text) Validate() error {
 	if err := t.TextLayout.Validate(); err != nil {
 		return fmt.Errorf("textLayout: %w", err)
 	}
-	if t.Font == "" {
+	if t.Font == "" && t.Content == "" {
 		return nil
 	}
 	if t.Size <= 0 || math.IsNaN(t.Size) || math.IsInf(t.Size, 0) {
@@ -55,5 +57,5 @@ func (t Text) Validate() error {
 	return nil
 }
 
-// TrackChanges opts text into change detection.
+// TrackChanges marks Text for ECS change tracking.
 func (t Text) TrackChanges() {}

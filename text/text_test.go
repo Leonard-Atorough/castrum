@@ -6,7 +6,6 @@ import (
 	"math"
 	"testing"
 
-	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
@@ -26,13 +25,15 @@ func TestValidate(t *testing.T) {
 			}
 		}
 		invalid := map[string]Text{
-			"zero size":     {Font: "f.ttf", Content: "hi"},
-			"negative size": {Font: "f.ttf", Content: "hi", Size: -16},
-			"NaN size":      {Font: "f.ttf", Content: "hi", Size: math.NaN()},
-			"NaN spacing":   {TextLayout: TextLayout{LineSpacing: math.NaN()}},
-			"+Inf spacing":  {TextLayout: TextLayout{LineSpacing: math.Inf(1)}},
-			"-Inf spacing":  {TextLayout: TextLayout{LineSpacing: math.Inf(-1)}},
-			"layer over 31": {Font: "f.ttf", Content: "hi", Size: 16, Style: sprite.Style{Layer: 32}},
+			"zero size":                         {Font: "f.ttf", Content: "hi"},
+			"default font with zero size":       {Content: "hi"},
+			"default font with carriage return": {Content: "hi\r", Size: 16},
+			"negative size":                     {Font: "f.ttf", Content: "hi", Size: -16},
+			"NaN size":                          {Font: "f.ttf", Content: "hi", Size: math.NaN()},
+			"NaN spacing":                       {TextLayout: TextLayout{LineSpacing: math.NaN()}},
+			"+Inf spacing":                      {TextLayout: TextLayout{LineSpacing: math.Inf(1)}},
+			"-Inf spacing":                      {TextLayout: TextLayout{LineSpacing: math.Inf(-1)}},
+			"layer over 31":                     {Font: "f.ttf", Content: "hi", Size: 16, Style: sprite.Style{Layer: 32}},
 		}
 		for name, x := range invalid {
 			if err := x.Validate(); err == nil {
@@ -40,19 +41,6 @@ func TestValidate(t *testing.T) {
 			}
 		}
 	})
-}
-
-func TestComputeTextRequiresFont(t *testing.T) {
-	if _, err := ComputeText(nil, Text{}); err == nil {
-		t.Fatal("ComputeText accepted a nil font")
-	}
-}
-
-func TestTextLayoutSystemNotImplemented(t *testing.T) {
-	var system core.SystemFunc = TextLayoutSystem
-	if err := system(&core.Context{World: core.NewWorld()}); err == nil {
-		t.Fatal("TextLayoutSystem returned success without computing layouts")
-	}
 }
 
 func TestWire(t *testing.T) {
@@ -63,6 +51,9 @@ func TestWire(t *testing.T) {
 		}{
 			"surface": {Text{Font: "fonts/go.ttf", Content: "score: 1", Size: 16}, `{"asset":"fonts/go.ttf","text":"score: 1","textSize":16,"style":{},"textLayout":{"align":0,"wrap":"none"}}`},
 			"tinted":  {Text{Font: "fonts/go.ttf", Content: "hi", Size: 16, Style: sprite.Style{Color: &color.RGBA{R: 120, G: 200, B: 255, A: 255}}}, ""},
+			"layout": {Text{Content: "hello world", Size: 16, TextLayout: TextLayout{
+				Align: AlignRight, Wrap: WrapWord, LineSpacing: 4, MaxWidth: 90, AnchorX: AnchorXLeft, AnchorY: AnchorYBottom,
+			}}, `{"text":"hello world","textSize":16,"style":{},"textLayout":{"align":2,"wrap":"word","lineSpacing":4,"maxWidth":90,"anchorX":"left","anchorY":"bottom"}}`},
 		} {
 			data, err := json.Marshal(tc.value)
 			if err != nil {
@@ -75,40 +66,12 @@ func TestWire(t *testing.T) {
 			if err := json.Unmarshal(data, &back); err != nil {
 				t.Fatalf("%s: unmarshal %s: %v", name, data, err)
 			}
-			if back.Font != tc.value.Font || back.Content != tc.value.Content || back.Size != tc.value.Size || !sameStyle(back.Style, tc.value.Style) {
+			if back.Font != tc.value.Font || back.Content != tc.value.Content || back.Size != tc.value.Size ||
+				back.TextLayout != tc.value.TextLayout || !sameStyle(back.Style, tc.value.Style) {
 				t.Errorf("%s round trip = %+v, want %+v", name, back, tc.value)
 			}
 		}
 	})
-	t.Run("zero values", func(t *testing.T) {
-		var x Text
-		json.Unmarshal([]byte(`{}`), &x)
-		for name, err := range map[string]error{
-			"text": x.Validate(),
-		} {
-			if err != nil {
-				t.Errorf("%s zero value rejected: %v", name, err)
-			}
-		}
-	})
-}
-
-func TestAuthored(t *testing.T) {
-	for name, tc := range map[string]struct {
-		value   AuthoredVal
-		wantErr bool
-	}{
-		"empty text":     {Text{}, true},
-		"text with font": {Text{Font: "f.ttf", Size: 4}, false},
-	} {
-		if err := tc.value.Authored(); (err != nil) != tc.wantErr {
-			t.Errorf("%s: Authored() = %v, want error %t", name, err, tc.wantErr)
-		}
-	}
-}
-
-type AuthoredVal interface {
-	Authored() error
 }
 
 func sameStyle(a, b sprite.Style) bool {

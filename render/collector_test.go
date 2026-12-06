@@ -16,6 +16,7 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/animation"
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/builtin"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/primitive"
@@ -274,6 +275,20 @@ func TestCollectText(t *testing.T) {
 	}
 }
 
+func TestCollectTextDefaultFont(t *testing.T) {
+	loader := testLoader(t, builtin.WithFilesystem(collectorFiles(t)), asset.CacheReuse)
+	s := newCollectorScene(t, loader)
+	entity := s.add(text.Text{Content: "hello", Size: 12}, testTransform(0, 0))
+	frame, _ := s.collect(1)
+	if len(frame.Texts) != 1 || frame.Texts[0].Font != builtin.Font || frame.Texts[0].Text != "hello" {
+		t.Fatalf("default font text = %+v", frame.Texts)
+	}
+	src, ok := entity.Component[text.Text](s.world)
+	if !ok || src.Font != "" {
+		t.Fatalf("collection changed authored font: %+v", src)
+	}
+}
+
 func TestCollectShapes(t *testing.T) {
 	s := newCollectorScene(t, nil)
 	tint := color.RGBA{R: 20, G: 40, B: 60, A: 128}
@@ -322,7 +337,6 @@ func TestCollectHiddenAndEmpty(t *testing.T) {
 	s.add(sprite.Sprite{}, testTransform(0, 0))
 	s.add(sprite.Sprite{Asset: "missing.png", Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
 	s.add(text.Text{Font: "missing.ttf", Size: 12}, testTransform(0, 0))
-	s.add(text.Text{Content: "no font", Size: 12}, testTransform(0, 0))
 	s.add(text.Text{Font: "missing.ttf", Content: "hidden", Size: 12, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
 	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
 	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))

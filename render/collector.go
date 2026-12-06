@@ -150,9 +150,10 @@ func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
 func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 	for _, row := range c.texts.Execute() {
 		text, tr, prev := *row.A, *row.B, *row.C
-		if text.Content == "" || text.Font == "" {
+		if text.Content == "" {
 			continue
 		}
+		text.Font = text.ResolvedFont()
 
 		t := interpolated(prev, tr, alpha)
 
