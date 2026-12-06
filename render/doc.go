@@ -1,7 +1,9 @@
-// Package render separates resolving game-world visuals from drawing them.
+// Package render defines cameras and a backend-independent representation of
+// a game's visible world.
 //
-// A collector gathers visible world state into an ordered frame and resolves
-// camera framing. A renderer draws that frame to a target. Window and viewport
-// APIs describe the presentation surface and translate between logical render
-// coordinates and window pixels.
+// Most games do not need to collect or draw frames themselves. Add visual
+// components such as sprites, primitives, or text, together with a
+// core.Transform, to world entities. The ebitrun runner collects and draws
+// them each frame. The engine maintains text layout before collection; a
+// standalone world must run text.TextLayoutSystem itself.
 package render

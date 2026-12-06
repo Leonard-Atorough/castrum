@@ -6,6 +6,7 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 // ItemTransform is a drawable's interpolated world transform.
@@ -42,14 +43,15 @@ type TextItem struct {
 	Transform ItemTransform
 	// Color is the text color.
 	Color color.Color
-	// Text is the text to draw.
-	Text string
+	// Lines contains positioned lines in anchor-relative local pixels.
+	Lines []text.TextLine
 	// Font identifies the source font.
 	Font asset.ID
 	// Size is the font size in pixels before scaling.
 	Size float64
-	// Bounds is the measured size in pixels before scaling.
-	Bounds geom.Vector2
+	// Bounds is the anchor-relative logical layout box before scaling; glyph
+	// ink may extend beyond it.
+	Bounds geom.Rect
 }
 
 // ShapeStyle describes a shape's color and stroke.

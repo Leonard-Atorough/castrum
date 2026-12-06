@@ -1,7 +1,8 @@
-// Package text provides types and functions that measures and positions lines
+// Package text provides types and functions that measure and position lines
 // of text in local pixel coordinates.
 //
-// Give an entity a [Text] component and run [TextLayoutSystem] before systems
-// that read its [ComputedText]. To measure text without a world, pass a loaded
-// font to [ComputeText]. Neither operation draws the text.
+// Give an entity a [Text] component. The engine runs [TextLayoutSystem] after
+// frame and fixed updates to maintain its [ComputedText]. In a standalone
+// world, run the system after text edits and before consuming the layout.
+// To measure text without a world, pass a loaded font to [ComputeText].
 package text

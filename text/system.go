@@ -12,6 +12,7 @@ import (
 // TextLayoutSystem maintains [ComputedText] for entities with [Text] and
 // removes it when Text is removed. It requires an *[asset.Loader] resource.
 // Valid text with no content has empty bounds and no lines.
+// The engine registers it after frame and fixed updates.
 //
 // If loading a font fails, the system logs a warning, leaves the entity
 // without usable layout, and retries on the next pass. Invalid text instead

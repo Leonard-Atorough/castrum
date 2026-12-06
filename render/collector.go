@@ -17,10 +17,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/text"
 )
 
-const (
-	initialFrameCap = 16
-	maxCachedTexts  = 1024
-)
+const initialFrameCap = 16
 
 // Collector collects the visuals of one world into reusable frame buffers.
 // It is not safe for concurrent use.
@@ -34,7 +31,7 @@ type Collector struct {
 	rectangles *core.Query3[primitive.Rectangle, core.Transform, core.PrevTransform]
 	ellipses   *core.Query3[primitive.Ellipse, core.Transform, core.PrevTransform]
 	lines      *core.Query3[primitive.Line, core.Transform, core.PrevTransform]
-	texts      *core.Query3[text.Text, core.Transform, core.PrevTransform]
+	texts      *core.Query4[text.Text, text.ComputedText, core.Transform, core.PrevTransform]
 	animators  *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
 }
 
@@ -58,9 +55,10 @@ func NewCollector(world *core.World) *Collector {
 		lines: visibleQuery(world, func(p primitive.Line) bool {
 			return !hidden(p.Style)
 		}),
-		texts: visibleQuery(world, func(x text.Text) bool {
-			return !hidden(x.Style)
-		}),
+		texts: core.NewQuery4[text.Text, text.ComputedText, core.Transform, core.PrevTransform](world).
+			Where(func(_ core.Entity, x *text.Text, _ *text.ComputedText, _ *core.Transform, _ *core.PrevTransform) bool {
+				return !hidden(x.Style)
+			}),
 		animators: visibleQuery(world, func(a animation.Animator) bool {
 			return !hidden(a.Style)
 		}),
@@ -75,8 +73,11 @@ func NewCollector(world *core.World) *Collector {
 // [NewCollector].
 //
 // The returned slices are borrowed until the next Collect call, including a
-// call that returns an error. Colors and the returned camera are snapshots. A
-// missing primary camera returns an empty frame and an unframed camera; assets
+// call that returns an error. Colors and the returned camera are snapshots.
+// Text requires a current [text.ComputedText], produced by running
+// [text.TextLayoutSystem] after text edits and before collection. Text without
+// a computed layout is omitted. Collected text lines are copies of the layout.
+// A missing primary camera returns an empty frame and an unframed camera; assets
 // require a loader only when needed.
 // Items are ordered by layer, sort order, and world Y. Ties preserve class
 // order: sprites, rectangles, ellipses, lines, text, then animators.
@@ -149,30 +150,25 @@ func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
 
 func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 	for _, row := range c.texts.Execute() {
-		text, tr, prev := *row.A, *row.B, *row.C
-		if text.Content == "" {
+		src, layout, tr, prev := *row.A, *row.B, *row.C, *row.D
+		if src.Content == "" || len(layout.Lines) == 0 {
 			continue
 		}
-		text.Font = text.ResolvedFont()
 
 		t := interpolated(prev, tr, alpha)
-
-		bounds, err := c.resolveTextBounds(text)
-		if err != nil {
-			return err
-		}
-
-		if !visible(t, geom.Vector2{X: bounds.X * t.Scale.X, Y: bounds.Y * t.Scale.Y}, cull) {
+		size := layout.Bounds.Size().MulV(t.Scale)
+		offset := layout.Bounds.Center().MulV(t.Scale)
+		if !visibleShape(t, size, offset, 0, cull) {
 			continue
 		}
 
 		idx := len(c.frame.Texts)
 		c.frame.Texts = append(c.frame.Texts, TextItem{
-			Transform: t, Text: text.Content, Color: styleTint(text.Style.Color, color.White),
-			Bounds: bounds, Size: text.Size, Font: text.Font,
+			Transform: t, Lines: slices.Clone(layout.Lines), Color: styleTint(src.Style.Color, color.White),
+			Bounds: layout.Bounds, Size: src.Size, Font: src.ResolvedFont(),
 		})
 		c.frame.Order = append(c.frame.Order, OrderKey{
-			Layer: text.Style.Layer, SortOrder: text.Style.SortOrder, WorldY: t.Pos.Y,
+			Layer: src.Style.Layer, SortOrder: src.Style.SortOrder, WorldY: t.Pos.Y,
 			Bucket: BucketText, Index: uint32(idx),
 		})
 	}
@@ -320,30 +316,6 @@ func (c *Collector) resolveImageSource(id asset.ID, ref asset.SheetRef, region s
 	return id, image.Rectangle{}, size, nil
 }
 
-func (c *Collector) resolveTextBounds(x text.Text) (geom.Vector2, error) {
-	if err := c.resolveLoader(); err != nil {
-		return geom.Vector2{}, err
-	}
-	key := textKey{Font: x.Font, Size: x.Size, Text: x.Content}
-	if bounds, ok := c.cache.Texts[key]; ok {
-		return bounds, nil
-	}
-
-	font, err := c.loadFont(x.Font)
-	if err != nil {
-		return geom.Vector2{}, err
-	}
-	width, height := font.Measure(x.Size, x.Content)
-	bounds := geom.Vector2{X: width, Y: height}
-	if c.cache.cacheable {
-		if len(c.cache.Texts) >= maxCachedTexts {
-			clear(c.cache.Texts)
-		}
-		c.cache.Texts[key] = bounds
-	}
-	return bounds, nil
-}
-
 func (c *Collector) resolveLoader() error {
 	if c.loader != nil {
 		return nil
@@ -370,14 +342,6 @@ func (c *Collector) loadTexture(id asset.ID) (asset.TextureData, error) {
 		return asset.TextureData{}, fmt.Errorf("castrum: collect: load texture %q: %w", id, err)
 	}
 
-	return data, nil
-}
-
-func (c *Collector) loadFont(id asset.ID) (asset.FontData, error) {
-	data, err := c.loader.Load[asset.FontData](string(id))
-	if err != nil {
-		return asset.FontData{}, fmt.Errorf("castrum: collect: load text %q: %w", id, err)
-	}
 	return data, nil
 }
 
@@ -475,12 +439,6 @@ type regionKey struct {
 	Region string
 }
 
-type textKey struct {
-	Font asset.ID
-	Size float64
-	Text string
-}
-
 type cachedRegion struct {
 	texture asset.ID
 	rect    image.Rectangle
@@ -492,14 +450,12 @@ type derivedCache struct {
 	cacheable bool
 	Textures  map[asset.ID]geom.Vector2
 	Regions   map[regionKey]cachedRegion
-	Texts     map[textKey]geom.Vector2
 }
 
 func newDerivedCache() derivedCache {
 	return derivedCache{
 		Textures: map[asset.ID]geom.Vector2{},
 		Regions:  map[regionKey]cachedRegion{},
-		Texts:    map[textKey]geom.Vector2{},
 	}
 }
 
@@ -507,7 +463,6 @@ func (dc *derivedCache) sync(loader *asset.Loader) {
 	if e := loader.Epoch(); loader != dc.loader || e != dc.epoch || loader.CachePolicy() == asset.CacheBypass {
 		clear(dc.Textures)
 		clear(dc.Regions)
-		clear(dc.Texts)
 		dc.epoch = e
 	}
 	dc.loader = loader
