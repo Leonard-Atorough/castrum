@@ -43,6 +43,10 @@ type layoutInputs struct {
 // ComputeText lays out src using font, ignoring src.Font and src.Style.
 // It requires a non-nil font and a positive, finite size. Newlines preserve
 // empty lines, so even empty content measures one line high.
+//
+// Layout uses [asset.FontData.Measure], whose widths may differ from
+// Ebitengine rendering for mixed-direction or complex-script text. This can
+// affect wrapping, alignment, and culling.
 func ComputeText(font *asset.FontData, src Text) (ComputedText, error) {
 	if err := validateComputeText(font, src); err != nil {
 		return ComputedText{}, err

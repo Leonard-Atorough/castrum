@@ -36,6 +36,9 @@ func decodeFont(reader io.Reader) (FontData, error) {
 // in pixels. The width includes shaping effects such as kerning. Empty text has
 // zero width and the same height as non-empty text.
 //
+// Measure shapes text as a single left-to-right run. For mixed-direction or
+// complex-script text, its width may differ from Ebitengine's rendered width.
+//
 // Measure is not safe for concurrent use on the same FontData value.
 func (f FontData) Measure(size float64, text string) (width, height float64) {
 	if text == "" {
