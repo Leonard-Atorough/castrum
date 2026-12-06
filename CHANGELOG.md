@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **breaking:** Castrum renderer v2 (#343)
 
+### Changed
+- **breaking:** Split primitive into discreet primitive shapes (#344)
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
