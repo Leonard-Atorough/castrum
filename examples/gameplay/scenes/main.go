@@ -25,6 +25,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/scene"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
@@ -47,9 +48,8 @@ var roomScene = scene.Of(func(p roomProps) scene.Node {
 		Assets: []scene.Preload{scene.Warm[asset.FontData](builtin.Font)},
 		Components: []any{
 			core.Transform{Position: geom.Vector2{X: 640, Y: 400}},
-			sprite.Primitive{
-				Shape: sprite.ShapeRect,
-				Rect:  geom.Vector2{X: 1280, Y: 460},
+			primitive.Rectangle{
+				Size:  geom.Vector2{X: 1280, Y: 460},
 				Style: sprite.Style{Color: &p.background},
 			},
 		},
@@ -68,8 +68,7 @@ var scannerScene = scene.Of(func(_ struct{}) scene.Node {
 		Key: "scanner",
 		Components: []any{
 			core.Transform{Position: geom.Vector2{X: 640, Y: 400}},
-			sprite.Primitive{
-				Shape: sprite.ShapeCircle,
+			primitive.Ellipse{
 				Radii: geom.Vector2{X: 190, Y: 190},
 				Style: sprite.Style{
 					Layer: 2, Outline: true, StrokeWidth: 3,
@@ -176,9 +175,8 @@ func (d *demo) roomHooks(name string) scene.Hooks {
 					// Spawn associates each obstacle with this scene instance.
 					_, err := d.director.Spawn(ctx, h.ID(),
 						core.Transform{Position: geom.Vector2{X: 260 + float64(i)*130, Y: 270 + float64(i%3)*120}},
-						sprite.Primitive{
-							Shape: sprite.ShapeRect,
-							Rect:  geom.Vector2{X: 55, Y: 35},
+						primitive.Rectangle{
+							Size:  geom.Vector2{X: 55, Y: 35},
 							Style: sprite.Style{Color: &color.RGBA{R: 220, G: 145, B: 75, A: 255}, Layer: 1},
 						},
 						drift{speed: 25 + float64(i)*8},

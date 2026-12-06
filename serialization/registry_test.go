@@ -279,7 +279,7 @@ func TestCodecsResolvedLazily(t *testing.T) {
 
 	// A decoder installed on the game's codecs after registration is used
 	// by the registry, which holds the same codecs instance.
-	if err := codecs.SetDecoder[trader](asset.FormatJSON, func(io.Reader) (trader, error) {
+	if err := codecs.SetDecoder(asset.FormatJSON, func(io.Reader) (trader, error) {
 		return trader{Name: "Custom", Patience: 1}, nil
 	}); err != nil {
 		t.Fatalf("SetDecoder: %v", err)
@@ -300,7 +300,7 @@ func TestComponentInstallsJSONOnGameCodecs(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := codecs.Encode[trader](&buf, trader{Name: "Vex", Patience: 0.5}, asset.FormatJSON); err != nil {
+	if err := codecs.Encode(&buf, trader{Name: "Vex", Patience: 0.5}, asset.FormatJSON); err != nil {
 		t.Fatalf("encode through game codecs: %v", err)
 	}
 	got, err := codecs.Decode[trader](&buf, asset.FormatJSON)

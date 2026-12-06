@@ -1,10 +1,12 @@
 package benchmark
 
 import (
+	"image/color"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
@@ -18,6 +20,74 @@ func BenchmarkCollectShapes(b *testing.B) {
 			ctx := drawCtx(world)
 			if _, _, err := collector.Collect(ctx, 0.5); err != nil {
 				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				frame, _, err := collector.Collect(ctx, 0.5)
+				if err != nil {
+					b.Fatal(err)
+				}
+				sinkI += len(frame.Order)
+			}
+		})
+	}
+}
+
+func BenchmarkCollectShapeVariants(b *testing.B) {
+	for _, tc := range []struct {
+		name   string
+		kind   string
+		colors bool
+		culled bool
+	}{
+		{name: "rectangles", kind: "rectangle"},
+		{name: "ellipses", kind: "ellipse"},
+		{name: "lines", kind: "line"},
+		{name: "mixed", kind: "mixed"},
+		{name: "colored", kind: "mixed", colors: true},
+		{name: "mostly-culled", kind: "mixed", culled: true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			world, collector := spriteWorld(b, 0, true, 1)
+			tint := color.RGBA{R: 32, G: 64, B: 96, A: 128}
+			for i := range 1000 {
+				style := sprite.Style{Layer: uint8(i % 3), SortOrder: int8(i % 5)}
+				if tc.colors {
+					style.Color = &tint
+				}
+				position := geom.Vector2{X: float64(i%64) * 20, Y: float64(i/64) * 20}
+				if tc.culled && i%4 != 0 {
+					position.X += 10000
+				}
+				kind := tc.kind
+				if kind == "mixed" {
+					kind = []string{"rectangle", "ellipse", "line"}[i%3]
+				}
+				var visual any
+				switch kind {
+				case "rectangle":
+					visual = primitive.Rectangle{Size: geom.Vector2{X: 32, Y: 32}, Style: style}
+				case "ellipse":
+					visual = primitive.Ellipse{Radii: geom.Vector2{X: 16, Y: 16}, Style: style}
+				case "line":
+					visual = primitive.Line{From: geom.Vector2{X: -16}, To: geom.Vector2{X: 16}, Style: style}
+				}
+				if _, err := world.NewEntity(core.Transform{Position: position}, visual); err != nil {
+					b.Fatal(err)
+				}
+			}
+			ctx := drawCtx(world)
+			frame, _, err := collector.Collect(ctx, 0.5)
+			if err != nil {
+				b.Fatal(err)
+			}
+			want := 1000
+			if tc.culled {
+				want = 250
+			}
+			if len(frame.Order) != want {
+				b.Fatalf("visible shapes = %d, want %d", len(frame.Order), want)
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -82,7 +152,7 @@ func BenchmarkCollectMixed(b *testing.B) {
 		position := geom.Vector2{X: float64(i%64) * 20, Y: float64(i/64) * 20}
 		if _, err := world.NewEntity(
 			core.Transform{Position: position},
-			sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 16, Y: 16}},
+			primitive.Ellipse{Radii: geom.Vector2{X: 16, Y: 16}},
 		); err != nil {
 			b.Fatal(err)
 		}

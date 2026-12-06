@@ -11,6 +11,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/collision"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/serialization"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
@@ -38,7 +39,9 @@ func TestRegisterEngineMapsComponentKeys(t *testing.T) {
 		ColliderKey:  reflect.TypeFor[collision.Collider](),
 		SpriteKey:    reflect.TypeFor[sprite.Sprite](),
 		TextKey:      reflect.TypeFor[sprite.Text](),
-		PrimitiveKey: reflect.TypeFor[sprite.Primitive](),
+		RectangleKey: reflect.TypeFor[primitive.Rectangle](),
+		EllipseKey:   reflect.TypeFor[primitive.Ellipse](),
+		LineKey:      reflect.TypeFor[primitive.Line](),
 	} {
 		typ, ok := reg.ComponentType(key)
 		if !ok || typ != want {
@@ -70,10 +73,12 @@ func TestRegisterEngineComponentRoundTrip(t *testing.T) {
 			Asset: "fonts/go.ttf", Text: "hello, castrum", TextSize: 16,
 			Style: sprite.Style{Color: &color.RGBA{R: 25, G: 237, B: 237, A: 255}},
 		}},
-		{PrimitiveKey, sprite.Primitive{
-			Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 32, Y: 16},
+		{RectangleKey, primitive.Rectangle{
+			Size:  geom.Vector2{X: 32, Y: 16},
 			Style: sprite.Style{Outline: true, StrokeWidth: 2},
 		}},
+		{EllipseKey, primitive.Ellipse{Radii: geom.Vector2{X: 8, Y: 4}}},
+		{LineKey, primitive.Line{From: geom.Vector2{X: -1}, To: geom.Vector2{X: 1}}},
 	} {
 		t.Run(tt.key, func(t *testing.T) {
 			var buf bytes.Buffer

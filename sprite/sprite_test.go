@@ -4,11 +4,9 @@ import (
 	"encoding/json"
 	"image/color"
 	"math"
-	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
-	"github.com/Leonard-Atorough/castrum/geom"
 )
 
 func newSpriteWorld(t *testing.T) *core.World {
@@ -63,34 +61,6 @@ func TestValidate(t *testing.T) {
 		}
 		for name, x := range invalid {
 			if err := x.Validate(); err == nil {
-				t.Errorf("%s accepted", name)
-			}
-		}
-	})
-	t.Run("primitive", func(t *testing.T) {
-		valid := map[string]Primitive{
-			"zero value":      {},
-			"outlined circle": {Shape: ShapeCircle, Radii: geom.Vector2{X: 5, Y: 5}, Style: Style{Outline: true, StrokeWidth: 2}},
-		}
-		for name, p := range valid {
-			if err := p.Validate(); err != nil {
-				t.Errorf("%s rejected: %v", name, err)
-			}
-		}
-		invalid := map[string]Primitive{
-			"rect zero size":        {Shape: ShapeRect},
-			"rect negative size":    {Shape: ShapeRect, Rect: geom.Vector2{X: -1, Y: 5}},
-			"rect NaN size":         {Shape: ShapeRect, Rect: geom.Vector2{X: math.NaN(), Y: 5}},
-			"circle zero radii":     {Shape: ShapeCircle},
-			"circle negative radii": {Shape: ShapeCircle, Radii: geom.Vector2{X: -5, Y: 5}},
-			"circle NaN radii":      {Shape: ShapeCircle, Radii: geom.Vector2{X: 5, Y: math.NaN()}},
-			"line same endpoints":   {Shape: ShapeLine, From: geom.Vector2{X: 1, Y: 1}, To: geom.Vector2{X: 1, Y: 1}},
-			"line NaN endpoints":    {Shape: ShapeLine, From: geom.Vector2{X: math.NaN(), Y: 1}, To: geom.Vector2{X: 1, Y: 1}},
-			"unknown shape":         {Shape: Shape(200)},
-			"layer over 31":         {Shape: ShapeRect, Rect: geom.Vector2{X: 5, Y: 5}, Style: Style{Layer: 32}},
-		}
-		for name, p := range invalid {
-			if err := p.Validate(); err == nil {
 				t.Errorf("%s accepted", name)
 			}
 		}
@@ -159,62 +129,16 @@ func TestWire(t *testing.T) {
 			}
 		}
 	})
-	t.Run("primitive", func(t *testing.T) {
-		for name, tc := range map[string]struct {
-			value Primitive
-			wire  string
-		}{
-			"rect": {Primitive{Shape: ShapeRect, Rect: geom.Vector2{X: 10, Y: 20}}, `{"shape":"rect","rect":{"x":10,"y":20},"radii":{"x":0,"y":0},"from":{"x":0,"y":0},"to":{"x":0,"y":0},"style":{}}`},
-			"tint": {Primitive{Shape: ShapeCircle, Radii: geom.Vector2{X: 24, Y: 24}, Style: Style{Color: &color.RGBA{R: 100, G: 220, B: 140, A: 255}}}, ""},
-			"line": {Primitive{Shape: ShapeLine, From: geom.Vector2{X: -10, Y: 0}, To: geom.Vector2{X: 30, Y: 0}, Style: Style{Outline: true, StrokeWidth: 2}}, ""},
-		} {
-			data, err := json.Marshal(tc.value)
-			if err != nil {
-				t.Fatalf("%s: marshal: %v", name, err)
-			}
-			if tc.wire != "" && string(data) != tc.wire {
-				t.Errorf("%s wire = %s, want %s", name, data, tc.wire)
-			}
-			var back Primitive
-			if err := json.Unmarshal(data, &back); err != nil {
-				t.Fatalf("%s: unmarshal %s: %v", name, data, err)
-			}
-			if back.Shape != tc.value.Shape || back.Rect != tc.value.Rect || back.Radii != tc.value.Radii ||
-				back.From != tc.value.From || back.To != tc.value.To || !sameStyle(back.Style, tc.value.Style) {
-				t.Errorf("%s round trip = %+v, want %+v", name, back, tc.value)
-			}
-		}
-
-		// Shape wires as a name; unknown names fail decode naming the tag.
-		for _, shape := range []Shape{ShapeNone, ShapeRect, ShapeCircle, ShapeLine} {
-			data, err := json.Marshal(shape)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var back Shape
-			if err := json.Unmarshal(data, &back); err != nil || back != shape {
-				t.Errorf("shape %v round trip = %v, %v", shape, back, err)
-			}
-		}
-		var p Primitive
-		err := json.Unmarshal([]byte(`{"shape":"clown"}`), &p)
-		if err == nil || !strings.Contains(err.Error(), "clown") {
-			t.Errorf("unknown shape name = %v, want it to name the tag", err)
-		}
-	})
 	t.Run("zero values", func(t *testing.T) {
 		// Empty objects decode to valid zero values that draw nothing:
 		// the zero-value contract survives the composition.
 		var s Sprite
 		var x Text
-		var p Primitive
 		json.Unmarshal([]byte(`{}`), &s)
 		json.Unmarshal([]byte(`{}`), &x)
-		json.Unmarshal([]byte(`{}`), &p)
 		for name, err := range map[string]error{
-			"sprite":    s.Validate(),
-			"text":      x.Validate(),
-			"primitive": p.Validate(),
+			"sprite": s.Validate(),
+			"text":   x.Validate(),
 		} {
 			if err != nil {
 				t.Errorf("%s zero value rejected: %v", name, err)
@@ -230,12 +154,10 @@ func TestAuthored(t *testing.T) {
 		value   AuthoredVal
 		wantErr bool
 	}{
-		"empty sprite":        {Sprite{}, true},
-		"sprite with asset":   {Sprite{Asset: "tex.png"}, false},
-		"empty text":          {Text{}, true},
-		"text with font":      {Text{Asset: "f.ttf", TextSize: 4}, false},
-		"shapeless primitive": {Primitive{}, true},
-		"shaped primitive":    {Primitive{Shape: ShapeRect, Rect: geom.Vector2{X: 1, Y: 1}}, false},
+		"empty sprite":      {Sprite{}, true},
+		"sprite with asset": {Sprite{Asset: "tex.png"}, false},
+		"empty text":        {Text{}, true},
+		"text with font":    {Text{Asset: "f.ttf", TextSize: 4}, false},
 	} {
 		if err := tc.value.Authored(); (err != nil) != tc.wantErr {
 			t.Errorf("%s: Authored() = %v, want error %t", name, err, tc.wantErr)
@@ -243,7 +165,7 @@ func TestAuthored(t *testing.T) {
 	}
 }
 
-// AuthoredVal lets TestAuthored table-ride the three components.
+// AuthoredVal lets TestAuthored table-ride the authored components.
 type AuthoredVal interface {
 	Authored() error
 }

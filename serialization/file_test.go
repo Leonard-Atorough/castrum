@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/scene"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
@@ -140,7 +141,7 @@ func TestSpawnPropagatesOverrideValidationError(t *testing.T) {
 	}
 }
 
-func TestOpenRejectsUnauthoredComponents(t *testing.T) {
+func TestOpenRejectsInvalidComponents(t *testing.T) {
 	reg := newFileTestRegistry(t)
 	if err := reg.Component[sprite.Sprite]("sprite.Sprite"); err != nil {
 		t.Fatalf("register sprite: %v", err)
@@ -148,17 +149,25 @@ func TestOpenRejectsUnauthoredComponents(t *testing.T) {
 	if err := reg.Component[sprite.Text]("sprite.Text"); err != nil {
 		t.Fatalf("register text: %v", err)
 	}
-	if err := reg.Component[sprite.Primitive]("sprite.Primitive"); err != nil {
-		t.Fatalf("register primitive: %v", err)
+	if err := reg.Component[primitive.Rectangle]("primitive.Rectangle"); err != nil {
+		t.Fatalf("register rectangle: %v", err)
+	}
+	if err := reg.Component[primitive.Ellipse]("primitive.Ellipse"); err != nil {
+		t.Fatalf("register ellipse: %v", err)
+	}
+	if err := reg.Component[primitive.Line]("primitive.Line"); err != nil {
+		t.Fatalf("register line: %v", err)
 	}
 
 	for name, tc := range map[string]struct {
 		key string
 		raw string
 	}{
-		"sprite without asset":    {"sprite.Sprite", `{"style":{}}`},
-		"text without font":       {"sprite.Text", `{"textSize":12}`},
-		"primitive without shape": {"sprite.Primitive", `{"rect":{"x":1,"y":1}}`},
+		"sprite without asset":   {"sprite.Sprite", `{"style":{}}`},
+		"text without font":      {"sprite.Text", `{"textSize":12}`},
+		"rectangle without size": {"primitive.Rectangle", `{}`},
+		"ellipse without radii":  {"primitive.Ellipse", `{}`},
+		"line without endpoints": {"primitive.Line", `{}`},
 	} {
 		f := File{Key: "root", Components: []FileComponent{{Type: tc.key, Value: []byte(tc.raw)}}}
 		_, err := f.Open(reg)

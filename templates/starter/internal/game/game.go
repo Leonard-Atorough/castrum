@@ -10,6 +10,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
@@ -33,7 +34,7 @@ func New() (*castrum.Game, error) {
 
 	player, err := g.World().NewEntity(
 		core.Transform{},
-		sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 48, Y: 48},
+		primitive.Rectangle{Size: geom.Vector2{X: 48, Y: 48},
 			Style: sprite.Style{Color: &color.RGBA{R: 80, G: 180, B: 240, A: 255}}},
 	)
 	if err != nil {

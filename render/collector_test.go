@@ -18,6 +18,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/signal"
 	"github.com/Leonard-Atorough/castrum/sprite"
 	"golang.org/x/image/font/gofont/gobold"
@@ -122,8 +123,12 @@ func checkFrameOrder(t *testing.T, frame Frame) {
 			count = len(frame.Textures)
 		case BucketText:
 			count = len(frame.Texts)
-		case BucketShape:
-			count = len(frame.Shapes)
+		case BucketRectangle:
+			count = len(frame.Rectangles)
+		case BucketEllipse:
+			count = len(frame.Ellipses)
+		case BucketLine:
+			count = len(frame.Lines)
 		default:
 			t.Fatalf("unknown bucket in order key %+v", key)
 		}
@@ -133,7 +138,7 @@ func checkFrameOrder(t *testing.T, frame Frame) {
 		}
 		seen[id] = true
 	}
-	if len(seen) != len(frame.Textures)+len(frame.Texts)+len(frame.Shapes) {
+	if len(seen) != len(frame.Textures)+len(frame.Texts)+len(frame.Rectangles)+len(frame.Ellipses)+len(frame.Lines) {
 		t.Fatalf("order does not reference every item: %+v", frame)
 	}
 }
@@ -179,27 +184,31 @@ func TestCollectOrder(t *testing.T) {
 		}},
 	})
 	s.add(sprite.Sprite{Asset: "tex.png"}, testTransform(0, 0))
-	s.add(sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
+	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}}, testTransform(0, 0))
+	s.add(primitive.Line{To: geom.Vector2{X: 1}}, testTransform(0, 0))
 	s.add(sprite.Text{Asset: "font.ttf", Text: "tie", TextSize: 12}, testTransform(0, 0))
 	s.add(testAnimator(t), testTransform(0, 0))
-	s.add(sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 2, Y: 2},
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2},
 		Style: sprite.Style{Layer: 1, SortOrder: -1}}, testTransform(0, -10))
-	s.add(sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 2, Y: 2},
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2},
 		Style: sprite.Style{SortOrder: -1}}, testTransform(0, 10))
-	s.add(sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 2, Y: 2}}, testTransform(0, -1))
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, -1))
 	animate(t, s, 1, time.Millisecond)
 
 	frame, _ := s.collect(1)
 	checkFrameOrder(t, frame)
 	want := []OrderKey{
-		{SortOrder: -1, WorldY: 10, Bucket: BucketShape},
-		{WorldY: -1, Bucket: BucketShape},
+		{SortOrder: -1, WorldY: 10, Bucket: BucketRectangle},
+		{WorldY: -1, Bucket: BucketRectangle},
 		{Bucket: BucketTexture, Index: 0},
-		{Bucket: BucketShape, Index: 0},
+		{Bucket: BucketRectangle, Index: 0},
+		{Bucket: BucketEllipse, Index: 0},
+		{Bucket: BucketLine, Index: 0},
 		{Bucket: BucketText, Index: 0},
 		{Bucket: BucketTexture},
 		{Bucket: BucketTexture},
-		{Layer: 1, SortOrder: -1, WorldY: -10, Bucket: BucketShape},
+		{Layer: 1, SortOrder: -1, WorldY: -10, Bucket: BucketRectangle},
 	}
 	if len(frame.Order) != len(want) {
 		t.Fatalf("order = %+v, want %+v", frame.Order, want)
@@ -211,8 +220,8 @@ func TestCollectOrder(t *testing.T) {
 			t.Errorf("order[%d] = %+v, want %+v", i, frame.Order[i], want[i])
 		}
 	}
-	if frame.Textures[frame.Order[5].Index].Rect != image.Rect(0, 0, 2, 2) ||
-		frame.Textures[frame.Order[6].Index].Rect != image.Rect(2, 2, 4, 4) {
+	if frame.Textures[frame.Order[7].Index].Rect != image.Rect(0, 0, 2, 2) ||
+		frame.Textures[frame.Order[8].Index].Rect != image.Rect(2, 2, 4, 4) {
 		t.Errorf("animation track order = %+v", frame.Textures)
 	}
 }
@@ -267,26 +276,43 @@ func TestCollectText(t *testing.T) {
 func TestCollectShapes(t *testing.T) {
 	s := newCollectorScene(t, nil)
 	tint := color.RGBA{R: 20, G: 40, B: 60, A: 128}
-	s.add(sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 4, Y: 8}}, testTransform(0, 0))
-	s.add(sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 3, Y: 5}, Style: sprite.Style{
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 4, Y: 8}}, testTransform(0, 0))
+	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 3, Y: 5}, Style: sprite.Style{
 		Color: &tint, Outline: true, StrokeWidth: 2,
 	}}, testTransform(0, 1))
-	s.add(sprite.Primitive{Shape: sprite.ShapeLine, From: geom.Vector2{X: -20}, To: geom.Vector2{X: -10},
+	s.add(primitive.Line{From: geom.Vector2{X: -20}, To: geom.Vector2{X: -10},
 		Style: sprite.Style{StrokeWidth: 4}}, testTransform(62, 2))
 	frame, _ := s.collect(1)
-	if len(frame.Shapes) != 3 {
-		t.Fatalf("shapes = %+v", frame.Shapes)
+	if len(frame.Rectangles) != 1 || len(frame.Ellipses) != 1 || len(frame.Lines) != 1 {
+		t.Fatalf("shapes = %+v", frame)
 	}
-	if got := frame.Shapes[frame.Order[0].Index]; got.Shape != (sprite.RectShape{Size: geom.Vector2{X: 4, Y: 8}}) || got.Color != color.Black || got.Outline {
+	if got := frame.Rectangles[frame.Order[0].Index]; got.Size != (geom.Vector2{X: 4, Y: 8}) || got.Style.Color != (color.RGBA{A: 255}) || got.Style.Outline {
 		t.Errorf("rectangle = %+v", got)
 	}
 	tint.R = 1
-	if got := frame.Shapes[frame.Order[1].Index]; got.Shape != (sprite.CircleShape{Radii: geom.Vector2{X: 3, Y: 5}}) ||
-		got.Color != (color.RGBA{R: 20, G: 40, B: 60, A: 128}) || !got.Outline || got.StrokeWidth != 2 {
+	if got := frame.Ellipses[frame.Order[1].Index]; got.Radii != (geom.Vector2{X: 3, Y: 5}) ||
+		got.Style.Color != (color.RGBA{R: 20, G: 40, B: 60, A: 128}) || !got.Style.Outline || got.Style.StrokeWidth != 2 {
 		t.Errorf("circle = %+v", got)
 	}
-	if got := frame.Shapes[frame.Order[2].Index]; got.Shape != (sprite.LineShape{From: geom.Vector2{X: -20}, To: geom.Vector2{X: -10}}) || got.StrokeWidth != 4 {
+	if got := frame.Lines[frame.Order[2].Index]; got.From != (geom.Vector2{X: -20}) || got.To != (geom.Vector2{X: -10}) || got.Style.StrokeWidth != 4 {
 		t.Errorf("offset line = %+v", got)
+	}
+}
+
+func TestCollectMultipleShapeComponents(t *testing.T) {
+	s := newCollectorScene(t, nil)
+	if _, err := s.world.NewEntity(
+		primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}},
+		primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}},
+		primitive.Line{To: geom.Vector2{X: 1}},
+		testTransform(0, 0), core.PrevTransform{Scale: geom.Vector2{X: 1, Y: 1}},
+	); err != nil {
+		t.Fatal(err)
+	}
+	frame, _ := s.collect(1)
+	checkFrameOrder(t, frame)
+	if len(frame.Rectangles) != 1 || len(frame.Ellipses) != 1 || len(frame.Lines) != 1 {
+		t.Fatalf("multiple shapes = %+v", frame)
 	}
 }
 
@@ -297,8 +323,9 @@ func TestCollectHiddenAndEmpty(t *testing.T) {
 	s.add(sprite.Text{Asset: "missing.ttf", TextSize: 12}, testTransform(0, 0))
 	s.add(sprite.Text{Text: "no font", TextSize: 12}, testTransform(0, 0))
 	s.add(sprite.Text{Asset: "missing.ttf", Text: "hidden", TextSize: 12, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
-	s.add(sprite.Primitive{}, testTransform(0, 0))
-	s.add(sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
+	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
+	s.add(primitive.Line{To: geom.Vector2{X: 1}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
 	animator := testAnimator(t)
 	animator.Style.Hidden = true
 	s.add(animator, testTransform(0, 0))
@@ -369,22 +396,22 @@ func TestCollectTextureCulling(t *testing.T) {
 func TestCollectShapeCulling(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		shape     sprite.Primitive
+		shape     primitive.Rectangle
 		transform core.Transform
 		visible   bool
 	}{
-		{"scaled rectangle", sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 40, Y: 10}},
+		{"scaled rectangle", primitive.Rectangle{Size: geom.Vector2{X: 40, Y: 10}},
 			core.Transform{Position: geom.Vector2{X: 58}, Scale: geom.Vector2{X: 0.5, Y: 1}}, true},
-		{"outline touching", sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Outline: true, StrokeWidth: 4}},
+		{"outline touching", primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Outline: true, StrokeWidth: 4}},
 			testTransform(53, 0), true},
-		{"outline outside", sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Outline: true, StrokeWidth: 4}},
+		{"outline outside", primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Outline: true, StrokeWidth: 4}},
 			testTransform(53.1, 0), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newCollectorScene(t, nil)
 			s.add(tc.shape, tc.transform)
 			frame, _ := s.collect(1)
-			if got := len(frame.Shapes) == 1; got != tc.visible {
+			if got := len(frame.Rectangles) == 1; got != tc.visible {
 				t.Fatalf("visible = %v, want %v", got, tc.visible)
 			}
 		})
@@ -416,9 +443,9 @@ func TestCollectResourcesAndRecovery(t *testing.T) {
 	})
 	t.Run("missing loader", func(t *testing.T) {
 		s := newCollectorScene(t, nil)
-		s.add(sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
+		s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
 		frame, _ := s.collect(1)
-		if len(frame.Shapes) != 1 {
+		if len(frame.Rectangles) != 1 {
 			t.Fatalf("loaderless shape = %+v", frame)
 		}
 		s.add(sprite.Sprite{Asset: "tex.png"}, testTransform(0, 0))
@@ -429,25 +456,25 @@ func TestCollectResourcesAndRecovery(t *testing.T) {
 	})
 	t.Run("failure, recovery and removal", func(t *testing.T) {
 		s := newCollectorScene(t, testLoader(t, collectorFiles(t), asset.CacheReuse))
-		s.add(sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
+		s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
 		text := s.add(sprite.Text{Asset: "missing.ttf", Text: "hello", TextSize: 12}, testTransform(0, 0))
 		frame, camera, err := s.collector.Collect(s.ctx, 1)
 		if err == nil || !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "missing.ttf") ||
-			len(frame.Order) != 0 || len(frame.Shapes) != 0 || camera.Framed() {
+			len(frame.Order) != 0 || len(frame.Rectangles) != 0 || camera.Framed() {
 			t.Fatalf("frame %+v, camera %+v, error %v", frame, camera, err)
 		}
 		if err := text.SetComponent(s.world, sprite.Text{Asset: "font.ttf", Text: "hello", TextSize: 12}); err != nil {
 			t.Fatal(err)
 		}
 		frame, _ = s.collect(1)
-		if len(frame.Shapes) != 1 || len(frame.Texts) != 1 {
+		if len(frame.Rectangles) != 1 || len(frame.Texts) != 1 {
 			t.Fatalf("recovered frame = %+v", frame)
 		}
 		if err := s.world.DestroyEntity(text); err != nil {
 			t.Fatal(err)
 		}
 		frame, _ = s.collect(1)
-		if len(frame.Shapes) != 1 || len(frame.Texts) != 0 {
+		if len(frame.Rectangles) != 1 || len(frame.Texts) != 0 {
 			t.Fatalf("removed text remains: %+v", frame)
 		}
 	})
@@ -632,7 +659,7 @@ func FuzzCollectorCulling(f *testing.F) {
 		scale := geom.Vector2{X: float64(sx) / 4, Y: float64(sy) / 4}
 		rotation := float64(angle) * math.Pi / 180
 		s := newCollectorScene(t, nil)
-		s.add(sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 20, Y: 10}},
+		s.add(primitive.Rectangle{Size: geom.Vector2{X: 20, Y: 10}},
 			core.Transform{Position: geom.Vector2{X: float64(x), Y: float64(y)}, Scale: scale, Rotation: rotation})
 		frame, _ := s.collect(1)
 
@@ -648,7 +675,7 @@ func FuzzCollectorCulling(f *testing.F) {
 				break
 			}
 		}
-		if intersects && len(frame.Shapes) != 1 {
+		if intersects && len(frame.Rectangles) != 1 {
 			t.Fatalf("intersecting rectangle was culled: position (%d, %d), scale %v, rotation %v", x, y, scale, rotation)
 		}
 	})

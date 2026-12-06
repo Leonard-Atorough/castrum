@@ -19,6 +19,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
@@ -91,7 +92,7 @@ func run() error {
 		core.Transform{
 			Position: geom.Vector2{X: screenW / 2, Y: screenH / 2},
 		},
-		sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 64, Y: 96},
+		primitive.Rectangle{Size: geom.Vector2{X: 64, Y: 96},
 			Style: sprite.Style{Color: &color.RGBA{G: 200}}},
 	)
 	if err != nil {
@@ -101,7 +102,7 @@ func run() error {
 		core.Transform{
 			Position: geom.Vector2{X: screenW / 2, Y: screenH / 2},
 		},
-		sprite.Primitive{Shape: sprite.ShapeLine, To: geom.Vector2{X: 0, Y: -barrelLen},
+		primitive.Line{To: geom.Vector2{X: 0, Y: -barrelLen},
 			Style: sprite.Style{Outline: true, StrokeWidth: barrelWidth, Color: &color.RGBA{R: 120, A: 255}}},
 	)
 	if err != nil {
@@ -115,7 +116,7 @@ func run() error {
 				core.Transform{
 					Position: pos,
 				},
-				sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: circleRadii, Y: circleRadii},
+				primitive.Ellipse{Radii: geom.Vector2{X: circleRadii, Y: circleRadii},
 					Style: sprite.Style{Color: &color.RGBA{R: 255}}},
 			); err != nil {
 				return err

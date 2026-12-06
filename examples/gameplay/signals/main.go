@@ -41,6 +41,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/gametime"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/signal"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
@@ -294,14 +295,14 @@ func (s *sequence) flashColor() *color.RGBA {
 	return runningColor
 }
 
-func barSprite(fill *color.RGBA) sprite.Primitive {
-	return sprite.Primitive{
-		Shape: sprite.ShapeRect, Rect: geom.Vector2{X: injectorW, Y: injectorH},
+func barSprite(fill *color.RGBA) primitive.Rectangle {
+	return primitive.Rectangle{
+		Size:  geom.Vector2{X: injectorW, Y: injectorH},
 		Style: sprite.Style{Color: fill},
 	}
 }
 
-func coreSprite(size float64, fill *color.RGBA) sprite.Primitive {
-	return sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: size, Y: size},
+func coreSprite(size float64, fill *color.RGBA) primitive.Rectangle {
+	return primitive.Rectangle{Size: geom.Vector2{X: size, Y: size},
 		Style: sprite.Style{Color: fill}}
 }

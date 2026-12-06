@@ -12,6 +12,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
@@ -29,7 +30,9 @@ type Collector struct {
 	cache      derivedCache
 	frame      Frame
 	images     *core.Query3[sprite.Sprite, core.Transform, core.PrevTransform]
-	primitives *core.Query3[sprite.Primitive, core.Transform, core.PrevTransform]
+	rectangles *core.Query3[primitive.Rectangle, core.Transform, core.PrevTransform]
+	ellipses   *core.Query3[primitive.Ellipse, core.Transform, core.PrevTransform]
+	lines      *core.Query3[primitive.Line, core.Transform, core.PrevTransform]
 	texts      *core.Query3[sprite.Text, core.Transform, core.PrevTransform]
 	animators  *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
 }
@@ -45,7 +48,13 @@ func NewCollector(world *core.World) *Collector {
 		images: visibleQuery(world, func(s sprite.Sprite) bool {
 			return !hidden(s.Style)
 		}),
-		primitives: visibleQuery(world, func(p sprite.Primitive) bool {
+		rectangles: visibleQuery(world, func(p primitive.Rectangle) bool {
+			return !hidden(p.Style)
+		}),
+		ellipses: visibleQuery(world, func(p primitive.Ellipse) bool {
+			return !hidden(p.Style)
+		}),
+		lines: visibleQuery(world, func(p primitive.Line) bool {
 			return !hidden(p.Style)
 		}),
 		texts: visibleQuery(world, func(x sprite.Text) bool {
@@ -69,7 +78,7 @@ func NewCollector(world *core.World) *Collector {
 // missing primary camera returns an empty frame and an unframed camera; assets
 // require a loader only when needed.
 // Items are ordered by layer, sort order, and world Y. Ties preserve class
-// order: sprites, primitives, text, then animators.
+// order: sprites, rectangles, ellipses, lines, text, then animators.
 // Collect returns an error if camera, resource, asset, or animation resolution
 // fails; in that case, the returned frame and camera are zero values.
 func (c *Collector) Collect(ctx *core.Context, alpha float64) (Frame, Camera, error) {
@@ -95,9 +104,7 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (Frame, Camera, er
 	if err := c.collectImage(cullRect, alpha); err != nil {
 		return Frame{}, Camera{}, err
 	}
-	if err := c.collectPrimitive(cullRect, alpha); err != nil {
-		return Frame{}, Camera{}, err
-	}
+	c.collectShapes(cullRect, alpha)
 	if err := c.collectText(cullRect, alpha); err != nil {
 		return Frame{}, Camera{}, err
 	}
@@ -170,35 +177,49 @@ func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 	return nil
 }
 
-func (c *Collector) collectPrimitive(cull geom.Rect, alpha float64) error {
-	for _, row := range c.primitives.Execute() {
-		prim, tr, prev := *row.A, *row.B, *row.C
-		if prim.Shape == sprite.ShapeNone {
+func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
+	for _, row := range c.rectangles.Execute() {
+		rect := *row.A
+		t := interpolated(*row.C, *row.B, alpha)
+		size := geom.Vector2{X: rect.Size.X * t.Scale.X, Y: rect.Size.Y * t.Scale.Y}
+		if !visibleShape(t, size, geom.Vector2{}, shapeExpand(rect.Style, false), cull) {
 			continue
 		}
-
-		t := interpolated(prev, tr, alpha)
-
-		offset, size, expand, shape := resolvePrimitiveBounds(prim, t.Scale)
-		if shape == nil {
-			continue
-		}
-
-		if !visibleShape(t, size, offset, expand, cull) {
-			continue
-		}
-
-		idx := len(c.frame.Shapes)
-		c.frame.Shapes = append(c.frame.Shapes, ShapeItem{
-			Transform: t, Shape: shape, Color: styleTint(prim.Style.Color, color.Black), Outline: prim.Style.Outline,
-			StrokeWidth: prim.Style.StrokeWidth,
+		idx := len(c.frame.Rectangles)
+		c.frame.Rectangles = append(c.frame.Rectangles, RectangleItem{
+			Transform: t, Size: rect.Size, Style: snapshotShapeStyle(rect.Style),
 		})
-		c.frame.Order = append(c.frame.Order, OrderKey{
-			Layer: prim.Style.Layer, SortOrder: prim.Style.SortOrder, WorldY: t.Pos.Y,
-			Bucket: BucketShape, Index: uint32(idx),
-		})
+		c.frame.Order = append(c.frame.Order, shapeOrder(rect.Style, t, BucketRectangle, idx))
 	}
-	return nil
+	for _, row := range c.ellipses.Execute() {
+		ellipse := *row.A
+		t := interpolated(*row.C, *row.B, alpha)
+		size := geom.Vector2{X: 2 * ellipse.Radii.X * t.Scale.X, Y: 2 * ellipse.Radii.Y * t.Scale.Y}
+		if !visibleShape(t, size, geom.Vector2{}, shapeExpand(ellipse.Style, false), cull) {
+			continue
+		}
+		idx := len(c.frame.Ellipses)
+		c.frame.Ellipses = append(c.frame.Ellipses, EllipseItem{
+			Transform: t, Radii: ellipse.Radii, Style: snapshotShapeStyle(ellipse.Style),
+		})
+		c.frame.Order = append(c.frame.Order, shapeOrder(ellipse.Style, t, BucketEllipse, idx))
+	}
+	for _, row := range c.lines.Execute() {
+		line := *row.A
+		t := interpolated(*row.C, *row.B, alpha)
+		bounds := geom.Segment{
+			Start: geom.Vector2{X: line.From.X * t.Scale.X, Y: line.From.Y * t.Scale.Y},
+			End:   geom.Vector2{X: line.To.X * t.Scale.X, Y: line.To.Y * t.Scale.Y},
+		}.BoundingBox()
+		if !visibleShape(t, bounds.Size(), bounds.Center(), shapeExpand(line.Style, true), cull) {
+			continue
+		}
+		idx := len(c.frame.Lines)
+		c.frame.Lines = append(c.frame.Lines, LineItem{
+			Transform: t, From: line.From, To: line.To, Style: snapshotShapeStyle(line.Style),
+		})
+		c.frame.Order = append(c.frame.Order, shapeOrder(line.Style, t, BucketLine, idx))
+	}
 }
 
 func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha float64) error {
@@ -365,30 +386,23 @@ func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C
 		})
 }
 
-func resolvePrimitiveBounds(p sprite.Primitive, scale geom.Vector2) (offset, size geom.Vector2,
-	expand float64, shape sprite.DrawShape) {
-	switch p.Shape {
-	case sprite.ShapeRect:
-		shape = sprite.RectShape{Size: p.Rect}
-		size = geom.Vector2{X: p.Rect.X * scale.X, Y: p.Rect.Y * scale.Y}
-	case sprite.ShapeCircle:
-		shape = sprite.CircleShape{Radii: p.Radii}
-		size = geom.Vector2{X: 2 * p.Radii.X * scale.X, Y: 2 * p.Radii.Y * scale.Y}
-	case sprite.ShapeLine:
-		shape = sprite.LineShape{From: p.From, To: p.To}
-		bounds := geom.Segment{
-			Start: geom.Vector2{X: p.From.X * scale.X, Y: p.From.Y * scale.Y},
-			End:   geom.Vector2{X: p.To.X * scale.X, Y: p.To.Y * scale.Y},
-		}.BoundingBox()
-		offset, size = bounds.Center(), bounds.Size()
-	default:
-		return geom.Vector2{}, geom.Vector2{}, 0, nil
+func shapeExpand(style sprite.Style, line bool) float64 {
+	if line || style.Outline {
+		return style.StrokeWidth / 2
 	}
+	return 0
+}
 
-	if p.Style.Outline || p.Shape == sprite.ShapeLine {
-		expand = p.Style.StrokeWidth / 2
+func snapshotShapeStyle(style sprite.Style) ShapeStyle {
+	clr := color.RGBA{A: 255}
+	if style.Color != nil {
+		clr = *style.Color
 	}
-	return offset, size, expand, shape
+	return ShapeStyle{Color: clr, Outline: style.Outline, StrokeWidth: style.StrokeWidth}
+}
+
+func shapeOrder(style sprite.Style, t ItemTransform, bucket uint8, index int) OrderKey {
+	return OrderKey{Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.Pos.Y, Bucket: bucket, Index: uint32(index)}
 }
 
 func interpolated(prev core.PrevTransform, tr core.Transform, alpha float64) ItemTransform {

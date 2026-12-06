@@ -21,6 +21,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
@@ -110,28 +111,27 @@ func run() error {
 		for y := 0; y <= levelH; y += gridStep {
 			if _, err := g.World().NewEntity(
 				core.Transform{Position: geom.Vector2{X: float64(x), Y: float64(y)}},
-				sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: dotRadius, Y: dotRadius},
+				primitive.Ellipse{Radii: geom.Vector2{X: dotRadius, Y: dotRadius},
 					Style: sprite.Style{Color: dotColor, SortOrder: -1}},
 			); err != nil {
 				return err
 			}
 		}
 	}
-	edges := []sprite.Primitive{
-		{Shape: sprite.ShapeLine, From: geom.Vector2{}, To: geom.Vector2{X: levelW}}, // top
-		{Shape: sprite.ShapeLine, From: geom.Vector2{}, To: geom.Vector2{X: levelW}}, // bottom
-		{Shape: sprite.ShapeLine, From: geom.Vector2{}, To: geom.Vector2{Y: levelH}}, // left
-		{Shape: sprite.ShapeLine, From: geom.Vector2{}, To: geom.Vector2{Y: levelH}}, // right
+	edges := []primitive.Line{
+		{To: geom.Vector2{X: levelW}}, // top
+		{To: geom.Vector2{X: levelW}}, // bottom
+		{To: geom.Vector2{Y: levelH}}, // left
+		{To: geom.Vector2{Y: levelH}}, // right
 	}
 	for i, pos := range []geom.Vector2{
 		{X: 0, Y: 0}, {X: 0, Y: levelH}, {X: 0, Y: 0}, {X: levelW, Y: 0},
 	} {
+		edge := edges[i]
+		edge.Style = sprite.Style{Outline: true, StrokeWidth: edgeWidth, Color: edgeColor}
 		if _, err := g.World().NewEntity(
 			core.Transform{Position: pos},
-			sprite.Primitive{
-				Shape: edges[i].Shape, From: edges[i].From, To: edges[i].To,
-				Style: sprite.Style{Outline: true, StrokeWidth: edgeWidth, Color: edgeColor},
-			},
+			edge,
 		); err != nil {
 			return err
 		}

@@ -28,6 +28,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
@@ -110,14 +111,14 @@ func run() error {
 	}
 
 	if _, err := g.World().NewEntity(
-		sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 12, Y: 12},
+		primitive.Ellipse{Radii: geom.Vector2{X: 12, Y: 12},
 			Style: sprite.Style{Color: &color.RGBA{R: 255, G: 200, B: 80, A: 255}}},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: screenH / 2}},
 	); err != nil {
 		return err
 	}
 	inner, err := g.World().NewEntity(
-		sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 20, Y: 20},
+		primitive.Ellipse{Radii: geom.Vector2{X: 20, Y: 20},
 			Style: sprite.Style{Color: &color.RGBA{R: 120, G: 220, B: 120, A: 255}}},
 		core.Transform{},
 	)
@@ -125,7 +126,7 @@ func run() error {
 		return err
 	}
 	outer, err := g.World().NewEntity(
-		sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 32, Y: 32},
+		primitive.Ellipse{Radii: geom.Vector2{X: 32, Y: 32},
 			Style: sprite.Style{Color: &color.RGBA{R: 120, G: 160, B: 220, A: 255}}},
 		core.Transform{},
 	)

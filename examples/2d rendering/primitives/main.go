@@ -9,6 +9,7 @@
 package main
 
 import (
+	"fmt"
 	"image/color"
 
 	"github.com/Leonard-Atorough/castrum"
@@ -16,6 +17,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/debug"
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
@@ -30,7 +32,7 @@ const (
 )
 
 type cell struct {
-	s     sprite.Primitive
+	s     any
 	scale geom.Vector2
 	spin  bool
 }
@@ -70,37 +72,37 @@ func newGame() (*castrum.Game, error) {
 		{
 			color: &color.RGBA{G: 100, A: 128},
 			cells: []cell{
-				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}}},
-				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
-				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}}, spin: true},
-				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}}, scale: stretch},
-				{s: sprite.Primitive{Shape: sprite.ShapeRect, Rect: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Color: &color.RGBA{G: 50, A: 64}}}},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}}},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}}, spin: true},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}}, scale: stretch},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Color: &color.RGBA{G: 50, A: 64}}}},
 			},
 		},
 		{
 			color: &color.RGBA{R: 110, A: 128},
 			cells: []cell{
-				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}}},
-				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}}},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
 				// Unequal radii make an ellipse.
-				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 80, Y: 50}}, spin: true},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 80, Y: 50}}, spin: true},
 				// Stretched by transform.
-				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}}, scale: stretch},
-				{s: sprite.Primitive{Shape: sprite.ShapeCircle, Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Color: &color.RGBA{R: 55, A: 64}}}},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}}, scale: stretch},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Color: &color.RGBA{R: 55, A: 64}}}},
 			},
 		},
 		{
 			color: &color.RGBA{B: 110, A: 128},
 			cells: []cell{
 				// A zero From anchors the segment at the position.
-				{s: sprite.Primitive{Shape: sprite.ShapeLine, To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
+				{s: primitive.Line{To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
 				// Symmetric endpoints pivot at the segment's middle.
-				{s: sprite.Primitive{Shape: sprite.ShapeLine, From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
+				{s: primitive.Line{From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
 				// The anchored line spins around its endpoint.
-				{s: sprite.Primitive{Shape: sprite.ShapeLine, To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, spin: true},
+				{s: primitive.Line{To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, spin: true},
 				// Scale tilts a diagonal segment into a new slope.
-				{s: sprite.Primitive{Shape: sprite.ShapeLine, From: geom.Vector2{X: -40, Y: -40}, To: geom.Vector2{X: 40, Y: 40}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, scale: stretch},
-				{s: sprite.Primitive{Shape: sprite.ShapeLine, From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4, Color: &color.RGBA{B: 55, A: 64}}}},
+				{s: primitive.Line{From: geom.Vector2{X: -40, Y: -40}, To: geom.Vector2{X: 40, Y: 40}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, scale: stretch},
+				{s: primitive.Line{From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4, Color: &color.RGBA{B: 55, A: 64}}}},
 			},
 		},
 	}
@@ -108,9 +110,24 @@ func newGame() (*castrum.Game, error) {
 	var spinners []core.Entity
 	for r, row := range spectrum {
 		for c, variant := range row.cells {
-			// Set row color if none.
-			if variant.s.Style.Color == nil {
-				variant.s.Style.Color = row.color
+			switch shape := variant.s.(type) {
+			case primitive.Rectangle:
+				if shape.Style.Color == nil {
+					shape.Style.Color = row.color
+				}
+				variant.s = shape
+			case primitive.Ellipse:
+				if shape.Style.Color == nil {
+					shape.Style.Color = row.color
+				}
+				variant.s = shape
+			case primitive.Line:
+				if shape.Style.Color == nil {
+					shape.Style.Color = row.color
+				}
+				variant.s = shape
+			default:
+				return nil, fmt.Errorf("unknown example shape %T", variant.s)
 			}
 			position := geom.Vector2{X: float64(cellX0 + c*cellDX), Y: float64(rowY0 + r*rowDY)}
 			sprite, err := g.World().NewEntity(

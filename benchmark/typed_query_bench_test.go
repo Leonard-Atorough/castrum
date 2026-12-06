@@ -5,7 +5,7 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
-	spr "github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/primitive"
 )
 
 // BenchmarkTypedQuery2 iterates a typed two-component query over n entities,
@@ -17,12 +17,12 @@ func BenchmarkTypedQuery2(b *testing.B) {
 			for range n {
 				if _, err := world.NewEntity(
 					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
-					spr.Primitive{Shape: spr.ShapeCircle, Radii: geom.Vector2{X: 2, Y: 2}},
+					primitive.Ellipse{Radii: geom.Vector2{X: 2, Y: 2}},
 				); err != nil {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery2[core.Transform, spr.Primitive](world)
+			query := core.NewQuery2[core.Transform, primitive.Ellipse](world)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -43,12 +43,12 @@ func BenchmarkTypedQuery2Write(b *testing.B) {
 			for range n {
 				if _, err := world.NewEntity(
 					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
-					spr.Primitive{Shape: spr.ShapeCircle, Radii: geom.Vector2{X: 2, Y: 2}},
+					primitive.Ellipse{Radii: geom.Vector2{X: 2, Y: 2}},
 				); err != nil {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery2[core.Transform, spr.Primitive](world)
+			query := core.NewQuery2[core.Transform, primitive.Ellipse](world)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -70,17 +70,17 @@ func BenchmarkQuery2Write(b *testing.B) {
 			for range n {
 				if _, err := world.NewEntity(
 					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
-					spr.Primitive{Shape: spr.ShapeCircle, Radii: geom.Vector2{X: 2, Y: 2}},
+					primitive.Ellipse{Radii: geom.Vector2{X: 2, Y: 2}},
 				); err != nil {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery(world).Require(core.Transform{}, spr.Primitive{})
+			query := core.NewQuery(world).Require(core.Transform{}, primitive.Ellipse{})
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
 				for e := range query.Execute() {
-					p, _ := e.Component[spr.Primitive]()
+					p, _ := e.Component[primitive.Ellipse]()
 					e.ComponentPtr[core.Transform]().Position.X += p.Radii.X
 				}
 			}
@@ -97,13 +97,13 @@ func BenchmarkTypedQuery3(b *testing.B) {
 			for range n {
 				if _, err := world.NewEntity(
 					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
-					spr.Primitive{Shape: spr.ShapeCircle, Radii: geom.Vector2{X: 2, Y: 2}},
+					primitive.Ellipse{Radii: geom.Vector2{X: 2, Y: 2}},
 					benchTag{},
 				); err != nil {
 					b.Fatal(err)
 				}
 			}
-			query := core.NewQuery3[core.Transform, spr.Primitive, benchTag](world)
+			query := core.NewQuery3[core.Transform, primitive.Ellipse, benchTag](world)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {

@@ -8,7 +8,6 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/render"
-	"github.com/Leonard-Atorough/castrum/sprite"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -55,8 +54,22 @@ func (r *EngineRenderer) Render(frame *render.Frame, camera render.Camera, targe
 			err = r.drawTexture(screen.Image, view, frame.Textures[key.Index])
 		case render.BucketText:
 			err = r.drawText(screen.Image, view, frame.Texts[key.Index])
-		case render.BucketShape:
-			err = r.drawShape(screen.Image, view, zoom, frame.Shapes[key.Index])
+		case render.BucketRectangle:
+			item := frame.Rectangles[key.Index]
+			transform := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale).Concat(view)
+			path := rectangleScreenPath(item.Size, transform)
+			fillOrStroke(screen.Image, &path, item.Style.Color, item.Style.Outline, item.Style.StrokeWidth*zoom)
+		case render.BucketEllipse:
+			item := frame.Ellipses[key.Index]
+			transform := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale).Concat(view)
+			path := ellipseScreenPath(item.Radii, transform)
+			fillOrStroke(screen.Image, &path, item.Style.Color, item.Style.Outline, item.Style.StrokeWidth*zoom)
+		case render.BucketLine:
+			item := frame.Lines[key.Index]
+			transform := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale).Concat(view)
+			from, to := transform.MapPoint(item.From), transform.MapPoint(item.To)
+			vector.StrokeLine(screen.Image, float32(from.X), float32(from.Y),
+				float32(to.X), float32(to.Y), float32(item.Style.StrokeWidth*zoom), item.Style.Color, true)
 		default:
 			err = fmt.Errorf("ebitrun: render: unknown bucket %d", key.Bucket)
 		}
@@ -127,46 +140,27 @@ func (r *EngineRenderer) drawText(target *ebiten.Image, view geom.Transformation
 	return nil
 }
 
-func (r *EngineRenderer) drawShape(target *ebiten.Image, view geom.Transformation2D, zoom float64, item render.ShapeItem) error {
-	screen := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale).Concat(view)
-
-	if line, ok := item.Shape.(sprite.LineShape); ok {
-		from := screen.MapPoint(line.From)
-		to := screen.MapPoint(line.To)
-		vector.StrokeLine(target, float32(from.X), float32(from.Y),
-			float32(to.X), float32(to.Y), float32(item.StrokeWidth*zoom), item.Color, true)
-		return nil
-	}
-
-	path, ok := shapeScreenPath(item.Shape, screen)
-	if !ok {
-		return fmt.Errorf("ebitrun: render: unknown shape type: %T", item.Shape)
-	}
-	fillOrStroke(target, &path, item.Color, item.Outline, item.StrokeWidth*zoom)
-	return nil
-}
-
-func shapeScreenPath(shape sprite.DrawShape, screen geom.Transformation2D) (vector.Path, bool) {
+func rectangleScreenPath(size geom.Vector2, screen geom.Transformation2D) vector.Path {
 	var local vector.Path
-	switch shape := shape.(type) {
-	case sprite.RectShape:
-		hw, hh := shape.Size.X/2, shape.Size.Y/2
-		local.MoveTo(float32(-hw), float32(-hh))
-		local.LineTo(float32(hw), float32(-hh))
-		local.LineTo(float32(hw), float32(hh))
-		local.LineTo(float32(-hw), float32(hh))
-		local.Close()
-	case sprite.CircleShape:
-		local.Arc(0, 0, 1, 0, 2*math.Pi, vector.Clockwise)
-		local.Close()
-		screen = geom.Identity().Scale(shape.Radii).Concat(screen)
-	default:
-		return vector.Path{}, false
-	}
-
+	hw, hh := size.X/2, size.Y/2
+	local.MoveTo(float32(-hw), float32(-hh))
+	local.LineTo(float32(hw), float32(-hh))
+	local.LineTo(float32(hw), float32(hh))
+	local.LineTo(float32(-hw), float32(hh))
+	local.Close()
 	var path vector.Path
 	path.AddPath(&local, &vector.AddPathOptions{GeoM: GeoM(screen)})
-	return path, true
+	return path
+}
+
+func ellipseScreenPath(radii geom.Vector2, screen geom.Transformation2D) vector.Path {
+	var local vector.Path
+	local.Arc(0, 0, 1, 0, 2*math.Pi, vector.Clockwise)
+	local.Close()
+	screen = geom.Identity().Scale(radii).Concat(screen)
+	var path vector.Path
+	path.AddPath(&local, &vector.AddPathOptions{GeoM: GeoM(screen)})
+	return path
 }
 
 func fillOrStroke(target *ebiten.Image, path *vector.Path, clr color.Color, outline bool, strokeWidth float64) {
