@@ -37,8 +37,8 @@ func TestFromAesprite(t *testing.T) {
 			parse:   FromAespriteArray,
 			empty:   `{"frames": []}`,
 			regions: map[string]asset.SheetRegion{
-				"0": {X: 0, Y: 0, W: 16, H: 24},
-				"1": {X: 16, Y: 0, W: 16, H: 24},
+				"walk 0.aseprite": {X: 0, Y: 0, W: 16, H: 24},
+				"walk 1.aseprite": {X: 16, Y: 0, W: 16, H: 24},
 			},
 		},
 	}
@@ -59,6 +59,25 @@ func TestFromAesprite(t *testing.T) {
 					t.Fatalf("got sheet %#v, want texture %q and regions %#v", got, "sprites/walk.png", tt.regions)
 				}
 			})
+
+			if tt.name == "array" {
+				t.Run("empty filename uses index", func(t *testing.T) {
+					input := strings.Replace(string(data), `"filename": "walk 0.aseprite"`, `"filename": ""`, 1)
+					got, err := tt.parse("sprites/walk.png", strings.NewReader(input))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, ok := got.Regions["0"]; !ok || len(got.Regions) != 2 {
+						t.Fatalf("got regions %#v, want index 0 and the named frame", got.Regions)
+					}
+				})
+				t.Run("duplicate filenames", func(t *testing.T) {
+					input := strings.Replace(string(data), `"filename": "walk 1.aseprite"`, `"filename": "walk 0.aseprite"`, 1)
+					if got, err := tt.parse("sprites/walk.png", strings.NewReader(input)); err == nil || got != nil {
+						t.Fatalf("got sheet %#v and error %v, want nil sheet and error", got, err)
+					}
+				})
+			}
 
 			for _, invalid := range []struct {
 				name    string

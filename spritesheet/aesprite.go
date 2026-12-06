@@ -33,9 +33,11 @@ func FromAespriteJSON(texture asset.ID, data io.Reader) (*asset.Sheet, error) {
 }
 
 // FromAespriteArray creates a sheet from Aseprite JSON Array frame rectangles.
-// Region names are zero-based decimal indices. Texture is a root-relative asset
-// ID; the image is not loaded. Other frame and metadata fields are not retained.
-// Data must contain one JSON value followed only by whitespace.
+// Region names are frame filenames, or zero-based decimal indices when
+// filenames are empty. Duplicate region names return an error. Texture is a
+// root-relative asset ID; the image is not loaded. Other frame and metadata
+// fields are not retained. Data must contain one JSON value followed only by
+// whitespace.
 func FromAespriteArray(texture asset.ID, data io.Reader) (*asset.Sheet, error) {
 	var doc aespriteArray
 	if err := decodeAesprite(data, &doc); err != nil {
@@ -55,6 +57,8 @@ func FromAespriteArray(texture asset.ID, data io.Reader) (*asset.Sheet, error) {
 }
 
 type aespriteFrame struct {
+	// Filename is the exported frame name in JSON Array data.
+	Filename string `json:"filename"`
 	// Frame is the rectangle in the exported sheet.
 	Frame rectJSON `json:"frame"`
 	// Rotated reports whether the frame was rotated.
@@ -130,7 +134,15 @@ func frameRegionsArray(doc aespriteArray) (map[string]asset.SheetRegion, error) 
 			errs = append(errs, err)
 			continue
 		}
-		regions[fmt.Sprintf("%d", i)] = asset.SheetRegion{
+		name := frame.Filename
+		if name == "" {
+			name = fmt.Sprintf("%d", i)
+		}
+		if _, exists := regions[name]; exists {
+			errs = append(errs, fmt.Errorf("frame %d: duplicate region name %q", i, name))
+			continue
+		}
+		regions[name] = asset.SheetRegion{
 			X: frame.Frame.X,
 			Y: frame.Frame.Y,
 			W: frame.Frame.W,
