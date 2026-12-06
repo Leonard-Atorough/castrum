@@ -14,6 +14,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/serialization"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 func newEngineTestRegistry(t *testing.T) *serialization.Registry {
@@ -38,7 +39,7 @@ func TestRegisterEngineMapsComponentKeys(t *testing.T) {
 		TransformKey: reflect.TypeFor[core.Transform](),
 		ColliderKey:  reflect.TypeFor[collision.Collider](),
 		SpriteKey:    reflect.TypeFor[sprite.Sprite](),
-		TextKey:      reflect.TypeFor[sprite.Text](),
+		TextKey:      reflect.TypeFor[text.Text](),
 		RectangleKey: reflect.TypeFor[primitive.Rectangle](),
 		EllipseKey:   reflect.TypeFor[primitive.Ellipse](),
 		LineKey:      reflect.TypeFor[primitive.Line](),
@@ -69,8 +70,8 @@ func TestRegisterEngineComponentRoundTrip(t *testing.T) {
 			Asset: "sprites.json", Region: "player",
 			Style: sprite.Style{Layer: 2, Color: &color.RGBA{R: 100, G: 220, B: 140, A: 255}},
 		}},
-		{TextKey, sprite.Text{
-			Asset: "fonts/go.ttf", Text: "hello, castrum", TextSize: 16,
+		{TextKey, text.Text{
+			Font: "fonts/go.ttf", Content: "hello, castrum", Size: 16,
 			Style: sprite.Style{Color: &color.RGBA{R: 25, G: 237, B: 237, A: 255}},
 		}},
 		{RectangleKey, primitive.Rectangle{
