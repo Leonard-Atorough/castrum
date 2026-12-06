@@ -131,12 +131,13 @@ Update your entity that we created earlier to this:
 // add the following to the import block:
 // "image/color"
 // github.com/Leonard-Atorough/castrum/sprite
+// github.com/Leonard-Atorough/castrum/primitive
 // github.com/Leonard-Atorough/castrum/geom
 
 _, err = g.World().NewEntity(
     core.Transform{},
     boxTag{},
-    sprite.Rectangle{
+    primitive.Rectangle{
         Size: geom.Vector2{X: 64, Y: 64},
         Style: sprite.Style{
             Color: &color.RGBA{G: 255, A: 255},
