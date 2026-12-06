@@ -1,11 +1,15 @@
-// Package sprite defines components for drawing textures, sheet regions, and
-// text.
+// Package sprite provides components for drawing textures, sheet regions,
+// and single-line text.
 //
-// Each component is plain data with JSON tags and holds asset IDs, never
-// runtime pointers; asset resolution happens in the render collector. An
-// entity may carry components from more than one kind - a Sprite and a Text,
-// say - and each contributes its own draw item. Each kind permits at most
-// one component per entity, per the world's one-value-per-type rule.
+// Attach a [Sprite] or [Text] and a core.Transform to an entity to draw it
+// at the entity's position. The render collector also requires the transform's
+// core.PrevTransform, normally added by the entity API.[Style]
+// controls the appearance and ordering of primitive and animated visuals.
+//
+// Components store asset IDs rather than loaded assets. The render collector
+// resolves those IDs when needed; validation does not load assets or check
+// that they exist. Runtime zero values are valid and draw nothing, while
+// authored file content must name an asset.
 package sprite
 
 import (
@@ -17,35 +21,39 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 )
 
-// Style controls sprite ordering, color, outline, flips, and visibility.
-// The zero value is a visible, plain sprite on layer 0.
+// Style controls the appearance, visibility, and draw order of sprites, text,
+// primitives, and animations. Its zero value is visible on layer 0, with
+// default colors and no texture flips or shape outlines.
 type Style struct {
-	// Outline strokes a primitive's border instead of filling it. It requires a
-	// positive StrokeWidth and has no effect on non-primitive components.
+	// Outline strokes a rectangle or ellipse instead of filling it. It requires
+	// a positive StrokeWidth. Lines are always stroked; textures and text
+	// ignore Outline.
 	Outline bool `json:"outline,omitempty"`
-	// StrokeWidth is the outline width in world units. It must not be
-	// negative and must be positive when Outline is set.
+	// StrokeWidth is the width of primitive outlines and lines in world units.
+	// It must be finite and non-negative, and positive when Outline is set.
 	StrokeWidth float64 `json:"strokeWidth,omitempty"`
 	// Color tints texture pixels or sets the text or primitive color. Its RGB
 	// components are premultiplied by alpha. A nil value leaves textures
 	// untinted, defaults text to white, and defaults primitives to black; an
 	// RGBA with zero alpha is explicitly transparent.
 	Color *color.RGBA `json:"color,omitempty"`
-	// Layer orders sprites from back to front, from 0 through 31.
+	// Layer orders visuals from back to front, from 0 through 31.
 	Layer uint8 `json:"layer,omitempty"`
 	// SortOrder orders visuals within a layer; higher values draw on top.
-	// Equal values are ordered by world Y.
+	// Equal values are ordered by interpolated world Y, with higher Y on top.
 	SortOrder int8 `json:"sortOrder,omitempty"`
 	// Hidden excludes the component from collection.
 	Hidden bool `json:"hidden,omitempty"`
-	// FlipH mirrors Sprite's texture or sheet region horizontally; text
-	// and primitives are not flipped.
+	// FlipH mirrors a sprite or animation texture horizontally around its
+	// center. Text and primitives are not flipped.
 	FlipH bool `json:"flipH,omitempty"`
-	// FlipV mirrors Sprite's texture or sheet region vertically.
+	// FlipV mirrors a sprite or animation texture vertically around its center.
+	// Text and primitives are not flipped.
 	FlipV bool `json:"flipV,omitempty"`
 }
 
-// Validate reports an error if the layer or stroke width is invalid.
+// Validate returns an error if Layer is outside 0 through 31, StrokeWidth is
+// negative or non-finite, or Outline is set without a positive StrokeWidth.
 func (st Style) Validate() error {
 	if st.Layer > 31 {
 		return fmt.Errorf("layer must be 0-31")
@@ -62,24 +70,24 @@ func (st Style) Validate() error {
 	return nil
 }
 
-// Sprite draws an image: a whole texture named by Asset, or, when Region is
-// set, the named Region of the sheet document named by Asset. Region
-// presence selects the source: an empty Asset draws nothing.
+// Sprite draws an image centered on the entity's position. Asset names a
+// texture when Region is empty, or a sheet document when Region is set.
+// The entity's transform applies to the image.
 //
-// The zero value is valid and draws nothing. Authored file content may not
-// omit the asset; see [Sprite.Authored].
+// The zero value is valid and draws nothing. Authored file content requires
+// an asset; see [Sprite.Authored].
 type Sprite struct {
 	// Asset is the texture ID, or the sheet document ID when Region is set.
 	Asset asset.ID `json:"asset,omitempty"`
 	// Region is the sheet region to draw. An empty value selects the whole
 	// texture named by Asset.
 	Region string `json:"region,omitempty"`
-	// Style holds the visual style.
-	Style Style `json:"style,omitempty"`
+	// Style controls appearance, visibility, and draw order.
+	Style Style `json:"style"`
 }
 
-// Authored reports an error when the sprite has no asset. File content must
-// name one; runtime zero values stay legal.
+// Authored returns an error if Asset is empty. File loading applies this
+// requirement in addition to validation; runtime components may omit Asset.
 func (s Sprite) Authored() error {
 	if s.Asset == "" {
 		return fmt.Errorf("authored sprite requires an asset")
@@ -87,8 +95,10 @@ func (s Sprite) Authored() error {
 	return nil
 }
 
-// Validate reports whether the sprite's source and style are valid. An empty
-// Asset draws nothing; a set Region requires a sheet-valid Asset.
+// Validate returns an error if Style is invalid, Region is set without Asset,
+// or a sheet Asset is not a valid file reference. It does not check whether
+// the asset or region exists. An empty Asset and Region are valid and draw
+// nothing.
 func (s Sprite) Validate() error {
 	if err := s.Style.Validate(); err != nil {
 		return fmt.Errorf("style: %w", err)
@@ -111,23 +121,24 @@ func (s Sprite) Validate() error {
 	return nil
 }
 
-// Text draws one line of text centered on the entity's position, using the
-// font named by Asset. The entity's transform scale applies to TextSize.
+// Text draws one line centered on the entity's position using the font named
+// by Asset. The entity's transform applies to the text, including its size.
 //
 // The zero value is valid and draws nothing.
 type Text struct {
-	// Asset is the ID of the font asset to render with.
+	// Asset is the font asset ID. An empty value draws nothing.
 	Asset asset.ID `json:"asset,omitempty"`
 	// Text is the single line to draw. Empty text draws nothing.
 	Text string `json:"text,omitempty"`
-	// TextSize is the font size in pixels before scaling.
+	// TextSize is the font size in pixels before scaling. It must be positive
+	// and finite when Asset is set.
 	TextSize float64 `json:"textSize,omitempty"`
-	// Style holds the visual style.
-	Style Style `json:"style,omitempty"`
+	// Style controls color, visibility, and draw order.
+	Style Style `json:"style"`
 }
 
-// Authored reports whether the text is acceptable as authored file
-// content: file text requires a font. Runtime zero values stay legal.
+// Authored returns an error if Asset is empty. File loading applies this
+// requirement in addition to validation; runtime components may omit Asset.
 func (t Text) Authored() error {
 	if t.Asset == "" {
 		return fmt.Errorf("authored text requires a font")
@@ -135,9 +146,10 @@ func (t Text) Authored() error {
 	return nil
 }
 
-// Validate reports whether the text component and its style are valid. An
-// empty Asset draws nothing; a set one requires a positive size and a
-// single line.
+// Validate returns an error if Style is invalid. When Asset is set, TextSize
+// must be positive and finite and Text must not contain carriage returns or
+// newlines. Without an Asset, Text and TextSize are not checked and nothing
+// is drawn. Validate does not check whether the font exists.
 func (t Text) Validate() error {
 	if err := t.Style.Validate(); err != nil {
 		return fmt.Errorf("style: %w", err)
