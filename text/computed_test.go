@@ -34,10 +34,13 @@ func TestComputeTextLines(t *testing.T) {
 	}{
 		{"explicit breaks", "a\n\nb\n", TextLayout{}, []string{"a", "", "b", ""}},
 		{"exact fit", "hello world", TextLayout{Wrap: WrapWord, MaxWidth: fullWidth}, []string{"hello world"}},
-		{"wrapped words", "hello world", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hello", " world"}},
-		{"unicode whitespace", "hi\u2003there", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hi", "\u2003there"}},
-		{"whitespace and empty paragraphs", "hi  there\t!\n\n end ", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hi", "  there", "\t!", "", " end", " "}},
-		{"oversized words", "longword next", TextLayout{Wrap: WrapWord, MaxWidth: 1}, []string{"longword", " next"}},
+		{"wrapped words", "hello world", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hello", "world"}},
+		{"unicode whitespace", "hi\u2003there", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hi", "there"}},
+		{"whitespace and empty paragraphs", "hi  there\t!\n\n end ", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hi", "there", "!", "", " end"}},
+		{"oversized words", "longword next", TextLayout{Wrap: WrapWord, MaxWidth: 1}, []string{"longword", "next"}},
+		{"explicit indentation", "  hi\n  there", TextLayout{Wrap: WrapWord, MaxWidth: 1}, []string{"  hi", "  there"}},
+		{"internal whitespace", "hi  there", TextLayout{Wrap: WrapWord, MaxWidth: 1000}, []string{"hi  there"}},
+		{"whitespace-only paragraph", "\n \n", TextLayout{Wrap: WrapWord, MaxWidth: 1}, []string{"", " ", ""}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

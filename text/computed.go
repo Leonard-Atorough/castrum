@@ -121,7 +121,7 @@ func wrapParagraph(font *asset.FontData, size, maxWidth float64, paragraph strin
 		width, _ := font.Measure(size, candidate)
 		if width > maxWidth && current != "" {
 			lines = append(lines, TextLine{Text: current, Width: currentWidth})
-			current = word
+			current = strings.TrimLeftFunc(word, unicode.IsSpace)
 			currentWidth, _ = font.Measure(size, current)
 		} else {
 			current = candidate
@@ -131,7 +131,9 @@ func wrapParagraph(font *asset.FontData, size, maxWidth float64, paragraph strin
 			blockWidth = currentWidth
 		}
 	}
-	lines = append(lines, TextLine{Text: current, Width: currentWidth})
+	if current != "" || paragraph == "" {
+		lines = append(lines, TextLine{Text: current, Width: currentWidth})
+	}
 	return lines, blockWidth
 }
 

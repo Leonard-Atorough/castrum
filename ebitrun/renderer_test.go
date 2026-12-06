@@ -52,7 +52,7 @@ func TestRunnerEngineDraw(t *testing.T) {
 		len(frame.Rectangles) != 2 || len(frame.Ellipses) != 2 || len(frame.Lines) != 1 {
 		t.Fatalf("collected frame = %+v, error %v", frame, err)
 	}
-	seen := map[string]string{"score": "ready", "hello": " world"}
+	seen := map[string]string{"score": "ready", "hello": "world"}
 	for _, item := range frame.Texts {
 		lines := item.Lines
 		if len(lines) != 2 || seen[lines[0].Text] != lines[1].Text || lines[1].Offset.Y <= lines[0].Offset.Y {

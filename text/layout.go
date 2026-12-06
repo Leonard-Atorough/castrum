@@ -63,7 +63,8 @@ type Wrap uint8
 const (
 	// WrapNone breaks lines only at explicit newlines.
 	WrapNone Wrap = iota
-	// WrapWord preserves whitespace and never splits a word, even if it exceeds MaxWidth.
+	// WrapWord discards whitespace at automatic breaks and never splits a word,
+	// even if it exceeds MaxWidth. Other whitespace is preserved.
 	WrapWord
 )
 
