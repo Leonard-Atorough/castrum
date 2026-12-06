@@ -6,23 +6,22 @@ import (
 	"math"
 )
 
-// TextLayout describes paragraph layout options.
+// TextLayout controls line breaks and placement. The zero value centers each
+// line in the block, centers the block on the origin, and wraps only at newlines.
 type TextLayout struct {
-	// Align places each line within the text block.
 	Align Align `json:"align"`
-	// Wrap selects the line-wrapping mode.
-	Wrap Wrap `json:"wrap"`
-	// LineSpacing is extra space between lines, in pixels before scaling.
-	// It must be finite and between zero and MaxLineSpacing.
+	Wrap  Wrap  `json:"wrap"`
+	// LineSpacing adds space between adjacent lines, in pixels (0 to MaxLineSpacing).
 	LineSpacing float64 `json:"lineSpacing,omitempty"`
-	// MaxWidth is the wrap width in pixels before scaling.
+	// MaxWidth is the word-wrap threshold in pixels, not a fixed block width.
+	// For word wrapping it must be positive, finite, and at most MaxLineWidth.
 	MaxWidth float64 `json:"maxWidth,omitempty"`
-	// AnchorX and AnchorY select the point placed at the entity's position.
-	AnchorX AnchorX `json:"anchorX,omitempty"`
-	AnchorY AnchorY `json:"anchorY,omitempty"`
+	AnchorX  AnchorX `json:"anchorX,omitempty"`
+	AnchorY  AnchorY `json:"anchorY,omitempty"`
 }
 
-// Validate checks line spacing and the width required by word wrapping.
+// Validate checks the line spacing and width limits. It does not check enum
+// values; [ComputeText] also rejects unknown wrap modes and non-finite wrap widths.
 func (ts TextLayout) Validate() error {
 	if math.IsNaN(ts.LineSpacing) || ts.LineSpacing < 0 || ts.LineSpacing > MaxLineSpacing {
 		return fmt.Errorf("invalid line spacing")
@@ -36,7 +35,7 @@ func (ts TextLayout) Validate() error {
 	return nil
 }
 
-// Align specifies the horizontal alignment of lines in a text block.
+// Align positions each line horizontally within the width of the widest line.
 type Align uint8
 
 const (
@@ -58,12 +57,14 @@ func (a Align) String() string {
 	return ""
 }
 
-// Wrap specifies how text is wrapped into lines.
+// Wrap selects how lines break in addition to explicit newlines.
 type Wrap uint8
 
 const (
-	WrapNone Wrap = iota // WrapNone does not wrap at a width.
-	WrapWord             // WrapWord wraps at word boundaries.
+	// WrapNone breaks lines only at explicit newlines.
+	WrapNone Wrap = iota
+	// WrapWord preserves whitespace and never splits a word, even if it exceeds MaxWidth.
+	WrapWord
 )
 
 // String returns the wrap mode name, or an empty string for an unknown value.
@@ -82,7 +83,7 @@ func (w Wrap) MarshalJSON() ([]byte, error) {
 	return json.Marshal(w.String())
 }
 
-// UnmarshalJSON decodes a JSON string.
+// UnmarshalJSON decodes "none" or "word". Unknown names leave w unchanged.
 func (w *Wrap) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -97,7 +98,7 @@ func (w *Wrap) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// AnchorX specifies the horizontal anchor of a text block.
+// AnchorX selects the horizontal point of the text block placed at the local origin.
 type AnchorX uint8
 
 const (
@@ -106,7 +107,7 @@ const (
 	AnchorXRight                 // AnchorXRight anchors at the right edge.
 )
 
-// String returns the anchor name, or an empty string for an unknown value.
+// String returns the horizontal anchor name, or an empty string for an unknown value.
 func (ax AnchorX) String() string {
 	switch ax {
 	case AnchorXCenter:
@@ -119,12 +120,12 @@ func (ax AnchorX) String() string {
 	return ""
 }
 
-// MarshalJSON encodes the anchor as its string name.
+// MarshalJSON encodes the horizontal anchor as its string name.
 func (ax AnchorX) MarshalJSON() ([]byte, error) {
 	return json.Marshal(ax.String())
 }
 
-// UnmarshalJSON decodes a JSON string into the anchor.
+// UnmarshalJSON decodes "center", "left", or "right". Unknown names leave ax unchanged.
 func (ax *AnchorX) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -141,7 +142,7 @@ func (ax *AnchorX) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// AnchorY specifies the vertical anchor of a text block.
+// AnchorY selects the vertical point of the text block placed at the local origin.
 type AnchorY uint8
 
 const (
@@ -150,7 +151,7 @@ const (
 	AnchorYBottom                // AnchorYBottom anchors at the bottom edge.
 )
 
-// String returns the anchor name, or an empty string for an unknown value.
+// String returns the vertical anchor name, or an empty string for an unknown value.
 func (ay AnchorY) String() string {
 	switch ay {
 	case AnchorYCenter:
@@ -163,12 +164,12 @@ func (ay AnchorY) String() string {
 	return ""
 }
 
-// MarshalJSON encodes the anchor as its string name.
+// MarshalJSON encodes the vertical anchor as its string name.
 func (ay AnchorY) MarshalJSON() ([]byte, error) {
 	return json.Marshal(ay.String())
 }
 
-// UnmarshalJSON decodes a JSON string into the anchor.
+// UnmarshalJSON decodes "center", "top", or "bottom". Unknown names leave ay unchanged.
 func (ay *AnchorY) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -186,8 +187,8 @@ func (ay *AnchorY) UnmarshalJSON(b []byte) error {
 }
 
 const (
-	// MaxLineWidth is the largest permitted wrap width in pixels.
+	// MaxLineWidth is the largest permitted MaxWidth in pixels.
 	MaxLineWidth = 1000
-	// MaxLineSpacing is the largest permitted extra line spacing in pixels.
+	// MaxLineSpacing is the largest permitted gap between lines in pixels.
 	MaxLineSpacing = 100
 )

@@ -3,7 +3,6 @@ package text
 import (
 	"bytes"
 	"math"
-	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/asset"
@@ -24,6 +23,7 @@ func TestComputeTextLines(t *testing.T) {
 	font := testFont(t)
 	const size = 20
 	helloWidth, _ := font.Measure(size, "hello")
+	fullWidth, _ := font.Measure(size, "hello world")
 	_, lineHeight := font.Measure(size, "")
 
 	tests := []struct {
@@ -33,7 +33,7 @@ func TestComputeTextLines(t *testing.T) {
 		want    []string
 	}{
 		{"explicit breaks", "a\n\nb\n", TextLayout{}, []string{"a", "", "b", ""}},
-		{"exact fit", "hello", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hello"}},
+		{"exact fit", "hello world", TextLayout{Wrap: WrapWord, MaxWidth: fullWidth}, []string{"hello world"}},
 		{"wrapped words", "hello world", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hello", " world"}},
 		{"unicode whitespace", "hi\u2003there", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hi", "\u2003there"}},
 		{"whitespace and empty paragraphs", "hi  there\t!\n\n end ", TextLayout{Wrap: WrapWord, MaxWidth: helloWidth}, []string{"hi", "  there", "\t!", "", " end", " "}},
@@ -50,7 +50,7 @@ func TestComputeTextLines(t *testing.T) {
 			if len(got.Lines) != len(tt.want) {
 				t.Fatalf("got %d lines: %+v; want %q", len(got.Lines), got.Lines, tt.want)
 			}
-			var content strings.Builder
+			var blockWidth float64
 			for i, line := range got.Lines {
 				if line.Text != tt.want[i] {
 					t.Errorf("line %d = %q, want %q", i, line.Text, tt.want[i])
@@ -59,13 +59,15 @@ func TestComputeTextLines(t *testing.T) {
 				if line.Width != width {
 					t.Errorf("line %d width = %v, want %v", i, line.Width, width)
 				}
+				if width > blockWidth {
+					blockWidth = width
+				}
 				if line.Offset.Y != float64(i)*lineHeight {
 					t.Errorf("line %d offset Y = %v, want %v", i, line.Offset.Y, float64(i)*lineHeight)
 				}
-				content.WriteString(line.Text)
 			}
-			if content.String() != strings.ReplaceAll(tt.content, "\n", "") {
-				t.Errorf("lines changed content: %q", content.String())
+			if got.Bounds.Width() != blockWidth {
+				t.Errorf("block width = %v, want %v", got.Bounds.Width(), blockWidth)
 			}
 		})
 	}
@@ -73,6 +75,9 @@ func TestComputeTextLines(t *testing.T) {
 
 func TestComputeTextInvalidInputs(t *testing.T) {
 	font := testFont(t)
+	if _, err := ComputeText(nil, Text{Size: 20}); err == nil {
+		t.Error("nil font accepted")
+	}
 	for name, src := range map[string]Text{
 		"zero size":       {},
 		"nonfinite size":  {Size: math.NaN()},

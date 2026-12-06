@@ -165,7 +165,7 @@ func TestOpenRejectsInvalidComponents(t *testing.T) {
 		raw string
 	}{
 		"sprite without asset":   {"sprite.Sprite", `{"style":{}}`},
-		"text without font":      {"text.Text", `{"textSize":12}`},
+		"text without size":      {"text.Text", `{"text":"hello"}`},
 		"rectangle without size": {"primitive.Rectangle", `{}`},
 		"ellipse without radii":  {"primitive.Ellipse", `{}`},
 		"line without endpoints": {"primitive.Line", `{}`},
@@ -175,6 +175,25 @@ func TestOpenRejectsInvalidComponents(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.key) || !strings.Contains(err.Error(), "root") {
 			t.Errorf("%s: error = %v, want it to name key %q and node root", name, err, tc.key)
 		}
+	}
+}
+
+func TestOpenTextWithDefaultFont(t *testing.T) {
+	reg := newFileTestRegistry(t)
+	if err := reg.Component[text.Text]("text.Text"); err != nil {
+		t.Fatal(err)
+	}
+	f := File{Key: "root", Components: []FileComponent{{Type: "text.Text", Value: []byte(`{"text":"hello","textSize":12}`)}}}
+	node, err := f.Open(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(node.Components) != 1 {
+		t.Fatalf("components = %+v", node.Components)
+	}
+	got, ok := node.Components[0].(text.Text)
+	if !ok || got.Font != "" || got.Content != "hello" {
+		t.Fatalf("authored text = %+v", node.Components[0])
 	}
 }
 

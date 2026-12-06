@@ -12,23 +12,23 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
-// ComputedText describes the result of laying out a Text component.
-//
-// Bounds is the logical layout box relative to the text anchor; it does not
-// include glyph ink overhang. Line offsets are in the same local coordinates,
-// before the entity transform. Treat computed values and their slices as
-// read-only engine-owned data.
+// ComputedText holds a text block's local pixel bounds and its lines in reading
+// order. On an entity it is maintained by [TextLayoutSystem]; edit [Text]
+// rather than the computed lines.
 type ComputedText struct {
+	// Bounds of the text block relative to the [AnchorX] and [AnchorY] anchors.
 	Bounds geom.Rect
 	Lines  []TextLine
+	inputs layoutInputs
+	valid  bool
 }
 
-// TextLine describes a positioned line using its Text component's style.
+// TextLine holds the text of one laid-out line, without its newline.
 type TextLine struct {
 	Text string
-	// Offset is the line-top origin relative to the text anchor.
+	// Offset is the line's top-left position in pixels relative to the block anchor.
 	Offset geom.Vector2
-	// Width is the line's advance width in pixels before scaling.
+	// Width is the measured line width in pixels.
 	Width float64
 }
 
@@ -40,10 +40,9 @@ type layoutInputs struct {
 	FontEpoch uint64
 }
 
-// ComputeText splits src into measured lines using a decoded font. Newlines create
-// explicit lines, including empty lines. Word wrapping preserves whitespace,
-// which may appear at the start of a wrapped line. A word and its preceding
-// whitespace can exceed MaxWidth when they do not fit on an empty line.
+// ComputeText lays out src using font, ignoring src.Font and src.Style.
+// It requires a non-nil font and a positive, finite size. Newlines preserve
+// empty lines, so even empty content measures one line high.
 func ComputeText(font *asset.FontData, src Text) (ComputedText, error) {
 	if err := validateComputeText(font, src); err != nil {
 		return ComputedText{}, err
