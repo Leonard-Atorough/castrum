@@ -28,6 +28,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/scene"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 type roomProps struct {
@@ -57,7 +58,7 @@ var roomScene = scene.Of(func(p roomProps) scene.Node {
 			Key: "title",
 			Components: []any{
 				core.Transform{Position: geom.Vector2{X: 640, Y: 220}},
-				sprite.Text{Asset: builtin.Font, Text: p.name, TextSize: 28},
+				text.Text{Font: builtin.Font, Content: p.name, Size: 28},
 			},
 		}},
 	}

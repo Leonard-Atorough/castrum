@@ -8,6 +8,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 // BenchmarkCollectShapes reports the collector's per-frame floor
@@ -159,7 +160,7 @@ func BenchmarkCollectMixed(b *testing.B) {
 		if i%10 == 0 {
 			if _, err := world.NewEntity(
 				core.Transform{Position: position},
-				sprite.Text{Asset: "font.ttf", Text: "Score", TextSize: 16},
+				text.Text{Asset: "font.ttf", Text: "Score", TextSize: 16},
 			); err != nil {
 				b.Fatal(err)
 			}

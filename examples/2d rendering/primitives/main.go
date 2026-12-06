@@ -72,37 +72,37 @@ func newGame() (*castrum.Game, error) {
 		{
 			color: &color.RGBA{G: 100, A: 128},
 			cells: []cell{
-				{s: sprite.Rectangle{Size: geom.Vector2{X: 100, Y: 50}}},
-				{s: sprite.Rectangle{Size: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
-				{s: sprite.Rectangle{Size: geom.Vector2{X: 100, Y: 50}}, spin: true},
-				{s: sprite.Rectangle{Size: geom.Vector2{X: 100, Y: 50}}, scale: stretch},
-				{s: sprite.Rectangle{Size: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Color: &color.RGBA{G: 50, A: 64}}}},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}}},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}}, spin: true},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}}, scale: stretch},
+				{s: primitive.Rectangle{Size: geom.Vector2{X: 100, Y: 50}, Style: sprite.Style{Color: &color.RGBA{G: 50, A: 64}}}},
 			},
 		},
 		{
 			color: &color.RGBA{R: 110, A: 128},
 			cells: []cell{
-				{s: sprite.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}}},
-				{s: sprite.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}}},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
 				// Unequal radii make an ellipse.
-				{s: sprite.Ellipse{Radii: geom.Vector2{X: 80, Y: 50}}, spin: true},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 80, Y: 50}}, spin: true},
 				// Stretched by transform.
-				{s: sprite.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}}, scale: stretch},
-				{s: sprite.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Color: &color.RGBA{R: 55, A: 64}}}},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}}, scale: stretch},
+				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Color: &color.RGBA{R: 55, A: 64}}}},
 			},
 		},
 		{
 			color: &color.RGBA{B: 110, A: 128},
 			cells: []cell{
 				// A zero From anchors the segment at the position.
-				{s: sprite.Line{To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
+				{s: primitive.Line{To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
 				// Symmetric endpoints pivot at the segment's middle.
-				{s: sprite.Line{From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
+				{s: primitive.Line{From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
 				// The anchored line spins around its endpoint.
-				{s: sprite.Line{To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, spin: true},
+				{s: primitive.Line{To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, spin: true},
 				// Scale tilts a diagonal segment into a new slope.
-				{s: sprite.Line{From: geom.Vector2{X: -40, Y: -40}, To: geom.Vector2{X: 40, Y: 40}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, scale: stretch},
-				{s: sprite.Line{From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4, Color: &color.RGBA{B: 55, A: 64}}}},
+				{s: primitive.Line{From: geom.Vector2{X: -40, Y: -40}, To: geom.Vector2{X: 40, Y: 40}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, scale: stretch},
+				{s: primitive.Line{From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4, Color: &color.RGBA{B: 55, A: 64}}}},
 			},
 		},
 	}
@@ -111,17 +111,17 @@ func newGame() (*castrum.Game, error) {
 	for r, row := range spectrum {
 		for c, variant := range row.cells {
 			switch shape := variant.s.(type) {
-			case sprite.Rectangle:
+			case primitive.Rectangle:
 				if shape.Style.Color == nil {
 					shape.Style.Color = row.color
 				}
 				variant.s = shape
-			case sprite.Ellipse:
+			case primitive.Ellipse:
 				if shape.Style.Color == nil {
 					shape.Style.Color = row.color
 				}
 				variant.s = shape
-			case sprite.Line:
+			case primitive.Line:
 				if shape.Style.Color == nil {
 					shape.Style.Color = row.color
 				}

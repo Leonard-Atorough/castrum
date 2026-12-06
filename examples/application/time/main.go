@@ -28,7 +28,9 @@ import (
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 const (
@@ -96,13 +98,13 @@ func run() error {
 	// The controls line is static text; the state line below it is
 	// rewritten every frame.
 	if _, err := g.World().NewEntity(
-		sprite.Text{Asset: goFont, Text: "space: pause/resume  up/down: time scale", TextSize: 22},
+		text.Text{Font: goFont, Content: "space: pause/resume  up/down: time scale", Size: 22},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: controlsY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	); err != nil {
 		return err
 	}
 	state, err := g.World().NewEntity(
-		sprite.Text{Asset: goFont, Text: "1.00x, running", TextSize: 28},
+		text.Text{Font: goFont, Content: "1.00x, running", Size: 28},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: stateY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	)
 	if err != nil {
@@ -110,14 +112,14 @@ func run() error {
 	}
 
 	if _, err := g.World().NewEntity(
-		sprite.Ellipse{Radii: geom.Vector2{X: 12, Y: 12},
+		primitive.Ellipse{Radii: geom.Vector2{X: 12, Y: 12},
 			Style: sprite.Style{Color: &color.RGBA{R: 255, G: 200, B: 80, A: 255}}},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: screenH / 2}},
 	); err != nil {
 		return err
 	}
 	inner, err := g.World().NewEntity(
-		sprite.Ellipse{Radii: geom.Vector2{X: 20, Y: 20},
+		primitive.Ellipse{Radii: geom.Vector2{X: 20, Y: 20},
 			Style: sprite.Style{Color: &color.RGBA{R: 120, G: 220, B: 120, A: 255}}},
 		core.Transform{},
 	)
@@ -125,7 +127,7 @@ func run() error {
 		return err
 	}
 	outer, err := g.World().NewEntity(
-		sprite.Ellipse{Radii: geom.Vector2{X: 32, Y: 32},
+		primitive.Ellipse{Radii: geom.Vector2{X: 32, Y: 32},
 			Style: sprite.Style{Color: &color.RGBA{R: 120, G: 160, B: 220, A: 255}}},
 		core.Transform{},
 	)
@@ -193,8 +195,8 @@ func timeControlSystem(g *castrum.Game, state core.Entity) core.SystemFunc {
 		if g.Paused() {
 			word = "paused"
 		}
-		return state.Update(ctx.World, func(x *sprite.Text) {
-			x.Text = fmt.Sprintf("%.2fx, %s", g.TimeScale(), word)
+		return state.Update(ctx.World, func(x *text.Text) {
+			x.Content = fmt.Sprintf("%.2fx, %s", g.TimeScale(), word)
 		})
 	}
 }

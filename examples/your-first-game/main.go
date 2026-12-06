@@ -32,6 +32,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
 	"github.com/Leonard-Atorough/castrum/state"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 //go:embed sprites audio
@@ -183,7 +184,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 
 	if _, err := g.World().NewEntity(
 		core.Transform{Position: SpawnPos},
-		sprite.Rectangle{
+		primitive.Rectangle{
 			Size:  geom.Vector2{X: PadSize, Y: PadSize},
 			Style: sprite.Style{Color: padColor, SortOrder: -1},
 		},
@@ -194,7 +195,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		for y := -GridHalf; y <= GridHalf; y += PadSize {
 			if _, err := g.World().NewEntity(
 				core.Transform{Position: SpawnPos.Add(geom.Vector2{X: float64(x), Y: float64(y)})},
-				sprite.Ellipse{
+				primitive.Ellipse{
 					Radii: geom.Vector2{X: dotRadius, Y: dotRadius},
 					Style: sprite.Style{Color: dotColor, SortOrder: -2},
 				},
@@ -242,21 +243,21 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 
 	readout, err := g.World().NewEntity(
 		core.Transform{Position: SpawnPos.Add(geom.Vector2{X: 0, Y: 72})},
-		sprite.Text{Asset: AssetFont, TextSize: ReadoutSize},
+		text.Text{Font: AssetFont, Size: ReadoutSize},
 	)
 	if err != nil {
 		return nil, nil, err
 	}
 	banner, err := g.World().NewEntity(
 		core.Transform{Position: SpawnPos},
-		sprite.Text{Asset: AssetFont, TextSize: 24, Style: sprite.Style{Layer: 10}},
+		text.Text{Font: AssetFont, Size: 24, Style: sprite.Style{Layer: 10}},
 	)
 	if err != nil {
 		return nil, nil, err
 	}
 	scoreHUD, err := g.World().NewEntity(
 		core.Transform{},
-		sprite.Text{Asset: AssetFont, TextSize: 20},
+		text.Text{Font: AssetFont, Size: 20},
 	)
 	if err != nil {
 		return nil, nil, err
@@ -466,7 +467,7 @@ func hudSystem(machine *state.Machine[mode], stats, camera, hull, turret, score,
 		if machine.Is(modeWon) || machine.Is(modeLost) {
 			scoreText = "SPACE: restart"
 		}
-		if err := score.Update(ctx.World, func(s *sprite.Text) { s.Text = scoreText }); err != nil {
+		if err := score.Update(ctx.World, func(s *text.Text) { s.Content = scoreText }); err != nil {
 			return err
 		}
 
@@ -485,11 +486,11 @@ func hudSystem(machine *state.Machine[mode], stats, camera, hull, turret, score,
 		case modeLost:
 			bannerText, bannerColor, show = "GAME OVER", bannerLost, true
 		}
-		if err := banner.Update(ctx.World, func(s *sprite.Text) {
+		if err := banner.Update(ctx.World, func(s *text.Text) {
 			s.Style.Hidden = !show
 			s.Style.Color = bannerColor
-			s.TextSize = BannerSize
-			s.Text = bannerText
+			s.Size = BannerSize
+			s.Content = bannerText
 		}); err != nil {
 			return err
 		}
@@ -501,11 +502,11 @@ func hudSystem(machine *state.Machine[mode], stats, camera, hull, turret, score,
 		}); err != nil {
 			return err
 		}
-		return readout.Update(ctx.World, func(s *sprite.Text) {
+		return readout.Update(ctx.World, func(s *text.Text) {
 			cooling := machine.Is(modePlaying) && gun.Running
 			s.Style.Hidden = !cooling
 			if cooling {
-				s.Text = fmt.Sprintf("reloading %.1fs", (gun.Duration - gun.Elapsed).Seconds())
+				s.Content = fmt.Sprintf("reloading %.1fs", (gun.Duration - gun.Elapsed).Seconds())
 			}
 		})
 	}
@@ -577,7 +578,7 @@ func spawnBullet(world *core.World, at geom.Vector2, rotation float64) (core.Ent
 	}
 	return world.NewEntity(
 		core.Transform{Position: at, Rotation: rotation, Scale: geom.Vector2{X: 1, Y: 1}},
-		sprite.Ellipse{
+		primitive.Ellipse{
 			Radii: geom.Vector2{X: BulletRadius, Y: BulletRadius},
 			Style: sprite.Style{Color: bulletColor},
 		},

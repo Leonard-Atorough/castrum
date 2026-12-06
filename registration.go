@@ -20,8 +20,8 @@ const (
 	ColliderKey = "collision.Collider"
 	// SpriteKey identifies [sprite.Sprite] in save data.
 	SpriteKey = "sprite.Sprite"
-	// TextKey identifies [sprite.Text] in save data.
-	TextKey = "sprite.Text"
+	// TextKey identifies [text.Text] in save data.
+	TextKey = "text.Text"
 	// RectangleKey identifies [primitive.Rectangle] in save data.
 	RectangleKey = "primitive.Rectangle"
 	// EllipseKey identifies [primitive.Ellipse] in save data.

@@ -147,7 +147,7 @@ func TestOpenRejectsInvalidComponents(t *testing.T) {
 	if err := reg.Component[sprite.Sprite]("sprite.Sprite"); err != nil {
 		t.Fatalf("register sprite: %v", err)
 	}
-	if err := reg.Component[text.Text]("sprite.Text"); err != nil {
+	if err := reg.Component[text.Text]("text.Text"); err != nil {
 		t.Fatalf("register text: %v", err)
 	}
 	if err := reg.Component[primitive.Rectangle]("primitive.Rectangle"); err != nil {
@@ -165,7 +165,7 @@ func TestOpenRejectsInvalidComponents(t *testing.T) {
 		raw string
 	}{
 		"sprite without asset":   {"sprite.Sprite", `{"style":{}}`},
-		"text without font":      {"sprite.Text", `{"textSize":12}`},
+		"text without font":      {"text.Text", `{"textSize":12}`},
 		"rectangle without size": {"primitive.Rectangle", `{}`},
 		"ellipse without radii":  {"primitive.Ellipse", `{}`},
 		"line without endpoints": {"primitive.Line", `{}`},
