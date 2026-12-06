@@ -61,7 +61,7 @@ func run() error {
 	start := geom.Vector2{X: -200}
 	listenerEntity, err := g.World().NewEntity(
 		core.Transform{Position: start},
-		primitive.Ellipse{
+		sprite.Ellipse{
 			Radii: geom.Vector2{X: 20, Y: 20},
 			Style: sprite.Style{Color: &color.RGBA{G: 200, B: 255, A: 255}},
 		},
@@ -85,7 +85,7 @@ func run() error {
 	sourceEntity, err := g.World().NewEntity(
 		source,
 		core.Transform{},
-		primitive.Rectangle{
+		sprite.Rectangle{
 			Size:  geom.Vector2{X: 80, Y: 80},
 			Style: sprite.Style{Color: &color.RGBA{R: 220, G: 100, A: 255}},
 		},

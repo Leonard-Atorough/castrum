@@ -11,7 +11,6 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
-	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -32,11 +31,11 @@ func TestRunnerEngineDraw(t *testing.T) {
 		sprite.Sprite{Asset: "tex.png"},
 		sprite.Sprite{Asset: "sprites.json", Region: "player"},
 		sprite.Text{Asset: "fonts/go.ttf", Text: "score", TextSize: 16},
-		primitive.Rectangle{Size: geom.Vector2{X: 10, Y: 20}},
-		primitive.Rectangle{Size: geom.Vector2{X: 10, Y: 20}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
-		primitive.Ellipse{Radii: geom.Vector2{X: 15, Y: 5}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
-		primitive.Ellipse{Radii: geom.Vector2{X: 15, Y: 5}},
-		primitive.Line{To: geom.Vector2{X: 30}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
+		sprite.Rectangle{Size: geom.Vector2{X: 10, Y: 20}},
+		sprite.Rectangle{Size: geom.Vector2{X: 10, Y: 20}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
+		sprite.Ellipse{Radii: geom.Vector2{X: 15, Y: 5}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
+		sprite.Ellipse{Radii: geom.Vector2{X: 15, Y: 5}},
+		sprite.Line{To: geom.Vector2{X: 30}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
 	} {
 		if _, err := g.World().NewEntity(visual, core.Transform{Rotation: math.Pi / 4}); err != nil {
 			t.Fatal(err)

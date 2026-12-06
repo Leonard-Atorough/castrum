@@ -276,7 +276,7 @@ func addRoundSystems(
 						if err := other.Update(world, func(c *collision.Collider) { c.Active = false }); err != nil {
 							return err
 						}
-						if err := other.Update(world, func(p *primitive.Ellipse) { p.Style.Hidden = true }); err != nil {
+						if err := other.Update(world, func(p *spr.Ellipse) { p.Style.Hidden = true }); err != nil {
 							return err
 						}
 						hub.Emit(coreCollected{})
@@ -376,7 +376,7 @@ func makeBriefingScene() scene.Scene {
 			Key: "briefing",
 			Components: []any{
 				core.Transform{Position: geom.Vector2{X: screenWidth / 2, Y: screenHeight / 2}},
-				primitive.Rectangle{Size: geom.Vector2{X: screenWidth, Y: screenHeight}, Style: spr.Style{Color: backgroundColor}},
+				spr.Rectangle{Size: geom.Vector2{X: screenWidth, Y: screenHeight}, Style: spr.Style{Color: backgroundColor}},
 			},
 			Children: []scene.Node{
 				textNode("title", geom.Vector2{X: screenWidth / 2, Y: 184}, "SIGNAL SALVAGE", 48, playerColor),
@@ -407,14 +407,14 @@ func makeArenaScene() (scene.Scene, error) {
 				Key: "arena",
 				Components: []any{
 					core.Transform{Position: geom.Vector2{X: screenWidth / 2, Y: 286}},
-					primitive.Rectangle{Size: geom.Vector2{X: 900, Y: 428}, Style: spr.Style{Color: fieldColor, Layer: 1}},
+					spr.Rectangle{Size: geom.Vector2{X: 900, Y: 428}, Style: spr.Style{Color: fieldColor, Layer: 1}},
 				},
 			},
 			{
 				Key: "arena-border",
 				Components: []any{
 					core.Transform{Position: geom.Vector2{X: screenWidth / 2, Y: 286}},
-					primitive.Rectangle{Size: geom.Vector2{X: 900, Y: 428},
+					spr.Rectangle{Size: geom.Vector2{X: 900, Y: 428},
 						Style: spr.Style{Outline: true, StrokeWidth: 2, Color: borderColor, Layer: 2}},
 				},
 			},
@@ -441,7 +441,7 @@ func makeArenaScene() (scene.Scene, error) {
 				Key: "pilot",
 				Components: []any{
 					core.Transform{Position: geom.Vector2{X: screenWidth / 2, Y: 424}},
-					primitive.Ellipse{Radii: geom.Vector2{X: 16, Y: 16},
+					spr.Ellipse{Radii: geom.Vector2{X: 16, Y: 16},
 						Style: spr.Style{Color: playerColor, Layer: 4}},
 					playerCollider,
 					pilot{},
@@ -451,7 +451,7 @@ func makeArenaScene() (scene.Scene, error) {
 				Key: "pulse-drone",
 				Components: []any{
 					core.Transform{Position: geom.Vector2{X: screenWidth/2 + 235, Y: 275}},
-					primitive.Ellipse{Radii: geom.Vector2{X: 26, Y: 26},
+					spr.Ellipse{Radii: geom.Vector2{X: 26, Y: 26},
 						Style: spr.Style{Color: droneColor, Outline: true, StrokeWidth: 4, Layer: 4}},
 					droneCollider,
 					pulseDrone{},
@@ -469,7 +469,7 @@ func makeArenaScene() (scene.Scene, error) {
 				Key: fmt.Sprintf("core-%d", i+1),
 				Components: []any{
 					core.Transform{Position: position},
-					primitive.Ellipse{Radii: geom.Vector2{X: 12, Y: 12},
+					spr.Ellipse{Radii: geom.Vector2{X: 12, Y: 12},
 						Style: spr.Style{Color: coreColor, Outline: true, StrokeWidth: 3, Layer: 3}},
 					coreCollider,
 					dataCore{},
@@ -480,7 +480,7 @@ func makeArenaScene() (scene.Scene, error) {
 			Key: "field",
 			Components: []any{
 				core.Transform{Position: geom.Vector2{X: screenWidth / 2, Y: screenHeight / 2}},
-				primitive.Rectangle{Size: geom.Vector2{X: screenWidth, Y: screenHeight}, Style: spr.Style{Color: backgroundColor}},
+				spr.Rectangle{Size: geom.Vector2{X: screenWidth, Y: screenHeight}, Style: spr.Style{Color: backgroundColor}},
 			},
 			Children: children,
 		}, nil
@@ -497,7 +497,7 @@ func makeResultScene() scene.Scene {
 			Key: "result",
 			Components: []any{
 				core.Transform{Position: geom.Vector2{X: screenWidth / 2, Y: screenHeight / 2}},
-				primitive.Rectangle{Size: geom.Vector2{X: screenWidth, Y: screenHeight}, Style: spr.Style{Color: backgroundColor}},
+				spr.Rectangle{Size: geom.Vector2{X: screenWidth, Y: screenHeight}, Style: spr.Style{Color: backgroundColor}},
 			},
 			Children: []scene.Node{
 				textNode("result-title", geom.Vector2{X: screenWidth / 2, Y: 208}, title, 42, tint),
