@@ -78,13 +78,6 @@ func validateComputeText(font *asset.FontData, src Text) error {
 	if strings.Contains(src.Content, "\r") {
 		return errors.New("text: carriage returns are not supported; use \\n")
 	}
-	if src.TextLayout.Wrap != WrapNone && src.TextLayout.Wrap != WrapWord {
-		return fmt.Errorf("text: unknown wrap mode %d", src.TextLayout.Wrap)
-	}
-	if src.TextLayout.Wrap == WrapWord &&
-		(src.TextLayout.MaxWidth <= 0 || math.IsNaN(src.TextLayout.MaxWidth) || math.IsInf(src.TextLayout.MaxWidth, 0)) {
-		return errors.New("text: wrap width must be positive and finite")
-	}
 	if err := src.TextLayout.Validate(); err != nil {
 		return fmt.Errorf("text: layout: %w", err)
 	}

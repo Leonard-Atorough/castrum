@@ -33,6 +33,11 @@ func TestValidate(t *testing.T) {
 			"NaN spacing":                       {TextLayout: TextLayout{LineSpacing: math.NaN()}},
 			"+Inf spacing":                      {TextLayout: TextLayout{LineSpacing: math.Inf(1)}},
 			"-Inf spacing":                      {TextLayout: TextLayout{LineSpacing: math.Inf(-1)}},
+			"unknown alignment":                 {TextLayout: TextLayout{Align: Align(99)}},
+			"unknown wrap":                      {TextLayout: TextLayout{Wrap: Wrap(99)}},
+			"unknown horizontal anchor":         {TextLayout: TextLayout{AnchorX: AnchorX(99)}},
+			"unknown vertical anchor":           {TextLayout: TextLayout{AnchorY: AnchorY(99)}},
+			"NaN wrap width":                    {TextLayout: TextLayout{Wrap: WrapWord, MaxWidth: math.NaN()}},
 			"layer over 31":                     {Font: "f.ttf", Content: "hi", Size: 16, Style: sprite.Style{Layer: 32}},
 		}
 		for name, x := range invalid {
@@ -41,6 +46,24 @@ func TestValidate(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestTextLayoutRejectsUnknownJSONNames(t *testing.T) {
+	for _, field := range []string{"wrap", "anchorX", "anchorY"} {
+		t.Run(field, func(t *testing.T) {
+			for _, value := range []string{`"unknown"`, `null`} {
+				var layout TextLayout
+				if err := json.Unmarshal([]byte(`{"`+field+`":`+value+`}`), &layout); err == nil {
+					t.Errorf("%s=%s accepted", field, value)
+				}
+				for _, value := range []any{Wrap(99), AnchorX(99), AnchorY(99)} {
+					if _, err := json.Marshal(value); err == nil {
+						t.Errorf("marshaled unknown value %v", value)
+					}
+				}
+			}
+		})
+	}
 }
 
 func TestWire(t *testing.T) {

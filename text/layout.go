@@ -20,14 +20,25 @@ type TextLayout struct {
 	AnchorY  AnchorY `json:"anchorY,omitempty"`
 }
 
-// Validate checks the line spacing and width limits. It does not check enum
-// values; [ComputeText] also rejects unknown wrap modes and non-finite wrap widths.
+// Validate checks the alignment, wrapping, anchors, line spacing, and width.
 func (ts TextLayout) Validate() error {
+	if ts.Align.String() == "" {
+		return fmt.Errorf("invalid alignment %d", ts.Align)
+	}
+	if ts.Wrap.String() == "" {
+		return fmt.Errorf("invalid wrap mode %d", ts.Wrap)
+	}
+	if ts.AnchorX.String() == "" {
+		return fmt.Errorf("invalid horizontal anchor %d", ts.AnchorX)
+	}
+	if ts.AnchorY.String() == "" {
+		return fmt.Errorf("invalid vertical anchor %d", ts.AnchorY)
+	}
 	if math.IsNaN(ts.LineSpacing) || ts.LineSpacing < 0 || ts.LineSpacing > MaxLineSpacing {
 		return fmt.Errorf("invalid line spacing")
 	}
-	if ts.Wrap == WrapWord && ts.MaxWidth <= 0 {
-		return fmt.Errorf("max width required for word wrap")
+	if ts.Wrap == WrapWord && (ts.MaxWidth <= 0 || math.IsNaN(ts.MaxWidth) || math.IsInf(ts.MaxWidth, 0)) {
+		return fmt.Errorf("word wrap requires a positive finite max width")
 	}
 	if ts.MaxWidth > MaxLineWidth {
 		return fmt.Errorf("max width too large")
@@ -79,12 +90,15 @@ func (w Wrap) String() string {
 	return ""
 }
 
-// MarshalJSON encodes the wrap mode as its string name.
+// MarshalJSON encodes the wrap mode as its string name and rejects unknown values.
 func (w Wrap) MarshalJSON() ([]byte, error) {
+	if w.String() == "" {
+		return nil, fmt.Errorf("invalid wrap mode %d", w)
+	}
 	return json.Marshal(w.String())
 }
 
-// UnmarshalJSON decodes "none" or "word". Unknown names leave w unchanged.
+// UnmarshalJSON decodes "none" or "word" and rejects unknown names.
 func (w *Wrap) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -95,6 +109,8 @@ func (w *Wrap) UnmarshalJSON(b []byte) error {
 		*w = WrapNone
 	case "word":
 		*w = WrapWord
+	default:
+		return fmt.Errorf("invalid wrap mode %q", s)
 	}
 	return nil
 }
@@ -121,12 +137,15 @@ func (ax AnchorX) String() string {
 	return ""
 }
 
-// MarshalJSON encodes the horizontal anchor as its string name.
+// MarshalJSON encodes the horizontal anchor as its string name and rejects unknown values.
 func (ax AnchorX) MarshalJSON() ([]byte, error) {
+	if ax.String() == "" {
+		return nil, fmt.Errorf("invalid horizontal anchor %d", ax)
+	}
 	return json.Marshal(ax.String())
 }
 
-// UnmarshalJSON decodes "center", "left", or "right". Unknown names leave ax unchanged.
+// UnmarshalJSON decodes "center", "left", or "right" and rejects unknown names.
 func (ax *AnchorX) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -139,6 +158,8 @@ func (ax *AnchorX) UnmarshalJSON(b []byte) error {
 		*ax = AnchorXLeft
 	case "right":
 		*ax = AnchorXRight
+	default:
+		return fmt.Errorf("invalid horizontal anchor %q", s)
 	}
 	return nil
 }
@@ -165,12 +186,15 @@ func (ay AnchorY) String() string {
 	return ""
 }
 
-// MarshalJSON encodes the vertical anchor as its string name.
+// MarshalJSON encodes the vertical anchor as its string name and rejects unknown values.
 func (ay AnchorY) MarshalJSON() ([]byte, error) {
+	if ay.String() == "" {
+		return nil, fmt.Errorf("invalid vertical anchor %d", ay)
+	}
 	return json.Marshal(ay.String())
 }
 
-// UnmarshalJSON decodes "center", "top", or "bottom". Unknown names leave ay unchanged.
+// UnmarshalJSON decodes "center", "top", or "bottom" and rejects unknown names.
 func (ay *AnchorY) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -183,6 +207,8 @@ func (ay *AnchorY) UnmarshalJSON(b []byte) error {
 		*ay = AnchorYTop
 	case "bottom":
 		*ay = AnchorYBottom
+	default:
+		return fmt.Errorf("invalid vertical anchor %q", s)
 	}
 	return nil
 }

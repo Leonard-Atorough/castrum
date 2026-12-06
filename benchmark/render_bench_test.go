@@ -160,13 +160,16 @@ func BenchmarkCollectMixed(b *testing.B) {
 		if i%10 == 0 {
 			if _, err := world.NewEntity(
 				core.Transform{Position: position},
-				text.Text{Asset: "font.ttf", Text: "Score", TextSize: 16},
+				text.Text{Font: "font.ttf", Content: "Score", Size: 16},
 			); err != nil {
 				b.Fatal(err)
 			}
 		}
 	}
 	ctx := drawCtx(world)
+	if err := text.TextLayoutSystem(ctx); err != nil {
+		b.Fatal(err)
+	}
 	frame, _, err := collector.Collect(ctx, 0.5)
 	if err != nil {
 		b.Fatal(err)
