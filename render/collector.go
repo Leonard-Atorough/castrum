@@ -14,6 +14,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 const (
@@ -33,7 +34,7 @@ type Collector struct {
 	rectangles *core.Query3[primitive.Rectangle, core.Transform, core.PrevTransform]
 	ellipses   *core.Query3[primitive.Ellipse, core.Transform, core.PrevTransform]
 	lines      *core.Query3[primitive.Line, core.Transform, core.PrevTransform]
-	texts      *core.Query3[sprite.Text, core.Transform, core.PrevTransform]
+	texts      *core.Query3[text.Text, core.Transform, core.PrevTransform]
 	animators  *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
 }
 
@@ -57,7 +58,7 @@ func NewCollector(world *core.World) *Collector {
 		lines: visibleQuery(world, func(p primitive.Line) bool {
 			return !hidden(p.Style)
 		}),
-		texts: visibleQuery(world, func(x sprite.Text) bool {
+		texts: visibleQuery(world, func(x text.Text) bool {
 			return !hidden(x.Style)
 		}),
 		animators: visibleQuery(world, func(a animation.Animator) bool {
@@ -149,7 +150,7 @@ func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
 func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 	for _, row := range c.texts.Execute() {
 		text, tr, prev := *row.A, *row.B, *row.C
-		if text.Text == "" || text.Asset == "" {
+		if text.Content == "" || text.Font == "" {
 			continue
 		}
 
@@ -166,8 +167,8 @@ func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 
 		idx := len(c.frame.Texts)
 		c.frame.Texts = append(c.frame.Texts, TextItem{
-			Transform: t, Text: text.Text, Color: styleTint(text.Style.Color, color.White),
-			Bounds: bounds, Size: text.TextSize, Font: text.Asset,
+			Transform: t, Text: text.Content, Color: styleTint(text.Style.Color, color.White),
+			Bounds: bounds, Size: text.Size, Font: text.Font,
 		})
 		c.frame.Order = append(c.frame.Order, OrderKey{
 			Layer: text.Style.Layer, SortOrder: text.Style.SortOrder, WorldY: t.Pos.Y,
@@ -318,20 +319,20 @@ func (c *Collector) resolveImageSource(id asset.ID, ref asset.SheetRef, region s
 	return id, image.Rectangle{}, size, nil
 }
 
-func (c *Collector) resolveTextBounds(x sprite.Text) (geom.Vector2, error) {
+func (c *Collector) resolveTextBounds(x text.Text) (geom.Vector2, error) {
 	if err := c.resolveLoader(); err != nil {
 		return geom.Vector2{}, err
 	}
-	key := textKey{Font: x.Asset, Size: x.TextSize, Text: x.Text}
+	key := textKey{Font: x.Font, Size: x.Size, Text: x.Content}
 	if bounds, ok := c.cache.Texts[key]; ok {
 		return bounds, nil
 	}
 
-	font, err := c.loadFont(x.Asset)
+	font, err := c.loadFont(x.Font)
 	if err != nil {
 		return geom.Vector2{}, err
 	}
-	width, height := font.Measure(x.TextSize, x.Text)
+	width, height := font.Measure(x.Size, x.Content)
 	bounds := geom.Vector2{X: width, Y: height}
 	if c.cache.cacheable {
 		if len(c.cache.Texts) >= maxCachedTexts {

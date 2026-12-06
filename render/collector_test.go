@@ -21,6 +21,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/signal"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 )
@@ -187,7 +188,7 @@ func TestCollectOrder(t *testing.T) {
 	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
 	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}}, testTransform(0, 0))
 	s.add(primitive.Line{To: geom.Vector2{X: 1}}, testTransform(0, 0))
-	s.add(sprite.Text{Asset: "font.ttf", Text: "tie", TextSize: 12}, testTransform(0, 0))
+	s.add(text.Text{Font: "font.ttf", Content: "tie", Size: 12}, testTransform(0, 0))
 	s.add(testAnimator(t), testTransform(0, 0))
 	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2},
 		Style: sprite.Style{Layer: 1, SortOrder: -1}}, testTransform(0, -10))
@@ -252,8 +253,8 @@ func TestCollectText(t *testing.T) {
 	loader := testLoader(t, collectorFiles(t), asset.CacheReuse)
 	s := newCollectorScene(t, loader)
 	tint := color.RGBA{R: 20, G: 30, B: 40, A: 128}
-	s.add(sprite.Text{Asset: "font.ttf", Text: "hello", TextSize: 12.5}, testTransform(-10, 0))
-	s.add(sprite.Text{Asset: "font.ttf", Text: "world", TextSize: 13.25, Style: sprite.Style{Color: &tint}}, testTransform(10, 1))
+	s.add(text.Text{Font: "font.ttf", Content: "hello", Size: 12.5}, testTransform(-10, 0))
+	s.add(text.Text{Font: "font.ttf", Content: "world", Size: 13.25, Style: sprite.Style{Color: &tint}}, testTransform(10, 1))
 	frame, _ := s.collect(1)
 	if len(frame.Texts) != 2 {
 		t.Fatalf("texts = %+v", frame.Texts)
@@ -320,9 +321,9 @@ func TestCollectHiddenAndEmpty(t *testing.T) {
 	s := newCollectorScene(t, nil)
 	s.add(sprite.Sprite{}, testTransform(0, 0))
 	s.add(sprite.Sprite{Asset: "missing.png", Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
-	s.add(sprite.Text{Asset: "missing.ttf", TextSize: 12}, testTransform(0, 0))
-	s.add(sprite.Text{Text: "no font", TextSize: 12}, testTransform(0, 0))
-	s.add(sprite.Text{Asset: "missing.ttf", Text: "hidden", TextSize: 12, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
+	s.add(text.Text{Font: "missing.ttf", Size: 12}, testTransform(0, 0))
+	s.add(text.Text{Content: "no font", Size: 12}, testTransform(0, 0))
+	s.add(text.Text{Font: "missing.ttf", Content: "hidden", Size: 12, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
 	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
 	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
 	s.add(primitive.Line{To: geom.Vector2{X: 1}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
@@ -457,20 +458,20 @@ func TestCollectResourcesAndRecovery(t *testing.T) {
 	t.Run("failure, recovery and removal", func(t *testing.T) {
 		s := newCollectorScene(t, testLoader(t, collectorFiles(t), asset.CacheReuse))
 		s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
-		text := s.add(sprite.Text{Asset: "missing.ttf", Text: "hello", TextSize: 12}, testTransform(0, 0))
+		tx := s.add(text.Text{Font: "missing.ttf", Content: "hello", Size: 12}, testTransform(0, 0))
 		frame, camera, err := s.collector.Collect(s.ctx, 1)
 		if err == nil || !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "missing.ttf") ||
 			len(frame.Order) != 0 || len(frame.Rectangles) != 0 || camera.Framed() {
 			t.Fatalf("frame %+v, camera %+v, error %v", frame, camera, err)
 		}
-		if err := text.SetComponent(s.world, sprite.Text{Asset: "font.ttf", Text: "hello", TextSize: 12}); err != nil {
+		if err := tx.SetComponent(s.world, text.Text{Font: "font.ttf", Content: "hello", Size: 12}); err != nil {
 			t.Fatal(err)
 		}
 		frame, _ = s.collect(1)
 		if len(frame.Rectangles) != 1 || len(frame.Texts) != 1 {
 			t.Fatalf("recovered frame = %+v", frame)
 		}
-		if err := s.world.DestroyEntity(text); err != nil {
+		if err := s.world.DestroyEntity(tx); err != nil {
 			t.Fatal(err)
 		}
 		frame, _ = s.collect(1)
@@ -563,7 +564,7 @@ func TestCollectTextInvalidation(t *testing.T) {
 	files := collectorFiles(t)
 	loader := testLoader(t, files, asset.CacheReuse)
 	s := newCollectorScene(t, loader)
-	s.add(sprite.Text{Asset: "font.ttf", Text: "wide text", TextSize: 20}, testTransform(0, 0))
+	s.add(text.Text{Font: "font.ttf", Content: "wide text", Size: 20}, testTransform(0, 0))
 	frame, _ := s.collect(1)
 	if len(frame.Texts) != 1 {
 		t.Fatalf("initial text = %+v", frame)
@@ -587,16 +588,16 @@ func TestCollectTextInvalidation(t *testing.T) {
 
 func TestCollectTextCacheBounded(t *testing.T) {
 	s := newCollectorScene(t, testLoader(t, collectorFiles(t), asset.CacheReuse))
-	text := sprite.Text{Asset: "font.ttf", Text: "0", TextSize: 12}
+	text := text.Text{Font: "font.ttf", Content: "0", Size: 12}
 	entity := s.add(text, testTransform(0, 0))
 	for i := 0; i <= maxCachedTexts; i++ {
-		text.Text = strconv.Itoa(i)
+		text.Content = strconv.Itoa(i)
 		if err := entity.SetComponent(s.world, text); err != nil {
 			t.Fatal(err)
 		}
 		frame, _ := s.collect(1)
-		if len(frame.Texts) != 1 || frame.Texts[0].Text != text.Text {
-			t.Fatalf("frame for %q = %+v", text.Text, frame)
+		if len(frame.Texts) != 1 || frame.Texts[0].Text != text.Content {
+			t.Fatalf("frame for %q = %+v", text.Content, frame)
 		}
 	}
 	if len(s.collector.cache.Texts) > maxCachedTexts {

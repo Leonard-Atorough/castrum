@@ -40,37 +40,10 @@ func TestValidate(t *testing.T) {
 			}
 		}
 	})
-	t.Run("text", func(t *testing.T) {
-		valid := map[string]Text{
-			"zero value":   {},
-			"no font yet":  {Text: "hi", TextSize: 16},
-			"empty text":   {Asset: "f.ttf", TextSize: 16},
-			"with content": {Asset: "f.ttf", Text: "score: 1", TextSize: 16},
-		}
-		for name, x := range valid {
-			if err := x.Validate(); err != nil {
-				t.Errorf("%s rejected: %v", name, err)
-			}
-		}
-		invalid := map[string]Text{
-			"zero size":     {Asset: "f.ttf", Text: "hi"},
-			"negative size": {Asset: "f.ttf", Text: "hi", TextSize: -16},
-			"NaN size":      {Asset: "f.ttf", Text: "hi", TextSize: math.NaN()},
-			"multiline":     {Asset: "f.ttf", Text: "a\nb", TextSize: 16},
-			"layer over 31": {Asset: "f.ttf", Text: "hi", TextSize: 16, Style: Style{Layer: 32}},
-		}
-		for name, x := range invalid {
-			if err := x.Validate(); err == nil {
-				t.Errorf("%s accepted", name)
-			}
-		}
-	})
 }
 
 func TestSpriteValidatedAtWorldBoundary(t *testing.T) {
 	w := newSpriteWorld(t)
-	// A region without an asset is configuration nonsense: rejected at
-	// spawn, named by the rule.
 	if _, err := w.NewEntity(Sprite{Region: "player"}); err == nil {
 		t.Fatal("region without asset accepted")
 	}
@@ -105,40 +78,11 @@ func TestWire(t *testing.T) {
 			}
 		}
 	})
-	t.Run("text", func(t *testing.T) {
-		for name, tc := range map[string]struct {
-			value Text
-			wire  string
-		}{
-			"surface": {Text{Asset: "fonts/go.ttf", Text: "score: 1", TextSize: 16}, `{"asset":"fonts/go.ttf","text":"score: 1","textSize":16,"style":{}}`},
-			"tinted":  {Text{Asset: "fonts/go.ttf", Text: "hi", TextSize: 16, Style: Style{Color: &color.RGBA{R: 120, G: 200, B: 255, A: 255}}}, ""},
-		} {
-			data, err := json.Marshal(tc.value)
-			if err != nil {
-				t.Fatalf("%s: marshal: %v", name, err)
-			}
-			if tc.wire != "" && string(data) != tc.wire {
-				t.Errorf("%s wire = %s, want %s", name, data, tc.wire)
-			}
-			var back Text
-			if err := json.Unmarshal(data, &back); err != nil {
-				t.Fatalf("%s: unmarshal %s: %v", name, data, err)
-			}
-			if back.Asset != tc.value.Asset || back.Text != tc.value.Text || back.TextSize != tc.value.TextSize || !sameStyle(back.Style, tc.value.Style) {
-				t.Errorf("%s round trip = %+v, want %+v", name, back, tc.value)
-			}
-		}
-	})
 	t.Run("zero values", func(t *testing.T) {
-		// Empty objects decode to valid zero values that draw nothing:
-		// the zero-value contract survives the composition.
 		var s Sprite
-		var x Text
 		json.Unmarshal([]byte(`{}`), &s)
-		json.Unmarshal([]byte(`{}`), &x)
 		for name, err := range map[string]error{
 			"sprite": s.Validate(),
-			"text":   x.Validate(),
 		} {
 			if err != nil {
 				t.Errorf("%s zero value rejected: %v", name, err)
@@ -148,16 +92,12 @@ func TestWire(t *testing.T) {
 }
 
 func TestAuthored(t *testing.T) {
-	// Runtime zero values stay legal; Authored is the file-boundary
-	// opinion that authored content must contribute something.
 	for name, tc := range map[string]struct {
 		value   AuthoredVal
 		wantErr bool
 	}{
 		"empty sprite":      {Sprite{}, true},
 		"sprite with asset": {Sprite{Asset: "tex.png"}, false},
-		"empty text":        {Text{}, true},
-		"text with font":    {Text{Asset: "f.ttf", TextSize: 4}, false},
 	} {
 		if err := tc.value.Authored(); (err != nil) != tc.wantErr {
 			t.Errorf("%s: Authored() = %v, want error %t", name, err, tc.wantErr)

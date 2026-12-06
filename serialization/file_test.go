@@ -11,6 +11,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/scene"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 func newFileTestRegistry(t *testing.T) *Registry {
@@ -146,7 +147,7 @@ func TestOpenRejectsInvalidComponents(t *testing.T) {
 	if err := reg.Component[sprite.Sprite]("sprite.Sprite"); err != nil {
 		t.Fatalf("register sprite: %v", err)
 	}
-	if err := reg.Component[sprite.Text]("sprite.Text"); err != nil {
+	if err := reg.Component[text.Text]("sprite.Text"); err != nil {
 		t.Fatalf("register text: %v", err)
 	}
 	if err := reg.Component[primitive.Rectangle]("primitive.Rectangle"); err != nil {
