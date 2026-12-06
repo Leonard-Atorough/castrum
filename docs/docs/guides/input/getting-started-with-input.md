@@ -10,7 +10,7 @@ We'll pick up where [Creating your first ECS](../../getting%20started/creating-y
 
 We could check for the spacebar directly, but the square doesn't really care which key we press. All it needs to know is when to change its style. In Castrum we can give that instruction a name, called an _action_, and choose which key triggers it.
 
-Add `"github.com/Leonard-Atorough/castrum/input"` to the imports, then declare our action outside `main`:
+Add `"github.com/Leonard-Atorough/castrum/input"` and `"github.com/Leonard-Atorough/castrum/primitive"` to the imports, then declare our action outside `main`:
 
 ```go
 const toggleStyle input.Action = "toggle_style"
@@ -41,7 +41,7 @@ if err := g.AddSystem(core.PhaseFrame, "toggle box style", func(ctx *core.Contex
 	if !actions.JustPressed(toggleStyle) {
 		return nil
 	}
-	return box.Update(ctx.World, func(p *sprite.Rectangle) {
+	return box.Update(ctx.World, func(p *primitive.Rectangle) {
 		p.Style.Outline = !p.Style.Outline
 		if p.Style.Outline {
 			p.Style.StrokeWidth = 4
