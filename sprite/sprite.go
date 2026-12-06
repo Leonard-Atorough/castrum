@@ -1,6 +1,5 @@
-// Package sprite defines the visual components: one component per visual
-// concept - [Sprite] for textures and sheet regions, [Text] for text, and
-// [Rectangle], [Ellipse], and [Line] for geometry.
+// Package sprite defines components for drawing textures, sheet regions, and
+// text.
 //
 // Each component is plain data with JSON tags and holds asset IDs, never
 // runtime pointers; asset resolution happens in the render collector. An
@@ -16,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/Leonard-Atorough/castrum/asset"
-	"github.com/Leonard-Atorough/castrum/geom"
 )
 
 // Style controls sprite ordering, color, outline, flips, and visibility.
@@ -157,72 +155,6 @@ func (t Text) Validate() error {
 	return nil
 }
 
-// Rectangle draws a filled or outlined rectangle centered on the entity's position.
-type Rectangle struct {
-	// Size is the width and height in world units; both must be positive and finite.
-	Size geom.Vector2 `json:"size"`
-	// Style holds the visual style.
-	Style Style `json:"style,omitempty"`
-}
-
-// Validate reports whether the rectangle's size and style are valid.
-func (r Rectangle) Validate() error {
-	if err := r.Style.Validate(); err != nil {
-		return fmt.Errorf("style: %w", err)
-	}
-	if !isFiniteVector(r.Size) || r.Size.X <= 0 || r.Size.Y <= 0 {
-		return fmt.Errorf("rectangle size must be positive and finite")
-	}
-	return nil
-}
-
-// Ellipse draws a filled or outlined ellipse centered on the entity's position.
-type Ellipse struct {
-	// Radii are the horizontal and vertical radii; both must be positive and finite.
-	Radii geom.Vector2 `json:"radii"`
-	// Style holds the visual style.
-	Style Style `json:"style,omitempty"`
-}
-
-// Validate reports whether the ellipse's radii and style are valid.
-func (e Ellipse) Validate() error {
-	if err := e.Style.Validate(); err != nil {
-		return fmt.Errorf("style: %w", err)
-	}
-	if !isFiniteVector(e.Radii) || e.Radii.X <= 0 || e.Radii.Y <= 0 {
-		return fmt.Errorf("ellipse radii must be positive and finite")
-	}
-	return nil
-}
-
-// Line draws a segment between two endpoints relative to the entity's position.
-type Line struct {
-	// From is the finite start point.
-	From geom.Vector2 `json:"from,omitempty"`
-	// To is the finite end point; it must differ from From.
-	To geom.Vector2 `json:"to"`
-	// Style holds the visual style.
-	Style Style `json:"style,omitempty"`
-}
-
-// Validate reports whether the line's endpoints and style are valid.
-func (l Line) Validate() error {
-	if err := l.Style.Validate(); err != nil {
-		return fmt.Errorf("style: %w", err)
-	}
-	if !isFiniteVector(l.From) || !isFiniteVector(l.To) {
-		return fmt.Errorf("line endpoints must be finite")
-	}
-	if l.From == l.To {
-		return fmt.Errorf("line endpoints must be distinct")
-	}
-	return nil
-}
-
 func isFinite(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0)
-}
-
-func isFiniteVector(v geom.Vector2) bool {
-	return isFinite(v.X) && isFinite(v.Y)
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
@@ -110,14 +111,14 @@ func run() error {
 		for y := 0; y <= levelH; y += gridStep {
 			if _, err := g.World().NewEntity(
 				core.Transform{Position: geom.Vector2{X: float64(x), Y: float64(y)}},
-				sprite.Ellipse{Radii: geom.Vector2{X: dotRadius, Y: dotRadius},
+				primitive.Ellipse{Radii: geom.Vector2{X: dotRadius, Y: dotRadius},
 					Style: sprite.Style{Color: dotColor, SortOrder: -1}},
 			); err != nil {
 				return err
 			}
 		}
 	}
-	edges := []sprite.Line{
+	edges := []primitive.Line{
 		{To: geom.Vector2{X: levelW}}, // top
 		{To: geom.Vector2{X: levelW}}, // bottom
 		{To: geom.Vector2{Y: levelH}}, // left

@@ -5,6 +5,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/collision"
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/serialization"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
@@ -20,12 +21,12 @@ const (
 	SpriteKey = "sprite.Sprite"
 	// TextKey identifies [sprite.Text] in save data.
 	TextKey = "sprite.Text"
-	// RectangleKey identifies [sprite.Rectangle] in save data.
-	RectangleKey = "sprite.Rectangle"
-	// EllipseKey identifies [sprite.Ellipse] in save data.
-	EllipseKey = "sprite.Ellipse"
-	// LineKey identifies [sprite.Line] in save data.
-	LineKey = "sprite.Line"
+	// RectangleKey identifies [primitive.Rectangle] in save data.
+	RectangleKey = "primitive.Rectangle"
+	// EllipseKey identifies [primitive.Ellipse] in save data.
+	EllipseKey = "primitive.Ellipse"
+	// LineKey identifies [primitive.Line] in save data.
+	LineKey = "primitive.Line"
 	// AnimatorKey identifies [animation.Animator] in save data.
 	AnimatorKey = "animation.Animator"
 )
@@ -56,13 +57,13 @@ func registerEngine(reg *serialization.Registry) error {
 	if err := reg.Component[sprite.Text](TextKey); err != nil {
 		return err
 	}
-	if err := reg.Component[sprite.Rectangle](RectangleKey); err != nil {
+	if err := reg.Component[primitive.Rectangle](RectangleKey); err != nil {
 		return err
 	}
-	if err := reg.Component[sprite.Ellipse](EllipseKey); err != nil {
+	if err := reg.Component[primitive.Ellipse](EllipseKey); err != nil {
 		return err
 	}
-	if err := reg.Component[sprite.Line](LineKey); err != nil {
+	if err := reg.Component[primitive.Line](LineKey); err != nil {
 		return err
 	}
 	return reg.Component[animation.Animator](AnimatorKey)

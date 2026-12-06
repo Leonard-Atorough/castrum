@@ -6,6 +6,7 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
@@ -66,11 +67,11 @@ func BenchmarkCollectShapeVariants(b *testing.B) {
 				var visual any
 				switch kind {
 				case "rectangle":
-					visual = sprite.Rectangle{Size: geom.Vector2{X: 32, Y: 32}, Style: style}
+					visual = primitive.Rectangle{Size: geom.Vector2{X: 32, Y: 32}, Style: style}
 				case "ellipse":
-					visual = sprite.Ellipse{Radii: geom.Vector2{X: 16, Y: 16}, Style: style}
+					visual = primitive.Ellipse{Radii: geom.Vector2{X: 16, Y: 16}, Style: style}
 				case "line":
-					visual = sprite.Line{From: geom.Vector2{X: -16}, To: geom.Vector2{X: 16}, Style: style}
+					visual = primitive.Line{From: geom.Vector2{X: -16}, To: geom.Vector2{X: 16}, Style: style}
 				}
 				if _, err := world.NewEntity(core.Transform{Position: position}, visual); err != nil {
 					b.Fatal(err)
@@ -151,7 +152,7 @@ func BenchmarkCollectMixed(b *testing.B) {
 		position := geom.Vector2{X: float64(i%64) * 20, Y: float64(i/64) * 20}
 		if _, err := world.NewEntity(
 			core.Transform{Position: position},
-			sprite.Ellipse{Radii: geom.Vector2{X: 16, Y: 16}},
+			primitive.Ellipse{Radii: geom.Vector2{X: 16, Y: 16}},
 		); err != nil {
 			b.Fatal(err)
 		}

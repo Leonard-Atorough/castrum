@@ -16,6 +16,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
@@ -41,7 +42,7 @@ func main() {
 	_, err := g.World().NewEntity(
 		core.Transform{},
 		boxTag{},
-		sprite.Rectangle{
+		primitive.Rectangle{
 			Size: geom.Vector2{X: 64, Y: 64},
 			Style: sprite.Style{
 				Color: &color.RGBA{G: 255, A: 255},

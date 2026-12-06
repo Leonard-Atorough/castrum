@@ -12,6 +12,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
@@ -29,9 +30,9 @@ type Collector struct {
 	cache      derivedCache
 	frame      Frame
 	images     *core.Query3[sprite.Sprite, core.Transform, core.PrevTransform]
-	rectangles *core.Query3[sprite.Rectangle, core.Transform, core.PrevTransform]
-	ellipses   *core.Query3[sprite.Ellipse, core.Transform, core.PrevTransform]
-	lines      *core.Query3[sprite.Line, core.Transform, core.PrevTransform]
+	rectangles *core.Query3[primitive.Rectangle, core.Transform, core.PrevTransform]
+	ellipses   *core.Query3[primitive.Ellipse, core.Transform, core.PrevTransform]
+	lines      *core.Query3[primitive.Line, core.Transform, core.PrevTransform]
 	texts      *core.Query3[sprite.Text, core.Transform, core.PrevTransform]
 	animators  *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
 }
@@ -47,13 +48,13 @@ func NewCollector(world *core.World) *Collector {
 		images: visibleQuery(world, func(s sprite.Sprite) bool {
 			return !hidden(s.Style)
 		}),
-		rectangles: visibleQuery(world, func(p sprite.Rectangle) bool {
+		rectangles: visibleQuery(world, func(p primitive.Rectangle) bool {
 			return !hidden(p.Style)
 		}),
-		ellipses: visibleQuery(world, func(p sprite.Ellipse) bool {
+		ellipses: visibleQuery(world, func(p primitive.Ellipse) bool {
 			return !hidden(p.Style)
 		}),
-		lines: visibleQuery(world, func(p sprite.Line) bool {
+		lines: visibleQuery(world, func(p primitive.Line) bool {
 			return !hidden(p.Style)
 		}),
 		texts: visibleQuery(world, func(x sprite.Text) bool {

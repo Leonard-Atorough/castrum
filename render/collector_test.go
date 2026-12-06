@@ -18,6 +18,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/signal"
 	"github.com/Leonard-Atorough/castrum/sprite"
 	"golang.org/x/image/font/gofont/gobold"
@@ -183,16 +184,16 @@ func TestCollectOrder(t *testing.T) {
 		}},
 	})
 	s.add(sprite.Sprite{Asset: "tex.png"}, testTransform(0, 0))
-	s.add(sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
-	s.add(sprite.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}}, testTransform(0, 0))
-	s.add(sprite.Line{To: geom.Vector2{X: 1}}, testTransform(0, 0))
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
+	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}}, testTransform(0, 0))
+	s.add(primitive.Line{To: geom.Vector2{X: 1}}, testTransform(0, 0))
 	s.add(sprite.Text{Asset: "font.ttf", Text: "tie", TextSize: 12}, testTransform(0, 0))
 	s.add(testAnimator(t), testTransform(0, 0))
-	s.add(sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2},
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2},
 		Style: sprite.Style{Layer: 1, SortOrder: -1}}, testTransform(0, -10))
-	s.add(sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2},
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2},
 		Style: sprite.Style{SortOrder: -1}}, testTransform(0, 10))
-	s.add(sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, -1))
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, -1))
 	animate(t, s, 1, time.Millisecond)
 
 	frame, _ := s.collect(1)
@@ -275,11 +276,11 @@ func TestCollectText(t *testing.T) {
 func TestCollectShapes(t *testing.T) {
 	s := newCollectorScene(t, nil)
 	tint := color.RGBA{R: 20, G: 40, B: 60, A: 128}
-	s.add(sprite.Rectangle{Size: geom.Vector2{X: 4, Y: 8}}, testTransform(0, 0))
-	s.add(sprite.Ellipse{Radii: geom.Vector2{X: 3, Y: 5}, Style: sprite.Style{
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 4, Y: 8}}, testTransform(0, 0))
+	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 3, Y: 5}, Style: sprite.Style{
 		Color: &tint, Outline: true, StrokeWidth: 2,
 	}}, testTransform(0, 1))
-	s.add(sprite.Line{From: geom.Vector2{X: -20}, To: geom.Vector2{X: -10},
+	s.add(primitive.Line{From: geom.Vector2{X: -20}, To: geom.Vector2{X: -10},
 		Style: sprite.Style{StrokeWidth: 4}}, testTransform(62, 2))
 	frame, _ := s.collect(1)
 	if len(frame.Rectangles) != 1 || len(frame.Ellipses) != 1 || len(frame.Lines) != 1 {
@@ -301,9 +302,9 @@ func TestCollectShapes(t *testing.T) {
 func TestCollectMultipleShapeComponents(t *testing.T) {
 	s := newCollectorScene(t, nil)
 	if _, err := s.world.NewEntity(
-		sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2}},
-		sprite.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}},
-		sprite.Line{To: geom.Vector2{X: 1}},
+		primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}},
+		primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}},
+		primitive.Line{To: geom.Vector2{X: 1}},
 		testTransform(0, 0), core.PrevTransform{Scale: geom.Vector2{X: 1, Y: 1}},
 	); err != nil {
 		t.Fatal(err)
@@ -322,9 +323,9 @@ func TestCollectHiddenAndEmpty(t *testing.T) {
 	s.add(sprite.Text{Asset: "missing.ttf", TextSize: 12}, testTransform(0, 0))
 	s.add(sprite.Text{Text: "no font", TextSize: 12}, testTransform(0, 0))
 	s.add(sprite.Text{Asset: "missing.ttf", Text: "hidden", TextSize: 12, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
-	s.add(sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
-	s.add(sprite.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
-	s.add(sprite.Line{To: geom.Vector2{X: 1}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
+	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
+	s.add(primitive.Line{To: geom.Vector2{X: 1}, Style: sprite.Style{Hidden: true}}, testTransform(0, 0))
 	animator := testAnimator(t)
 	animator.Style.Hidden = true
 	s.add(animator, testTransform(0, 0))
@@ -395,15 +396,15 @@ func TestCollectTextureCulling(t *testing.T) {
 func TestCollectShapeCulling(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		shape     sprite.Rectangle
+		shape     primitive.Rectangle
 		transform core.Transform
 		visible   bool
 	}{
-		{"scaled rectangle", sprite.Rectangle{Size: geom.Vector2{X: 40, Y: 10}},
+		{"scaled rectangle", primitive.Rectangle{Size: geom.Vector2{X: 40, Y: 10}},
 			core.Transform{Position: geom.Vector2{X: 58}, Scale: geom.Vector2{X: 0.5, Y: 1}}, true},
-		{"outline touching", sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Outline: true, StrokeWidth: 4}},
+		{"outline touching", primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Outline: true, StrokeWidth: 4}},
 			testTransform(53, 0), true},
-		{"outline outside", sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Outline: true, StrokeWidth: 4}},
+		{"outline outside", primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}, Style: sprite.Style{Outline: true, StrokeWidth: 4}},
 			testTransform(53.1, 0), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -442,7 +443,7 @@ func TestCollectResourcesAndRecovery(t *testing.T) {
 	})
 	t.Run("missing loader", func(t *testing.T) {
 		s := newCollectorScene(t, nil)
-		s.add(sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
+		s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
 		frame, _ := s.collect(1)
 		if len(frame.Rectangles) != 1 {
 			t.Fatalf("loaderless shape = %+v", frame)
@@ -455,7 +456,7 @@ func TestCollectResourcesAndRecovery(t *testing.T) {
 	})
 	t.Run("failure, recovery and removal", func(t *testing.T) {
 		s := newCollectorScene(t, testLoader(t, collectorFiles(t), asset.CacheReuse))
-		s.add(sprite.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
+		s.add(primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}}, testTransform(0, 0))
 		text := s.add(sprite.Text{Asset: "missing.ttf", Text: "hello", TextSize: 12}, testTransform(0, 0))
 		frame, camera, err := s.collector.Collect(s.ctx, 1)
 		if err == nil || !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "missing.ttf") ||
@@ -658,7 +659,7 @@ func FuzzCollectorCulling(f *testing.F) {
 		scale := geom.Vector2{X: float64(sx) / 4, Y: float64(sy) / 4}
 		rotation := float64(angle) * math.Pi / 180
 		s := newCollectorScene(t, nil)
-		s.add(sprite.Rectangle{Size: geom.Vector2{X: 20, Y: 10}},
+		s.add(primitive.Rectangle{Size: geom.Vector2{X: 20, Y: 10}},
 			core.Transform{Position: geom.Vector2{X: float64(x), Y: float64(y)}, Scale: scale, Rotation: rotation})
 		frame, _ := s.collect(1)
 
