@@ -2,6 +2,7 @@ package ecs
 
 import (
 	"reflect"
+	"runtime"
 	"testing"
 	"unsafe"
 )
@@ -80,6 +81,36 @@ func TestColumnSetAndAtAlias(t *testing.T) {
 	}
 	if len(view) != c.len {
 		t.Fatalf("view len = %d, want %d", len(view), c.len)
+	}
+}
+
+type colPtrRow struct{ Data []byte }
+
+func fillPtrRow(c *column, index int, s string) {
+	c.set(index, unsafe.Pointer(&colPtrRow{Data: []byte(s)}))
+}
+
+func TestColumnReallocKeepsPointersAlive(t *testing.T) {
+	c := newColumnPtr(reflect.TypeFor[colPtrRow](), 2)
+	c.grow(2)
+	fillPtrRow(c, 0, "payload-0")
+	fillPtrRow(c, 1, "payload-1")
+
+	c.grow(4)
+	fillPtrRow(c, 5, "payload-5")
+	runtime.GC()
+	runtime.GC()
+
+	if got := c.at[colPtrRow](0); got == nil || string(got.Data) != "payload-0" {
+		t.Fatalf("row 0 lost across realloc+GC: %v", got)
+	}
+	if got := c.at[colPtrRow](1); got == nil || string(got.Data) != "payload-1" {
+		t.Fatalf("row 1 lost across realloc+GC: %v", got)
+	}
+	c.swapRemove(0)
+	runtime.GC()
+	if got := c.at[colPtrRow](0); got == nil || string(got.Data) != "payload-5" {
+		t.Fatalf("swapped row lost after swapRemove+GC: %v", got)
 	}
 }
 

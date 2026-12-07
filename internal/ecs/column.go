@@ -6,29 +6,33 @@ import (
 )
 
 type column struct {
-	ptr  unsafe.Pointer // *T, pointer to the first element of the column
-	rv   reflect.Value  // slice header aliasing ptr; len kept in sync. Cold-path reflect access only.
-	len  int
-	cap  int
-	size uintptr // size of each element in the column (i.e., sizeof(T))
-	typ  reflect.Type
+	ptr    unsafe.Pointer
+	rv     reflect.Value
+	len    int
+	cap    int
+	size   uintptr
+	typ    reflect.Type
+	noPtrs bool
 }
 
 func newColumnPtr(typ reflect.Type, capacity int) *column {
-	slice := reflect.MakeSlice(reflect.SliceOf(typ), 0, capacity)
+	rv := reflect.MakeSlice(reflect.SliceOf(typ), 0, capacity)
 	return &column{
-		ptr:  unsafe.Pointer(slice.Pointer()),
-		rv:   slice,
-		len:  0,
-		cap:  capacity,
-		size: typ.Size(),
-		typ:  typ,
+		ptr:    unsafe.Pointer(rv.UnsafePointer()),
+		rv:     rv,
+		cap:    capacity,
+		size:   typ.Size(),
+		typ:    typ,
+		noPtrs: !typeHasPointers(typ, make(map[reflect.Type]bool)),
 	}
 }
 
 func (c *column) set(index int, src unsafe.Pointer) {
-	dst := unsafe.Add(c.ptr, uintptr(index)*c.size)
-	memmove(dst, src, c.size)
+	if c.noPtrs {
+		memmove(unsafe.Add(c.ptr, uintptr(index)*c.size), src, c.size)
+		return
+	}
+	c.rv.Index(index).Set(reflect.NewAt(c.typ, src).Elem())
 }
 
 func (c *column) at[T any](index int) *T {
@@ -43,43 +47,44 @@ func (c *column) grow(n int) int {
 	start := c.len
 	newLen := c.len + n
 	if newLen <= c.cap {
-		tail := unsafe.Add(c.ptr, uintptr(c.len)*c.size)
-		clear(unsafe.Slice((*byte)(tail), uintptr(n)*c.size))
-		c.len = newLen
+		if c.noPtrs {
+			tail := unsafe.Add(c.ptr, uintptr(c.len)*c.size)
+			clear(unsafe.Slice((*byte)(tail), uintptr(n)*c.size))
+		}
 		c.rv = c.rv.Slice(0, newLen)
-		return start
+	} else {
+		newCap := max(c.cap*2, newLen, initialColumnCapacity)
+		next := reflect.MakeSlice(reflect.SliceOf(c.typ), newLen, newCap)
+		reflect.Copy(next, c.rv)
+		c.rv = next
+		c.ptr = unsafe.Pointer(next.UnsafePointer())
+		c.cap = newCap
 	}
-	newCap := max(c.cap*2, newLen, initialColumnCapacity)
-	buf := make([]byte, uintptr(newCap)*c.size)
-	newPtr := unsafe.Pointer(unsafe.SliceData(buf))
-	if c.ptr != nil {
-		memmove(newPtr, c.ptr, uintptr(c.len)*c.size)
-	}
-	c.ptr = newPtr
-	c.cap = newCap
 	c.len = newLen
-	// Rebuild the slice header once per realloc: reinterpret as *[newCap]T.
-	c.rv = reflect.NewAt(reflect.ArrayOf(newCap, c.typ), newPtr).Elem().Slice(0, newLen)
 	return start
 }
 
 func (c *column) swapRemove(index int) {
 	last := c.len - 1
-	if index != last {
-		memmove(
-			unsafe.Add(c.ptr, uintptr(index)*c.size),
-			unsafe.Add(c.ptr, uintptr(last)*c.size),
-			c.size,
-		)
+	if c.noPtrs {
+		if index != last {
+			memmove(
+				unsafe.Add(c.ptr, uintptr(index)*c.size),
+				unsafe.Add(c.ptr, uintptr(last)*c.size),
+				c.size,
+			)
+		}
+		clear(unsafe.Slice((*byte)(unsafe.Add(c.ptr, uintptr(last)*c.size)), c.size))
+	} else {
+		if index != last {
+			c.rv.Index(index).Set(c.rv.Index(last))
+		}
+		c.rv.Index(last).SetZero()
 	}
-	// Clear the last element after swapping to maintain zeroed tail invariant.
-	clear(unsafe.Slice((*byte)(unsafe.Add(c.ptr, uintptr(last)*c.size)), c.size))
 	c.len--
 	c.rv = c.rv.Slice(0, c.len)
 }
 
-// slice returns the cached reflect slice header over the raw memory.
-// Cold path only — used by the reflect.Type-keyed archetype methods.
 func (c *column) slice() reflect.Value {
 	return c.rv
 }
@@ -88,4 +93,24 @@ func memmove(dst, src unsafe.Pointer, size uintptr) {
 	dstSlice := unsafe.Slice((*byte)(dst), size)
 	srcSlice := unsafe.Slice((*byte)(src), size)
 	copy(dstSlice, srcSlice)
+}
+
+func typeHasPointers(t reflect.Type, seen map[reflect.Type]bool) bool {
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch t.Kind() {
+	case reflect.Pointer, reflect.Slice, reflect.Map, reflect.Chan, reflect.Func, reflect.UnsafePointer, reflect.Interface, reflect.String:
+		return true
+	case reflect.Struct:
+		for field := range t.Fields() {
+			if typeHasPointers(field.Type, seen) {
+				return true
+			}
+		}
+	case reflect.Array:
+		return typeHasPointers(t.Elem(), seen)
+	}
+	return false
 }
