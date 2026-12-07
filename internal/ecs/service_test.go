@@ -258,6 +258,15 @@ func TestServiceMatch(t *testing.T) {
 	}
 }
 
+func TestServiceMatchWithUnregisteredTypeReturnsEmpty(t *testing.T) {
+	svc := NewService()
+	mustCreateWithID(t, svc, 1, []reflect.Type{reflect.TypeFor[Position]()}, []any{Position{X: 1}})
+
+	if got := svc.Match([]reflect.Type{reflect.TypeFor[Health]()}, nil); len(got) != 0 {
+		t.Fatalf("Match with a type no archetype has = %d archetypes, want 0", len(got))
+	}
+}
+
 func TestServiceSetComponent(t *testing.T) {
 	svc := NewService()
 

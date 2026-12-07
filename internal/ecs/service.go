@@ -3,7 +3,6 @@ package ecs
 import (
 	"fmt"
 	"reflect"
-	"slices"
 	"unsafe"
 )
 
@@ -222,9 +221,9 @@ func (s *Service) Destroy(entityID EntityID) Result {
 		}
 	}
 
-	for _, t := range arch.key {
+	arch.key.each(func(t ComponentID) {
 		s.logRemoval(idTypes[t], entityID)
-	}
+	})
 	movedID, moved := arch.removeEntity(loc.Index)
 	s.clearLocation(entityID)
 	if moved {
@@ -297,13 +296,15 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 	if len(from.tracks) > 0 {
 		oldTicks = make([]tickPair, oldKey.Len())
 	}
-	for i, id := range oldKey {
+	i := 0
+	oldKey.each(func(id ComponentID) {
 		t := idTypes[id]
 		oldValues[i] = from.componentAny(loc.Index, t)
 		if oldTicks != nil {
 			oldTicks[i] = from.tickPairAt(t, loc.Index)
 		}
-	}
+		i++
+	})
 
 	movedID, moved := from.removeEntity(loc.Index)
 	if moved {
@@ -315,13 +316,15 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 
 	to := s.store.getOrCreate(append(keyTypes(oldKey), types...)...)
 	newIndex := to.insertEntity(entityID)
-	for i, id := range oldKey {
+	i = 0
+	oldKey.each(func(id ComponentID) {
 		t := idTypes[id]
 		to.setComponent(newIndex, t, oldValues[i])
 		if oldTicks != nil {
 			to.setTicks(t, newIndex, oldTicks[i])
 		}
-	}
+		i++
+	})
 	for i, t := range types {
 		to.setComponent(newIndex, t, values[i])
 		if oldKey.contains(t) {
@@ -385,11 +388,9 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 	}
 
 	removeKey := newKey(types...)
-	remaining := make(key, 0, from.key.Len())
-	for _, t := range from.key {
-		if !slices.Contains(removeKey, t) {
-			remaining = append(remaining, t)
-		}
+	remaining := from.key
+	for i := range remaining {
+		remaining[i] &^= removeKey[i]
 	}
 
 	// Snapshot surviving values and change ticks in type order before
@@ -400,13 +401,15 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 	if len(from.tracks) > 0 {
 		oldTicks = make([]tickPair, remaining.Len())
 	}
-	for i, id := range remaining {
+	i := 0
+	remaining.each(func(id ComponentID) {
 		t := idTypes[id]
 		oldValues[i] = from.componentAny(loc.Index, t)
 		if oldTicks != nil {
 			oldTicks[i] = from.tickPairAt(t, loc.Index)
 		}
-	}
+		i++
+	})
 
 	movedID, moved := from.removeEntity(loc.Index)
 	if moved {
@@ -418,13 +421,15 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 
 	to := s.store.getOrCreate(keyTypes(remaining)...)
 	newIndex := to.insertEntity(entityID)
-	for i, id := range remaining {
+	i = 0
+	remaining.each(func(id ComponentID) {
 		t := idTypes[id]
 		to.setComponent(newIndex, t, oldValues[i])
 		if oldTicks != nil {
 			to.setTicks(t, newIndex, oldTicks[i])
 		}
-	}
+		i++
+	})
 	s.setLocation(entityID, Location{
 		ArchetypeID: to.ID(),
 		Index:       newIndex,
@@ -556,10 +561,10 @@ func (s *Service) clearLocation(entityID EntityID) {
 }
 
 func keyTypes(k key) []reflect.Type {
-	out := make([]reflect.Type, len(k))
-	for i, id := range k {
-		out[i] = idTypes[id]
-	}
+	out := make([]reflect.Type, 0, k.Len())
+	k.each(func(id ComponentID) {
+		out = append(out, idTypes[id])
+	})
 	return out
 }
 

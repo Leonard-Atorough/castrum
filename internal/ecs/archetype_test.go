@@ -25,6 +25,9 @@ func TestStoreGetOrCreateVerifiesCollidingHash(t *testing.T) {
 	if !velocityArchetype.Key().equals(newKey(velocity)) {
 		t.Fatalf("created archetype has key %v, want the velocity key", velocityArchetype.Key())
 	}
+	if got := newKey(position, velocity).Len(); got != 2 {
+		t.Fatalf("key Len = %d, want 2", got)
+	}
 	if s.getOrCreate(velocity) != velocityArchetype {
 		t.Fatal("repeat getOrCreate with a colliding key should resolve to the same archetype")
 	}
@@ -69,7 +72,18 @@ func TestStoreCleanupEmptyOnlyRemovesSource(t *testing.T) {
 	s := newArchetypes()
 	source := s.getOrCreate(reflect.TypeFor[Position]())
 	other := s.getOrCreate(reflect.TypeFor[Velocity]())
+
+	nonEmpty := s.getOrCreate(reflect.TypeFor[Health]())
+	nonEmpty.insertEntity(1)
 	generation := s.generation
+	s.cleanupEmpty(nonEmpty)
+	s.cleanupEmpty(nonEmpty)
+	if _, ok := s.get(nonEmpty.ID()); !ok {
+		t.Error("cleanupEmpty must not remove a non-empty archetype")
+	}
+	if s.generation != generation {
+		t.Errorf("generation = %d after no-op cleanup, want %d", s.generation, generation)
+	}
 
 	s.cleanupEmpty(source)
 
@@ -133,4 +147,18 @@ func TestArchetypeEachEntity(t *testing.T) {
 	if len(seen) != 2 {
 		t.Fatalf("eachEntity should stop on a false yield, visited %v", seen)
 	}
+}
+
+func TestComponentIDPanicsAtMaxTypes(t *testing.T) {
+	type unregistered struct{}
+	saved := nextComponentID
+	nextComponentID = maxComponentTypes
+	defer func() { nextComponentID = saved }()
+
+	defer func() {
+		if recover() == nil {
+			t.Fatal("componentID should panic when maxComponentTypes is reached")
+		}
+	}()
+	componentID(reflect.TypeFor[unregistered]())
 }

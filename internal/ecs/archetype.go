@@ -3,14 +3,16 @@
 package ecs
 
 import (
+	"math/bits"
 	"reflect"
 	"slices"
 	"strings"
 )
 
 const (
-	fnvOffsetBasis64 = 14695981039346656037
-	fnvPrime64       = 1099511628211
+	fnvOffsetBasis64  = 14695981039346656037
+	fnvPrime64        = 1099511628211
+	maxComponentTypes = 256
 )
 
 type archetypeID uint64
@@ -32,23 +34,26 @@ func componentID(t reflect.Type) ComponentID {
 		return id
 	}
 	id := nextComponentID
+	if id >= maxComponentTypes {
+		panic("maximum number of component types exceeded")
+	}
 	nextComponentID++
 	typeIDs[t] = id
 	idTypes = append(idTypes, t)
 	return id
 }
 
-type key []ComponentID
+type key [4]uint64 // bitset, up to 256 component types
 
 type hash uint64
 
 func newKey(types ...reflect.Type) key {
-	ids := make([]ComponentID, len(types))
-	for i, t := range types {
-		ids[i] = componentID(t)
+	var k key
+	for _, t := range types {
+		id := componentID(t)
+		k[id/64] |= 1 << (id % 64)
 	}
-	slices.Sort(ids)
-	return slices.Compact(ids)
+	return k
 }
 
 func (k key) hash() hash {
@@ -61,46 +66,72 @@ func (k key) hash() hash {
 }
 
 func (k key) equals(other key) bool {
-	if len(k) != len(other) {
-		return false
-	}
-	for i := range k {
-		if k[i] != other[i] {
-			return false
-		}
-	}
-	return true
+	return k == other
 }
 
 func (k key) contains(t reflect.Type) bool {
-	return slices.Contains(k, componentID(t))
+	id := componentID(t)
+	return k[id/64]&(1<<(id%64)) != 0
 }
 
-func (k key) containsAll(types ...reflect.Type) bool {
-	for _, t := range types {
-		if !k.contains(t) {
+func (k key) containsAllKey(other key) bool {
+	for i := range k {
+		if k[i]&other[i] != other[i] {
 			return false
 		}
 	}
 	return true
 }
 
+func (k key) disjointKey(other key) bool {
+	for i := range k {
+		if k[i]&other[i] != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func (k key) containsAll(types ...reflect.Type) bool {
+	return k.containsAllKey(newKey(types...))
+}
+
 func (k key) containsNone(types ...reflect.Type) bool {
-	return !slices.ContainsFunc(types, k.contains)
+	return k.disjointKey(newKey(types...))
 }
 
 // Len returns the number of component types in the key.
 func (k key) Len() int {
-	return len(k)
+	count := 0
+	for _, v := range k {
+		count += bits.OnesCount64(v)
+	}
+	return count
 }
 
 // String returns the component types in the key as a bracketed list.
 func (k key) String() string {
-	strs := make([]string, len(k))
-	for i, t := range k {
-		strs[i] = idTypes[t].String()
+	strs := []string{}
+	for i, v := range k {
+		for v != 0 {
+			lsb := v & -v
+			bit := bits.TrailingZeros64(lsb)
+			strs = append(strs, idTypes[i*64+bit].String())
+			v &= v - 1
+		}
 	}
 	return "[" + strings.Join(strs, ", ") + "]"
+}
+
+// each calls fn for every set bit in the key, in ascending ComponentID order.
+func (k key) each(fn func(ComponentID)) {
+	for word, v := range k {
+		for v != 0 {
+			bit := bits.TrailingZeros64(v)
+			fn(ComponentID(word*64 + bit))
+			v &= v - 1
+		}
+	}
 }
 
 const initialColumnCapacity = 16
@@ -135,21 +166,21 @@ type Archetype struct {
 }
 
 func newArchetype(id archetypeID, key key) *Archetype {
-	columns := make(map[reflect.Type]*column, len(key))
+	columns := make(map[reflect.Type]*column, key.Len())
 	var tracks map[reflect.Type]*changeTicks
-	for _, id := range key {
+	key.each(func(id ComponentID) {
 		typ := idTypes[id]
 		columns[typ] = newColumnPtr(typ, initialColumnCapacity)
 		if isTracked(typ) {
 			if tracks == nil {
-				tracks = make(map[reflect.Type]*changeTicks, len(key))
+				tracks = make(map[reflect.Type]*changeTicks, key.Len())
 			}
 			tracks[typ] = &changeTicks{
 				added:   make([]uint64, 0, initialColumnCapacity),
 				changed: make([]uint64, 0, initialColumnCapacity),
 			}
 		}
-	}
+	})
 	return &Archetype{
 		archetypeID: id,
 		key:         key,
@@ -164,8 +195,8 @@ func (a *Archetype) ID() archetypeID {
 	return a.archetypeID
 }
 
-// Key returns the IDs of the component types shared by every entity in the
-// archetype. The returned slice aliases the key and must not be modified.
+// Key returns the bitset of component types shared by every entity in the
+// archetype. The returned array is a copy.
 func (a *Archetype) Key() key {
 	return a.key
 }
@@ -419,8 +450,8 @@ func (s *store) getOrCreate(types ...reflect.Type) *Archetype {
 	s.byHash[hash] = id
 	s.archetypes[id] = archetype
 	s.all[id] = struct{}{}
-	for _, t := range key {
-		for ComponentID(len(s.byType)) <= t {
+	key.each(func(t ComponentID) {
+		for uint64(len(s.byType)) <= uint64(t) {
 			s.byType = append(s.byType, nil)
 		}
 		set := s.byType[t]
@@ -429,7 +460,7 @@ func (s *store) getOrCreate(types ...reflect.Type) *Archetype {
 			s.byType[t] = set
 		}
 		set[id] = struct{}{}
-	}
+	})
 
 	s.generation++
 	return archetype
@@ -442,6 +473,8 @@ func (s *store) get(id archetypeID) (*Archetype, bool) {
 
 func (s *store) matchInto(buf []*Archetype, required, excluded []reflect.Type) []*Archetype {
 	buf = buf[:0]
+	reqKey := newKey(required...)
+	exclKey := newKey(excluded...)
 	req := make([]ComponentID, len(required))
 	for i, t := range required {
 		req[i] = componentID(t)
@@ -468,7 +501,7 @@ func (s *store) matchInto(buf []*Archetype, required, excluded []reflect.Type) [
 		if a == nil {
 			continue
 		}
-		if a.key.containsAll(required...) && a.key.containsNone(excluded...) {
+		if a.key.containsAllKey(reqKey) && a.key.disjointKey(exclKey) {
 			buf = append(buf, a)
 		}
 	}
@@ -482,9 +515,9 @@ func (s *store) cleanupEmpty(archetype *Archetype) {
 	id := archetype.ID()
 	delete(s.archetypes, id)
 	delete(s.all, id)
-	for _, t := range archetype.Key() {
+	archetype.Key().each(func(t ComponentID) {
 		delete(s.byType[t], id)
-	}
+	})
 	if hash := archetype.Key().hash(); s.byHash[hash] == id {
 		delete(s.byHash, hash)
 	}
