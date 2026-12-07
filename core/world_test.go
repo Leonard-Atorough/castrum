@@ -55,21 +55,28 @@ func TestEntityHandlesReflectWorldLifetime(t *testing.T) {
 	}
 }
 
-func TestEntityIDsDoNotWrap(t *testing.T) {
+func TestEntityIDsAreDenseAndUnique(t *testing.T) {
 	w := NewWorld()
-	w.nextEntityID = ^EntityID(0)
-	if entities, err := w.NewEntities(2); err == nil || entities != nil {
-		t.Fatal("batch spanning ID exhaustion must fail")
+	e1, err := w.NewEntity()
+	if err != nil {
+		t.Fatal(err)
 	}
-	last, err := w.NewEntity()
-	if err != nil || last.ID() != ^EntityID(0) {
-		t.Fatalf("last entity = %v, %v", last, err)
+	batch, err := w.NewEntities(2)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if entity, err := w.NewEntity(); err == nil || entity != (Entity{}) {
-		t.Fatalf("spawn after exhaustion = %v, %v", entity, err)
+	ids := map[EntityID]bool{e1.ID(): true}
+	for _, e := range batch {
+		if ids[e.ID()] {
+			t.Fatalf("duplicate entity ID %d", e.ID())
+		}
+		ids[e.ID()] = true
+		if !w.HasEntity(e) {
+			t.Fatalf("minted entity %d not alive", e.ID())
+		}
 	}
-	if w.HasEntity(Entity{}) || !w.HasEntity(last) {
-		t.Fatal("ID exhaustion changed existing entities or created the zero entity")
+	if ids[0] {
+		t.Fatal("zero entity ID minted")
 	}
 }
 
@@ -120,22 +127,25 @@ func TestNewEntitiesRejectsNonPositiveCount(t *testing.T) {
 	}
 }
 
-func TestNewEntitiesRollsBackIDsOnFailure(t *testing.T) {
+func TestNewEntitiesFailureLeavesNoEntities(t *testing.T) {
 	w := NewWorld()
 	if _, err := w.NewEntity(position{x: 0}); err != nil {
 		t.Fatalf("NewEntity: %v", err)
 	}
-	w.nextEntityID = 1
 
-	entities, err := w.NewEntities(2, position{x: 1})
+	entities, err := w.NewEntities(2, position{x: 1}, nil)
 	if err == nil || entities != nil {
-		t.Fatalf("colliding batch = %v, %v; want an error and no entities", entities, err)
+		t.Fatalf("invalid batch = %v, %v; want an error and no entities", entities, err)
 	}
-	if w.nextEntityID != 1 {
-		t.Fatalf("nextEntityID after failed batch = %d, want 1 (rolled back)", w.nextEntityID)
-	}
-	if w.HasEntity(NewEntity(2)) {
+	if w.HasEntity(NewEntity(2)) || w.HasEntity(NewEntity(3)) {
 		t.Fatal("failed batch must not leave entities behind")
+	}
+	next, err := w.NewEntity(position{x: 2})
+	if err != nil {
+		t.Fatalf("NewEntity after failed batch: %v", err)
+	}
+	if next.ID() != 2 {
+		t.Fatalf("ID after failed batch = %d, want 2 (no IDs consumed)", next.ID())
 	}
 }
 

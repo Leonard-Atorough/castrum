@@ -32,7 +32,7 @@ func TestServiceCreateStampsTrackedRows(t *testing.T) {
 	svc.AdvanceTick()
 	svc.AdvanceTick()
 
-	err := svc.Create(1, []reflect.Type{
+	err := svc.createWithID(1, []reflect.Type{
 		reflect.TypeFor[TrackedHealth](),
 		reflect.TypeFor[Position](),
 	}, []any{
@@ -60,8 +60,7 @@ func TestServiceCreateBatchStampsRange(t *testing.T) {
 	svc := NewService()
 	svc.AdvanceTick()
 
-	ids := []EntityID{1, 2, 3}
-	err := svc.CreateBatch(ids, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{Value: 1}})
+	ids, err := svc.CreateBatch(3, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{Value: 1}})
 	if err != nil {
 		t.Fatalf("CreateBatch: %v", err)
 	}
@@ -80,7 +79,7 @@ func TestServiceCreateBatchStampsRange(t *testing.T) {
 
 func TestServiceSetComponentStampsChangedOnly(t *testing.T) {
 	svc := NewService()
-	if err := svc.Create(1, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{Value: 1}}); err != nil {
+	if err := svc.createWithID(1, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{Value: 1}}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	svc.AdvanceTick()
@@ -97,7 +96,7 @@ func TestServiceSetComponentStampsChangedOnly(t *testing.T) {
 
 func TestServiceAddComponentsReplaceStampsChanged(t *testing.T) {
 	svc := NewService()
-	if err := svc.Create(1, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{Value: 1}}); err != nil {
+	if err := svc.createWithID(1, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{Value: 1}}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	svc.AdvanceTick()
@@ -115,7 +114,7 @@ func TestServiceAddComponentsReplaceStampsChanged(t *testing.T) {
 
 func TestServiceAddComponentsMigrationPreservesTicks(t *testing.T) {
 	svc := NewService()
-	if err := svc.Create(1, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{Value: 1}}); err != nil {
+	if err := svc.createWithID(1, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{Value: 1}}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	svc.AdvanceTick()
@@ -153,7 +152,7 @@ func trackedArchLocation(t *testing.T, svc *Service, entityID EntityID) Location
 
 func TestServiceRemoveComponentsLogsAndPreserves(t *testing.T) {
 	svc := NewService()
-	if err := svc.Create(1, []reflect.Type{
+	if err := svc.createWithID(1, []reflect.Type{
 		reflect.TypeFor[TrackedHealth](),
 		reflect.TypeFor[TrackedMana](),
 	}, []any{
@@ -189,7 +188,7 @@ func TestServiceRemoveComponentsLogsAndPreserves(t *testing.T) {
 
 func TestServiceDestroyLogsAllTrackedTypes(t *testing.T) {
 	svc := NewService()
-	if err := svc.Create(1, []reflect.Type{
+	if err := svc.createWithID(1, []reflect.Type{
 		reflect.TypeFor[TrackedHealth](),
 		reflect.TypeFor[TrackedMana](),
 		reflect.TypeFor[Position](),
@@ -219,7 +218,7 @@ func TestServiceDestroyLogsAllTrackedTypes(t *testing.T) {
 func TestServiceAdvanceTickRotatesRemovalWindow(t *testing.T) {
 	svc := NewService()
 	create := func(id EntityID) {
-		if err := svc.Create(id, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{}}); err != nil {
+		if err := svc.createWithID(id, []reflect.Type{reflect.TypeFor[TrackedHealth]()}, []any{TrackedHealth{}}); err != nil {
 			t.Fatalf("Create(%d): %v", id, err)
 		}
 	}
