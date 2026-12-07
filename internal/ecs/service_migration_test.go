@@ -273,12 +273,12 @@ func TestServiceStructuralChangesOnlyInvalidateArchetypeSet(t *testing.T) {
 			if !ok {
 				t.Fatalf("archetype %d not found", sourceID)
 			}
-			generation := svc.Generation()
+			generation := svc.StoreGeneration()
 
 			if result := tt.run(svc, tt.ids[0]); result.Error != nil {
 				t.Fatalf("first operation: %v", result.Error)
 			}
-			if got := svc.Generation(); got != generation {
+			if got := svc.StoreGeneration(); got != generation {
 				t.Errorf("generation changed without an archetype change: got %d, want %d", got, generation)
 			}
 			if svc.store.Len() != 2 {
@@ -288,7 +288,7 @@ func TestServiceStructuralChangesOnlyInvalidateArchetypeSet(t *testing.T) {
 			if result := tt.run(svc, tt.ids[1]); result.Error != nil {
 				t.Fatalf("second operation: %v", result.Error)
 			}
-			if got := svc.Generation(); got != generation+1 {
+			if got := svc.StoreGeneration(); got != generation+1 {
 				t.Errorf("deleting source generation = %d, want %d", got, generation+1)
 			}
 			if _, ok := svc.store.get(sourceID); ok {

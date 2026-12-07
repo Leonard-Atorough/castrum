@@ -169,6 +169,33 @@ func TestTypedQueryChangedWatermark(t *testing.T) {
 	}
 }
 
+func TestTypedQueryChangedSeesWriteAfterAdvanceTickDuringPass(t *testing.T) {
+	w := NewWorld()
+	e := mustQueryEntity(t, w, trackHealth{Amount: 1})
+
+	q := NewQuery1[trackHealth](w).Changed()
+	count := func() int {
+		n := 0
+		for range q.Execute() {
+			n++
+		}
+		return n
+	}
+	// Stamp a write after the pass tick.
+	for range q.Execute() {
+		w.AdvanceTick()
+		if err := e.SetComponent(w, trackHealth{Amount: 2}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("pass after mid-pass write matched %d rows, want 1 (stamp at a later tick must not be hidden by the archetype skip)", n)
+	}
+	if n := count(); n != 0 {
+		t.Fatalf("pass without new writes matched %d rows, want 0", n)
+	}
+}
+
 func TestTypedQueryMarkChangedStampsAllRowTypes(t *testing.T) {
 	w := NewWorld()
 	mustQueryEntity(t, w, trackHealth{Amount: 1}, trackMana{Amount: 2})

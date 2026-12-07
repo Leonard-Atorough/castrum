@@ -5,7 +5,6 @@ package ecs
 import (
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -16,37 +15,47 @@ const (
 
 type archetypeID uint64
 
-// EntityID uniquely identifies an entity within a [Service].
+// EntityID identifies an entity within a [Service]. Zero is not a valid ID.
 type EntityID uint64
 
-type key []reflect.Type
+// ComponentID identifies a component type within the process.
+type ComponentID uint32
+
+var (
+	typeIDs         = make(map[reflect.Type]ComponentID)
+	nextComponentID ComponentID
+	idTypes         []reflect.Type
+)
+
+func componentID(t reflect.Type) ComponentID {
+	if id, ok := typeIDs[t]; ok {
+		return id
+	}
+	id := nextComponentID
+	nextComponentID++
+	typeIDs[t] = id
+	idTypes = append(idTypes, t)
+	return id
+}
+
+type key []ComponentID
 
 type hash uint64
 
 func newKey(types ...reflect.Type) key {
-	sortedTypes := make([]reflect.Type, len(types))
-	copy(sortedTypes, types)
-	sort.Slice(sortedTypes, func(i, j int) bool {
-		return sortedTypes[i].String() < sortedTypes[j].String()
-	})
-	uniqueTypes := make([]reflect.Type, 0, len(sortedTypes))
-	for i, t := range sortedTypes {
-		if i == 0 || t != sortedTypes[i-1] {
-			uniqueTypes = append(uniqueTypes, t)
-		}
+	ids := make([]ComponentID, len(types))
+	for i, t := range types {
+		ids[i] = componentID(t)
 	}
-	return uniqueTypes
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 func (k key) hash() hash {
-	var h uint64
-	h = fnvOffsetBasis64
-	for _, t := range k {
-		s := t.String()
-		for i := 0; i < len(s); i++ {
-			h ^= uint64(s[i])
-			h *= fnvPrime64
-		}
+	var h uint64 = fnvOffsetBasis64
+	for _, id := range k {
+		h ^= uint64(id)
+		h *= fnvPrime64
 	}
 	return hash(h)
 }
@@ -64,7 +73,7 @@ func (k key) equals(other key) bool {
 }
 
 func (k key) contains(t reflect.Type) bool {
-	return slices.Contains(k, t)
+	return slices.Contains(k, componentID(t))
 }
 
 func (k key) containsAll(types ...reflect.Type) bool {
@@ -89,16 +98,14 @@ func (k key) Len() int {
 func (k key) String() string {
 	strs := make([]string, len(k))
 	for i, t := range k {
-		strs[i] = t.String()
+		strs[i] = idTypes[t].String()
 	}
 	return "[" + strings.Join(strs, ", ") + "]"
 }
 
 const initialColumnCapacity = 16
 
-// trackChangesType matches the core.TrackChanges marker structurally: a
-// component type opts into per-row change tracking by implementing
-// TrackChanges() with a value receiver.
+// trackChangesType matches core.TrackChanges without importing core.
 var trackChangesType = reflect.TypeOf((*interface{ TrackChanges() })(nil)).Elem()
 
 func isTracked(t reflect.Type) bool {
@@ -117,21 +124,21 @@ type tickPair struct {
 
 // Archetype groups entities that share the same component types.
 //
-// Each component column has one value per entity, in the same row order as
-// the entity IDs. Tracked component types additionally carry row-aligned
-// change ticks.
+// Component columns and tracked change ticks share the entity ID row order.
 type Archetype struct {
 	archetypeID
-	key       key
-	entityIDs []EntityID
-	columns   map[reflect.Type]*column
-	tracks    map[reflect.Type]*changeTicks
+	key            key
+	entityIDs      []EntityID
+	columns        map[reflect.Type]*column
+	tracks         map[reflect.Type]*changeTicks
+	contentVersion uint64
 }
 
 func newArchetype(id archetypeID, key key) *Archetype {
 	columns := make(map[reflect.Type]*column, len(key))
 	var tracks map[reflect.Type]*changeTicks
-	for _, typ := range key {
+	for _, id := range key {
+		typ := idTypes[id]
 		columns[typ] = newColumnPtr(typ, initialColumnCapacity)
 		if isTracked(typ) {
 			if tracks == nil {
@@ -157,8 +164,8 @@ func (a *Archetype) ID() archetypeID {
 	return a.archetypeID
 }
 
-// Key returns the component types shared by every entity in the archetype.
-// The returned slice aliases the archetype's key and must not be modified.
+// Key returns the IDs of the component types shared by every entity in the
+// archetype. The returned slice aliases the key and must not be modified.
 func (a *Archetype) Key() key {
 	return a.key
 }
@@ -173,6 +180,14 @@ func (a *Archetype) Len() int {
 	return len(a.entityIDs)
 }
 
+// ContentVersion returns a version that changes when entities enter or leave
+// the archetype or a tracked component is stamped as changed. Direct writes
+// do not change the version unless followed by [Archetype.StampChanged].
+// The version is independent of the world's change tick.
+func (a *Archetype) ContentVersion() uint64 {
+	return a.contentVersion
+}
+
 func (a *Archetype) insertEntity(entityID EntityID) int {
 	a.entityIDs = append(a.entityIDs, entityID)
 	for _, col := range a.columns {
@@ -182,6 +197,8 @@ func (a *Archetype) insertEntity(entityID EntityID) int {
 		tr.added = append(tr.added, 0)
 		tr.changed = append(tr.changed, 0)
 	}
+
+	a.contentVersion++
 	return len(a.entityIDs) - 1
 }
 
@@ -198,6 +215,8 @@ func (a *Archetype) insertEntities(entityIDs []EntityID) int {
 		clear(tr.added[oldLen:])
 		clear(tr.changed[oldLen:])
 	}
+
+	a.contentVersion++
 	return start
 }
 
@@ -227,6 +246,7 @@ func (a *Archetype) removeEntity(index int) (movedID EntityID, moved bool) {
 		tr.changed = tr.changed[:lastIndex]
 	}
 
+	a.contentVersion++
 	return movedID, moved
 }
 
@@ -252,10 +272,13 @@ func (a *Archetype) stampAddedRange(typ reflect.Type, start, end int, tick uint6
 func (a *Archetype) StampChanged(typ reflect.Type, index int, tick uint64) {
 	if tr, ok := a.tracks[typ]; ok && index >= 0 && index < len(tr.changed) {
 		tr.changed[index] = tick
+		a.contentVersion++
 	}
 }
 
 // AddedTicks returns the added-tick column for typ, or nil if typ is untracked.
+// The slice aliases archetype storage and must not be modified or retained
+// across structural changes.
 func (a *Archetype) AddedTicks(typ reflect.Type) []uint64 {
 	if tr, ok := a.tracks[typ]; ok {
 		return tr.added
@@ -263,7 +286,9 @@ func (a *Archetype) AddedTicks(typ reflect.Type) []uint64 {
 	return nil
 }
 
-// ChangedTicks returns the changed-tick column for typ, or nil if typ is untracked.
+// ChangedTicks returns the changed-tick column for typ, or nil if typ is
+// untracked. The slice aliases archetype storage and must not be modified or
+// retained across structural changes.
 func (a *Archetype) ChangedTicks(typ reflect.Type) []uint64 {
 	if tr, ok := a.tracks[typ]; ok {
 		return tr.changed
@@ -329,11 +354,9 @@ func (a *Archetype) componentAny(index int, typ reflect.Type) any {
 	return col.slice().Index(index).Interface()
 }
 
-// Column returns the typed slice backing typ, or an invalid Value if the type
-// is absent. Use [TypedView] for a typed view. The column aliases archetype
-// storage; do not retain it across structural changes, which may move rows or
-// reallocate the column. Writes to tracked components must also call
-// [Archetype.StampChanged].
+// Column returns the column for T, or nil if T is absent. The slice aliases
+// archetype storage and must not be retained across structural changes. Call
+// [Archetype.StampChanged] after writing to a tracked component.
 func (a *Archetype) Column[T any]() []T {
 	col := a.columns[reflect.TypeFor[T]()]
 	if col == nil {
@@ -355,6 +378,8 @@ func (a *Archetype) EachEntity(yield func(index int, entityID EntityID) bool) {
 type store struct {
 	archetypes map[archetypeID]*Archetype
 	byHash     map[hash]archetypeID
+	byType     []map[archetypeID]struct{}
+	all        map[archetypeID]struct{}
 	generation uint64
 	nextID     archetypeID
 }
@@ -363,6 +388,7 @@ func newArchetypes() *store {
 	return &store{
 		archetypes: make(map[archetypeID]*Archetype),
 		byHash:     make(map[hash]archetypeID),
+		all:        make(map[archetypeID]struct{}),
 		nextID:     1,
 	}
 }
@@ -392,8 +418,20 @@ func (s *store) getOrCreate(types ...reflect.Type) *Archetype {
 	archetype := newArchetype(id, key)
 	s.byHash[hash] = id
 	s.archetypes[id] = archetype
-	s.generation++
+	s.all[id] = struct{}{}
+	for _, t := range key {
+		for ComponentID(len(s.byType)) <= t {
+			s.byType = append(s.byType, nil)
+		}
+		set := s.byType[t]
+		if set == nil {
+			set = make(map[archetypeID]struct{})
+			s.byType[t] = set
+		}
+		set[id] = struct{}{}
+	}
 
+	s.generation++
 	return archetype
 }
 
@@ -404,9 +442,34 @@ func (s *store) get(id archetypeID) (*Archetype, bool) {
 
 func (s *store) matchInto(buf []*Archetype, required, excluded []reflect.Type) []*Archetype {
 	buf = buf[:0]
-	for _, archetype := range s.archetypes {
-		if archetype.Key().containsAll(required...) && archetype.Key().containsNone(excluded...) {
-			buf = append(buf, archetype)
+	req := make([]ComponentID, len(required))
+	for i, t := range required {
+		req[i] = componentID(t)
+	}
+	setOf := func(id ComponentID) map[archetypeID]struct{} {
+		if int(id) >= len(s.byType) {
+			return nil
+		}
+		return s.byType[id]
+	}
+	var candidates map[archetypeID]struct{}
+	if len(req) == 0 {
+		candidates = s.all
+	} else {
+		candidates = setOf(req[0])
+		for _, id := range req[1:] {
+			if set := setOf(id); len(set) < len(candidates) {
+				candidates = set
+			}
+		}
+	}
+	for archID := range candidates {
+		a := s.archetypes[archID]
+		if a == nil {
+			continue
+		}
+		if a.key.containsAll(required...) && a.key.containsNone(excluded...) {
+			buf = append(buf, a)
 		}
 	}
 	return buf
@@ -418,6 +481,10 @@ func (s *store) cleanupEmpty(archetype *Archetype) {
 	}
 	id := archetype.ID()
 	delete(s.archetypes, id)
+	delete(s.all, id)
+	for _, t := range archetype.Key() {
+		delete(s.byType[t], id)
+	}
 	if hash := archetype.Key().hash(); s.byHash[hash] == id {
 		delete(s.byHash, hash)
 	}

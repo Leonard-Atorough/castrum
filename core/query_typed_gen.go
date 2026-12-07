@@ -9,8 +9,9 @@ import (
 	"github.com/Leonard-Atorough/castrum/internal/ecs"
 )
 
-// Row1[A any] is a typed row yielded by [Query1]: pointers into the matched
-// archetype's columns, valid for the current pass.
+// Row1 holds pointers to an entity's components, yielded by [Query1]. The
+// pointers are valid only during the pass and are invalidated by structural
+// changes.
 type Row1[A any] struct {
 	// A points to the component of type A in this row.
 	A    *A
@@ -19,16 +20,20 @@ type Row1[A any] struct {
 	tick uint64
 }
 
-// MarkChanged stamps the current pass tick on every tracked component in the row.
+// MarkChanged stamps the pass tick on every tracked component in the row.
+// Call it after writing through a row pointer when change detection matters.
 func (r Row1[A]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
 }
 
-// Query1[A any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query1.Exclude], [Query1.Where],
-// [Query1.Added], and [Query1.Changed], then iterate with [Query1.Execute]. Filter changes
-// between passes take effect on the next pass. Added and Changed filters admit all
-// candidates on the first pass and combine with OR.
+// Query1 selects entities with all specified component types and yields
+// typed rows. Configure it with [Query1.Exclude], [Query1.Where], [Query1.Added], and
+// [Query1.Changed], then iterate with [Query1.Execute]. Filter changes between passes
+// take effect on the next pass.
+//
+// Added and Changed use this query's watermark. On the first pass, they admit
+// every row that passes the other filters. A row matches if either filter
+// matches. Keep queries across ticks to retain their watermarks.
 type Query1[A any] struct {
 	base  queryBase
 	where func(ent Entity, a *A) bool
@@ -43,15 +48,16 @@ func NewQuery1[A any](w *World) *Query1[A] {
 	return q
 }
 
-// Exclude excludes entities with a component of type T.
+// Exclude excludes entities with a component of type T. It panics if T is
+// a pointer type.
 func (q *Query1[A]) Exclude[T any]() *Query1[A] {
 	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
 // Added matches rows whose tracked query component was added after the tick
-// recorded by the previous pass. At least one query component must implement
-// [TrackChanges].
+// recorded by the previous pass. It panics if no query component implements
+// [TrackChanges]. Untracked query components are ignored by this filter.
 func (q *Query1[A]) Added() *Query1[A] {
 	q.base.requireTracked("Added")
 	q.base.added = true
@@ -59,8 +65,11 @@ func (q *Query1[A]) Added() *Query1[A] {
 }
 
 // Changed matches rows whose tracked query component was stamped as changed
-// after the tick recorded by the previous pass; additions count as changes. At
-// least one query component must implement [TrackChanges].
+// after the previous pass's tick. Additions count as changes. It panics if no
+// query component implements [TrackChanges]. Untracked components are ignored.
+//
+// Writes at the same tick as the previous pass are not visible to this query.
+// Run change-detection systems after the systems that write their components.
 func (q *Query1[A]) Changed() *Query1[A] {
 	q.base.requireTracked("Changed")
 	q.base.changed = true
@@ -68,21 +77,21 @@ func (q *Query1[A]) Changed() *Query1[A] {
 }
 
 // Where sets a per-row predicate, replacing any previous predicate. Passing
-// nil clears it.
+// nil clears it. The predicate runs after the change filters. Its component
+// pointers are valid only during the query pass.
 func (q *Query1[A]) Where(fn func(ent Entity, a *A) bool) *Query1[A] {
 	q.where = fn
 	return q
 }
 
 // Execute yields matching rows in stable order while the world's structure is
-// unchanged. Breaking the range stops the pass, and the query can be executed
-// again immediately. Each completed pass records its starting [World.Tick] as the
-// query's change-filter watermark, even when stopped early. Rows may be written
-// in place through their pointers; call [Row1.MarkChanged] when change detection
-// must observe those writes.
+// unchanged. Each completed pass records its starting [World.Tick] as the
+// change-filter watermark, even when stopped early. Unvisited matches are not
+// replayed automatically. Call [Row1.MarkChanged] after writing through a row
+// pointer when change detection matters.
 //
 // Do not spawn or destroy entities, or add or remove components, during a pass.
-// A query cannot be executed recursively; use a separate query for nested iteration.
+// A query cannot be executed recursively. Use a separate query for nested iteration.
 func (q *Query1[A]) Execute() iter.Seq2[Entity, Row1[A]] {
 	return func(yield func(Entity, Row1[A]) bool) {
 		tick := q.base.beginPass()
@@ -91,7 +100,10 @@ func (q *Query1[A]) Execute() iter.Seq2[Entity, Row1[A]] {
 		types := q.base.with
 		stopped := false
 	rows:
-		for _, arch := range q.base.matches {
+		for archIndex, arch := range q.base.matches {
+			if filterChanges && q.base.skipUnchanged(archIndex) {
+				continue
+			}
 			colA := arch.Column[A]()
 			if filterChanges {
 				q.base.tickCols[0] = tickCols{added: arch.AddedTicks(types[0]), changed: arch.ChangedTicks(types[0])}
@@ -116,13 +128,13 @@ func (q *Query1[A]) Execute() iter.Seq2[Entity, Row1[A]] {
 				break rows
 			}
 		}
-		q.base.finishPass(tick)
+		q.base.finishPass()
 	}
 }
 
-// First returns the first matching entity, copies of its component values,
-// and whether a match exists. Like an early-stopped [Query1.Execute] pass, it
-// advances the watermark. The values are copies; writes need the entity handle.
+// First returns the first matching entity, shallow copies of its components,
+// and whether a match exists. Like a stopped [Query1.Execute] pass, it advances
+// the watermark. Use the entity handle to replace or update components.
 func (q *Query1[A]) First() (Entity, A, bool) {
 	for e, row := range q.Execute() {
 		return e, *row.A, true
@@ -131,8 +143,9 @@ func (q *Query1[A]) First() (Entity, A, bool) {
 	return Entity{}, zeroA, false
 }
 
-// Row2[A, B any] is a typed row yielded by [Query2]: pointers into the matched
-// archetype's columns, valid for the current pass.
+// Row2 holds pointers to an entity's components, yielded by [Query2]. The
+// pointers are valid only during the pass and are invalidated by structural
+// changes.
 type Row2[A, B any] struct {
 	// A points to the component of type A in this row.
 	A *A
@@ -143,17 +156,21 @@ type Row2[A, B any] struct {
 	tick uint64
 }
 
-// MarkChanged stamps the current pass tick on every tracked component in the row.
+// MarkChanged stamps the pass tick on every tracked component in the row.
+// Call it after writing through a row pointer when change detection matters.
 func (r Row2[A, B]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
 	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
 }
 
-// Query2[A, B any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query2.Exclude], [Query2.Where],
-// [Query2.Added], and [Query2.Changed], then iterate with [Query2.Execute]. Filter changes
-// between passes take effect on the next pass. Added and Changed filters admit all
-// candidates on the first pass and combine with OR.
+// Query2 selects entities with all specified component types and yields
+// typed rows. Configure it with [Query2.Exclude], [Query2.Where], [Query2.Added], and
+// [Query2.Changed], then iterate with [Query2.Execute]. Filter changes between passes
+// take effect on the next pass.
+//
+// Added and Changed use this query's watermark. On the first pass, they admit
+// every row that passes the other filters. A row matches if either filter
+// matches. Keep queries across ticks to retain their watermarks.
 type Query2[A, B any] struct {
 	base  queryBase
 	where func(ent Entity, a *A, b *B) bool
@@ -168,15 +185,16 @@ func NewQuery2[A, B any](w *World) *Query2[A, B] {
 	return q
 }
 
-// Exclude excludes entities with a component of type T.
+// Exclude excludes entities with a component of type T. It panics if T is
+// a pointer type.
 func (q *Query2[A, B]) Exclude[T any]() *Query2[A, B] {
 	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
 // Added matches rows whose tracked query component was added after the tick
-// recorded by the previous pass. At least one query component must implement
-// [TrackChanges].
+// recorded by the previous pass. It panics if no query component implements
+// [TrackChanges]. Untracked query components are ignored by this filter.
 func (q *Query2[A, B]) Added() *Query2[A, B] {
 	q.base.requireTracked("Added")
 	q.base.added = true
@@ -184,8 +202,11 @@ func (q *Query2[A, B]) Added() *Query2[A, B] {
 }
 
 // Changed matches rows whose tracked query component was stamped as changed
-// after the tick recorded by the previous pass; additions count as changes. At
-// least one query component must implement [TrackChanges].
+// after the previous pass's tick. Additions count as changes. It panics if no
+// query component implements [TrackChanges]. Untracked components are ignored.
+//
+// Writes at the same tick as the previous pass are not visible to this query.
+// Run change-detection systems after the systems that write their components.
 func (q *Query2[A, B]) Changed() *Query2[A, B] {
 	q.base.requireTracked("Changed")
 	q.base.changed = true
@@ -193,21 +214,21 @@ func (q *Query2[A, B]) Changed() *Query2[A, B] {
 }
 
 // Where sets a per-row predicate, replacing any previous predicate. Passing
-// nil clears it.
+// nil clears it. The predicate runs after the change filters. Its component
+// pointers are valid only during the query pass.
 func (q *Query2[A, B]) Where(fn func(ent Entity, a *A, b *B) bool) *Query2[A, B] {
 	q.where = fn
 	return q
 }
 
 // Execute yields matching rows in stable order while the world's structure is
-// unchanged. Breaking the range stops the pass, and the query can be executed
-// again immediately. Each completed pass records its starting [World.Tick] as the
-// query's change-filter watermark, even when stopped early. Rows may be written
-// in place through their pointers; call [Row2.MarkChanged] when change detection
-// must observe those writes.
+// unchanged. Each completed pass records its starting [World.Tick] as the
+// change-filter watermark, even when stopped early. Unvisited matches are not
+// replayed automatically. Call [Row2.MarkChanged] after writing through a row
+// pointer when change detection matters.
 //
 // Do not spawn or destroy entities, or add or remove components, during a pass.
-// A query cannot be executed recursively; use a separate query for nested iteration.
+// A query cannot be executed recursively. Use a separate query for nested iteration.
 func (q *Query2[A, B]) Execute() iter.Seq2[Entity, Row2[A, B]] {
 	return func(yield func(Entity, Row2[A, B]) bool) {
 		tick := q.base.beginPass()
@@ -216,7 +237,10 @@ func (q *Query2[A, B]) Execute() iter.Seq2[Entity, Row2[A, B]] {
 		types := q.base.with
 		stopped := false
 	rows:
-		for _, arch := range q.base.matches {
+		for archIndex, arch := range q.base.matches {
+			if filterChanges && q.base.skipUnchanged(archIndex) {
+				continue
+			}
 			colA := arch.Column[A]()
 			colB := arch.Column[B]()
 			if filterChanges {
@@ -243,13 +267,13 @@ func (q *Query2[A, B]) Execute() iter.Seq2[Entity, Row2[A, B]] {
 				break rows
 			}
 		}
-		q.base.finishPass(tick)
+		q.base.finishPass()
 	}
 }
 
-// First returns the first matching entity, copies of its component values,
-// and whether a match exists. Like an early-stopped [Query2.Execute] pass, it
-// advances the watermark. The values are copies; writes need the entity handle.
+// First returns the first matching entity, shallow copies of its components,
+// and whether a match exists. Like a stopped [Query2.Execute] pass, it advances
+// the watermark. Use the entity handle to replace or update components.
 func (q *Query2[A, B]) First() (Entity, A, B, bool) {
 	for e, row := range q.Execute() {
 		return e, *row.A, *row.B, true
@@ -259,8 +283,9 @@ func (q *Query2[A, B]) First() (Entity, A, B, bool) {
 	return Entity{}, zeroA, zeroB, false
 }
 
-// Row3[A, B, C any] is a typed row yielded by [Query3]: pointers into the matched
-// archetype's columns, valid for the current pass.
+// Row3 holds pointers to an entity's components, yielded by [Query3]. The
+// pointers are valid only during the pass and are invalidated by structural
+// changes.
 type Row3[A, B, C any] struct {
 	// A points to the component of type A in this row.
 	A *A
@@ -273,18 +298,22 @@ type Row3[A, B, C any] struct {
 	tick uint64
 }
 
-// MarkChanged stamps the current pass tick on every tracked component in the row.
+// MarkChanged stamps the pass tick on every tracked component in the row.
+// Call it after writing through a row pointer when change detection matters.
 func (r Row3[A, B, C]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
 	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
 	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
 }
 
-// Query3[A, B, C any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query3.Exclude], [Query3.Where],
-// [Query3.Added], and [Query3.Changed], then iterate with [Query3.Execute]. Filter changes
-// between passes take effect on the next pass. Added and Changed filters admit all
-// candidates on the first pass and combine with OR.
+// Query3 selects entities with all specified component types and yields
+// typed rows. Configure it with [Query3.Exclude], [Query3.Where], [Query3.Added], and
+// [Query3.Changed], then iterate with [Query3.Execute]. Filter changes between passes
+// take effect on the next pass.
+//
+// Added and Changed use this query's watermark. On the first pass, they admit
+// every row that passes the other filters. A row matches if either filter
+// matches. Keep queries across ticks to retain their watermarks.
 type Query3[A, B, C any] struct {
 	base  queryBase
 	where func(ent Entity, a *A, b *B, c *C) bool
@@ -299,15 +328,16 @@ func NewQuery3[A, B, C any](w *World) *Query3[A, B, C] {
 	return q
 }
 
-// Exclude excludes entities with a component of type T.
+// Exclude excludes entities with a component of type T. It panics if T is
+// a pointer type.
 func (q *Query3[A, B, C]) Exclude[T any]() *Query3[A, B, C] {
 	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
 // Added matches rows whose tracked query component was added after the tick
-// recorded by the previous pass. At least one query component must implement
-// [TrackChanges].
+// recorded by the previous pass. It panics if no query component implements
+// [TrackChanges]. Untracked query components are ignored by this filter.
 func (q *Query3[A, B, C]) Added() *Query3[A, B, C] {
 	q.base.requireTracked("Added")
 	q.base.added = true
@@ -315,8 +345,11 @@ func (q *Query3[A, B, C]) Added() *Query3[A, B, C] {
 }
 
 // Changed matches rows whose tracked query component was stamped as changed
-// after the tick recorded by the previous pass; additions count as changes. At
-// least one query component must implement [TrackChanges].
+// after the previous pass's tick. Additions count as changes. It panics if no
+// query component implements [TrackChanges]. Untracked components are ignored.
+//
+// Writes at the same tick as the previous pass are not visible to this query.
+// Run change-detection systems after the systems that write their components.
 func (q *Query3[A, B, C]) Changed() *Query3[A, B, C] {
 	q.base.requireTracked("Changed")
 	q.base.changed = true
@@ -324,21 +357,21 @@ func (q *Query3[A, B, C]) Changed() *Query3[A, B, C] {
 }
 
 // Where sets a per-row predicate, replacing any previous predicate. Passing
-// nil clears it.
+// nil clears it. The predicate runs after the change filters. Its component
+// pointers are valid only during the query pass.
 func (q *Query3[A, B, C]) Where(fn func(ent Entity, a *A, b *B, c *C) bool) *Query3[A, B, C] {
 	q.where = fn
 	return q
 }
 
 // Execute yields matching rows in stable order while the world's structure is
-// unchanged. Breaking the range stops the pass, and the query can be executed
-// again immediately. Each completed pass records its starting [World.Tick] as the
-// query's change-filter watermark, even when stopped early. Rows may be written
-// in place through their pointers; call [Row3.MarkChanged] when change detection
-// must observe those writes.
+// unchanged. Each completed pass records its starting [World.Tick] as the
+// change-filter watermark, even when stopped early. Unvisited matches are not
+// replayed automatically. Call [Row3.MarkChanged] after writing through a row
+// pointer when change detection matters.
 //
 // Do not spawn or destroy entities, or add or remove components, during a pass.
-// A query cannot be executed recursively; use a separate query for nested iteration.
+// A query cannot be executed recursively. Use a separate query for nested iteration.
 func (q *Query3[A, B, C]) Execute() iter.Seq2[Entity, Row3[A, B, C]] {
 	return func(yield func(Entity, Row3[A, B, C]) bool) {
 		tick := q.base.beginPass()
@@ -347,7 +380,10 @@ func (q *Query3[A, B, C]) Execute() iter.Seq2[Entity, Row3[A, B, C]] {
 		types := q.base.with
 		stopped := false
 	rows:
-		for _, arch := range q.base.matches {
+		for archIndex, arch := range q.base.matches {
+			if filterChanges && q.base.skipUnchanged(archIndex) {
+				continue
+			}
 			colA := arch.Column[A]()
 			colB := arch.Column[B]()
 			colC := arch.Column[C]()
@@ -376,13 +412,13 @@ func (q *Query3[A, B, C]) Execute() iter.Seq2[Entity, Row3[A, B, C]] {
 				break rows
 			}
 		}
-		q.base.finishPass(tick)
+		q.base.finishPass()
 	}
 }
 
-// First returns the first matching entity, copies of its component values,
-// and whether a match exists. Like an early-stopped [Query3.Execute] pass, it
-// advances the watermark. The values are copies; writes need the entity handle.
+// First returns the first matching entity, shallow copies of its components,
+// and whether a match exists. Like a stopped [Query3.Execute] pass, it advances
+// the watermark. Use the entity handle to replace or update components.
 func (q *Query3[A, B, C]) First() (Entity, A, B, C, bool) {
 	for e, row := range q.Execute() {
 		return e, *row.A, *row.B, *row.C, true
@@ -393,8 +429,9 @@ func (q *Query3[A, B, C]) First() (Entity, A, B, C, bool) {
 	return Entity{}, zeroA, zeroB, zeroC, false
 }
 
-// Row4[A, B, C, D any] is a typed row yielded by [Query4]: pointers into the matched
-// archetype's columns, valid for the current pass.
+// Row4 holds pointers to an entity's components, yielded by [Query4]. The
+// pointers are valid only during the pass and are invalidated by structural
+// changes.
 type Row4[A, B, C, D any] struct {
 	// A points to the component of type A in this row.
 	A *A
@@ -409,7 +446,8 @@ type Row4[A, B, C, D any] struct {
 	tick uint64
 }
 
-// MarkChanged stamps the current pass tick on every tracked component in the row.
+// MarkChanged stamps the pass tick on every tracked component in the row.
+// Call it after writing through a row pointer when change detection matters.
 func (r Row4[A, B, C, D]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
 	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
@@ -417,11 +455,14 @@ func (r Row4[A, B, C, D]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick)
 }
 
-// Query4[A, B, C, D any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query4.Exclude], [Query4.Where],
-// [Query4.Added], and [Query4.Changed], then iterate with [Query4.Execute]. Filter changes
-// between passes take effect on the next pass. Added and Changed filters admit all
-// candidates on the first pass and combine with OR.
+// Query4 selects entities with all specified component types and yields
+// typed rows. Configure it with [Query4.Exclude], [Query4.Where], [Query4.Added], and
+// [Query4.Changed], then iterate with [Query4.Execute]. Filter changes between passes
+// take effect on the next pass.
+//
+// Added and Changed use this query's watermark. On the first pass, they admit
+// every row that passes the other filters. A row matches if either filter
+// matches. Keep queries across ticks to retain their watermarks.
 type Query4[A, B, C, D any] struct {
 	base  queryBase
 	where func(ent Entity, a *A, b *B, c *C, d *D) bool
@@ -436,15 +477,16 @@ func NewQuery4[A, B, C, D any](w *World) *Query4[A, B, C, D] {
 	return q
 }
 
-// Exclude excludes entities with a component of type T.
+// Exclude excludes entities with a component of type T. It panics if T is
+// a pointer type.
 func (q *Query4[A, B, C, D]) Exclude[T any]() *Query4[A, B, C, D] {
 	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
 // Added matches rows whose tracked query component was added after the tick
-// recorded by the previous pass. At least one query component must implement
-// [TrackChanges].
+// recorded by the previous pass. It panics if no query component implements
+// [TrackChanges]. Untracked query components are ignored by this filter.
 func (q *Query4[A, B, C, D]) Added() *Query4[A, B, C, D] {
 	q.base.requireTracked("Added")
 	q.base.added = true
@@ -452,8 +494,11 @@ func (q *Query4[A, B, C, D]) Added() *Query4[A, B, C, D] {
 }
 
 // Changed matches rows whose tracked query component was stamped as changed
-// after the tick recorded by the previous pass; additions count as changes. At
-// least one query component must implement [TrackChanges].
+// after the previous pass's tick. Additions count as changes. It panics if no
+// query component implements [TrackChanges]. Untracked components are ignored.
+//
+// Writes at the same tick as the previous pass are not visible to this query.
+// Run change-detection systems after the systems that write their components.
 func (q *Query4[A, B, C, D]) Changed() *Query4[A, B, C, D] {
 	q.base.requireTracked("Changed")
 	q.base.changed = true
@@ -461,21 +506,21 @@ func (q *Query4[A, B, C, D]) Changed() *Query4[A, B, C, D] {
 }
 
 // Where sets a per-row predicate, replacing any previous predicate. Passing
-// nil clears it.
+// nil clears it. The predicate runs after the change filters. Its component
+// pointers are valid only during the query pass.
 func (q *Query4[A, B, C, D]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D) bool) *Query4[A, B, C, D] {
 	q.where = fn
 	return q
 }
 
 // Execute yields matching rows in stable order while the world's structure is
-// unchanged. Breaking the range stops the pass, and the query can be executed
-// again immediately. Each completed pass records its starting [World.Tick] as the
-// query's change-filter watermark, even when stopped early. Rows may be written
-// in place through their pointers; call [Row4.MarkChanged] when change detection
-// must observe those writes.
+// unchanged. Each completed pass records its starting [World.Tick] as the
+// change-filter watermark, even when stopped early. Unvisited matches are not
+// replayed automatically. Call [Row4.MarkChanged] after writing through a row
+// pointer when change detection matters.
 //
 // Do not spawn or destroy entities, or add or remove components, during a pass.
-// A query cannot be executed recursively; use a separate query for nested iteration.
+// A query cannot be executed recursively. Use a separate query for nested iteration.
 func (q *Query4[A, B, C, D]) Execute() iter.Seq2[Entity, Row4[A, B, C, D]] {
 	return func(yield func(Entity, Row4[A, B, C, D]) bool) {
 		tick := q.base.beginPass()
@@ -484,7 +529,10 @@ func (q *Query4[A, B, C, D]) Execute() iter.Seq2[Entity, Row4[A, B, C, D]] {
 		types := q.base.with
 		stopped := false
 	rows:
-		for _, arch := range q.base.matches {
+		for archIndex, arch := range q.base.matches {
+			if filterChanges && q.base.skipUnchanged(archIndex) {
+				continue
+			}
 			colA := arch.Column[A]()
 			colB := arch.Column[B]()
 			colC := arch.Column[C]()
@@ -515,13 +563,13 @@ func (q *Query4[A, B, C, D]) Execute() iter.Seq2[Entity, Row4[A, B, C, D]] {
 				break rows
 			}
 		}
-		q.base.finishPass(tick)
+		q.base.finishPass()
 	}
 }
 
-// First returns the first matching entity, copies of its component values,
-// and whether a match exists. Like an early-stopped [Query4.Execute] pass, it
-// advances the watermark. The values are copies; writes need the entity handle.
+// First returns the first matching entity, shallow copies of its components,
+// and whether a match exists. Like a stopped [Query4.Execute] pass, it advances
+// the watermark. Use the entity handle to replace or update components.
 func (q *Query4[A, B, C, D]) First() (Entity, A, B, C, D, bool) {
 	for e, row := range q.Execute() {
 		return e, *row.A, *row.B, *row.C, *row.D, true
@@ -533,8 +581,9 @@ func (q *Query4[A, B, C, D]) First() (Entity, A, B, C, D, bool) {
 	return Entity{}, zeroA, zeroB, zeroC, zeroD, false
 }
 
-// Row5[A, B, C, D, E any] is a typed row yielded by [Query5]: pointers into the matched
-// archetype's columns, valid for the current pass.
+// Row5 holds pointers to an entity's components, yielded by [Query5]. The
+// pointers are valid only during the pass and are invalidated by structural
+// changes.
 type Row5[A, B, C, D, E any] struct {
 	// A points to the component of type A in this row.
 	A *A
@@ -551,7 +600,8 @@ type Row5[A, B, C, D, E any] struct {
 	tick uint64
 }
 
-// MarkChanged stamps the current pass tick on every tracked component in the row.
+// MarkChanged stamps the pass tick on every tracked component in the row.
+// Call it after writing through a row pointer when change detection matters.
 func (r Row5[A, B, C, D, E]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
 	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
@@ -560,11 +610,14 @@ func (r Row5[A, B, C, D, E]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick)
 }
 
-// Query5[A, B, C, D, E any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query5.Exclude], [Query5.Where],
-// [Query5.Added], and [Query5.Changed], then iterate with [Query5.Execute]. Filter changes
-// between passes take effect on the next pass. Added and Changed filters admit all
-// candidates on the first pass and combine with OR.
+// Query5 selects entities with all specified component types and yields
+// typed rows. Configure it with [Query5.Exclude], [Query5.Where], [Query5.Added], and
+// [Query5.Changed], then iterate with [Query5.Execute]. Filter changes between passes
+// take effect on the next pass.
+//
+// Added and Changed use this query's watermark. On the first pass, they admit
+// every row that passes the other filters. A row matches if either filter
+// matches. Keep queries across ticks to retain their watermarks.
 type Query5[A, B, C, D, E any] struct {
 	base  queryBase
 	where func(ent Entity, a *A, b *B, c *C, d *D, e *E) bool
@@ -579,15 +632,16 @@ func NewQuery5[A, B, C, D, E any](w *World) *Query5[A, B, C, D, E] {
 	return q
 }
 
-// Exclude excludes entities with a component of type T.
+// Exclude excludes entities with a component of type T. It panics if T is
+// a pointer type.
 func (q *Query5[A, B, C, D, E]) Exclude[T any]() *Query5[A, B, C, D, E] {
 	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
 // Added matches rows whose tracked query component was added after the tick
-// recorded by the previous pass. At least one query component must implement
-// [TrackChanges].
+// recorded by the previous pass. It panics if no query component implements
+// [TrackChanges]. Untracked query components are ignored by this filter.
 func (q *Query5[A, B, C, D, E]) Added() *Query5[A, B, C, D, E] {
 	q.base.requireTracked("Added")
 	q.base.added = true
@@ -595,8 +649,11 @@ func (q *Query5[A, B, C, D, E]) Added() *Query5[A, B, C, D, E] {
 }
 
 // Changed matches rows whose tracked query component was stamped as changed
-// after the tick recorded by the previous pass; additions count as changes. At
-// least one query component must implement [TrackChanges].
+// after the previous pass's tick. Additions count as changes. It panics if no
+// query component implements [TrackChanges]. Untracked components are ignored.
+//
+// Writes at the same tick as the previous pass are not visible to this query.
+// Run change-detection systems after the systems that write their components.
 func (q *Query5[A, B, C, D, E]) Changed() *Query5[A, B, C, D, E] {
 	q.base.requireTracked("Changed")
 	q.base.changed = true
@@ -604,21 +661,21 @@ func (q *Query5[A, B, C, D, E]) Changed() *Query5[A, B, C, D, E] {
 }
 
 // Where sets a per-row predicate, replacing any previous predicate. Passing
-// nil clears it.
+// nil clears it. The predicate runs after the change filters. Its component
+// pointers are valid only during the query pass.
 func (q *Query5[A, B, C, D, E]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E) bool) *Query5[A, B, C, D, E] {
 	q.where = fn
 	return q
 }
 
 // Execute yields matching rows in stable order while the world's structure is
-// unchanged. Breaking the range stops the pass, and the query can be executed
-// again immediately. Each completed pass records its starting [World.Tick] as the
-// query's change-filter watermark, even when stopped early. Rows may be written
-// in place through their pointers; call [Row5.MarkChanged] when change detection
-// must observe those writes.
+// unchanged. Each completed pass records its starting [World.Tick] as the
+// change-filter watermark, even when stopped early. Unvisited matches are not
+// replayed automatically. Call [Row5.MarkChanged] after writing through a row
+// pointer when change detection matters.
 //
 // Do not spawn or destroy entities, or add or remove components, during a pass.
-// A query cannot be executed recursively; use a separate query for nested iteration.
+// A query cannot be executed recursively. Use a separate query for nested iteration.
 func (q *Query5[A, B, C, D, E]) Execute() iter.Seq2[Entity, Row5[A, B, C, D, E]] {
 	return func(yield func(Entity, Row5[A, B, C, D, E]) bool) {
 		tick := q.base.beginPass()
@@ -627,7 +684,10 @@ func (q *Query5[A, B, C, D, E]) Execute() iter.Seq2[Entity, Row5[A, B, C, D, E]]
 		types := q.base.with
 		stopped := false
 	rows:
-		for _, arch := range q.base.matches {
+		for archIndex, arch := range q.base.matches {
+			if filterChanges && q.base.skipUnchanged(archIndex) {
+				continue
+			}
 			colA := arch.Column[A]()
 			colB := arch.Column[B]()
 			colC := arch.Column[C]()
@@ -660,13 +720,13 @@ func (q *Query5[A, B, C, D, E]) Execute() iter.Seq2[Entity, Row5[A, B, C, D, E]]
 				break rows
 			}
 		}
-		q.base.finishPass(tick)
+		q.base.finishPass()
 	}
 }
 
-// First returns the first matching entity, copies of its component values,
-// and whether a match exists. Like an early-stopped [Query5.Execute] pass, it
-// advances the watermark. The values are copies; writes need the entity handle.
+// First returns the first matching entity, shallow copies of its components,
+// and whether a match exists. Like a stopped [Query5.Execute] pass, it advances
+// the watermark. Use the entity handle to replace or update components.
 func (q *Query5[A, B, C, D, E]) First() (Entity, A, B, C, D, E, bool) {
 	for e, row := range q.Execute() {
 		return e, *row.A, *row.B, *row.C, *row.D, *row.E, true
@@ -679,8 +739,9 @@ func (q *Query5[A, B, C, D, E]) First() (Entity, A, B, C, D, E, bool) {
 	return Entity{}, zeroA, zeroB, zeroC, zeroD, zeroE, false
 }
 
-// Row6[A, B, C, D, E, F any] is a typed row yielded by [Query6]: pointers into the matched
-// archetype's columns, valid for the current pass.
+// Row6 holds pointers to an entity's components, yielded by [Query6]. The
+// pointers are valid only during the pass and are invalidated by structural
+// changes.
 type Row6[A, B, C, D, E, F any] struct {
 	// A points to the component of type A in this row.
 	A *A
@@ -699,7 +760,8 @@ type Row6[A, B, C, D, E, F any] struct {
 	tick uint64
 }
 
-// MarkChanged stamps the current pass tick on every tracked component in the row.
+// MarkChanged stamps the pass tick on every tracked component in the row.
+// Call it after writing through a row pointer when change detection matters.
 func (r Row6[A, B, C, D, E, F]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
 	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
@@ -709,11 +771,14 @@ func (r Row6[A, B, C, D, E, F]) MarkChanged() {
 	r.arch.StampChanged(reflect.TypeFor[F](), r.idx, r.tick)
 }
 
-// Query6[A, B, C, D, E, F any] selects entities with all specified component types and
-// iterates them as typed rows. Configure it with [Query6.Exclude], [Query6.Where],
-// [Query6.Added], and [Query6.Changed], then iterate with [Query6.Execute]. Filter changes
-// between passes take effect on the next pass. Added and Changed filters admit all
-// candidates on the first pass and combine with OR.
+// Query6 selects entities with all specified component types and yields
+// typed rows. Configure it with [Query6.Exclude], [Query6.Where], [Query6.Added], and
+// [Query6.Changed], then iterate with [Query6.Execute]. Filter changes between passes
+// take effect on the next pass.
+//
+// Added and Changed use this query's watermark. On the first pass, they admit
+// every row that passes the other filters. A row matches if either filter
+// matches. Keep queries across ticks to retain their watermarks.
 type Query6[A, B, C, D, E, F any] struct {
 	base  queryBase
 	where func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F) bool
@@ -728,15 +793,16 @@ func NewQuery6[A, B, C, D, E, F any](w *World) *Query6[A, B, C, D, E, F] {
 	return q
 }
 
-// Exclude excludes entities with a component of type T.
+// Exclude excludes entities with a component of type T. It panics if T is
+// a pointer type.
 func (q *Query6[A, B, C, D, E, F]) Exclude[T any]() *Query6[A, B, C, D, E, F] {
 	q.base.addExclude(reflect.TypeFor[T]())
 	return q
 }
 
 // Added matches rows whose tracked query component was added after the tick
-// recorded by the previous pass. At least one query component must implement
-// [TrackChanges].
+// recorded by the previous pass. It panics if no query component implements
+// [TrackChanges]. Untracked query components are ignored by this filter.
 func (q *Query6[A, B, C, D, E, F]) Added() *Query6[A, B, C, D, E, F] {
 	q.base.requireTracked("Added")
 	q.base.added = true
@@ -744,8 +810,11 @@ func (q *Query6[A, B, C, D, E, F]) Added() *Query6[A, B, C, D, E, F] {
 }
 
 // Changed matches rows whose tracked query component was stamped as changed
-// after the tick recorded by the previous pass; additions count as changes. At
-// least one query component must implement [TrackChanges].
+// after the previous pass's tick. Additions count as changes. It panics if no
+// query component implements [TrackChanges]. Untracked components are ignored.
+//
+// Writes at the same tick as the previous pass are not visible to this query.
+// Run change-detection systems after the systems that write their components.
 func (q *Query6[A, B, C, D, E, F]) Changed() *Query6[A, B, C, D, E, F] {
 	q.base.requireTracked("Changed")
 	q.base.changed = true
@@ -753,21 +822,21 @@ func (q *Query6[A, B, C, D, E, F]) Changed() *Query6[A, B, C, D, E, F] {
 }
 
 // Where sets a per-row predicate, replacing any previous predicate. Passing
-// nil clears it.
+// nil clears it. The predicate runs after the change filters. Its component
+// pointers are valid only during the query pass.
 func (q *Query6[A, B, C, D, E, F]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F) bool) *Query6[A, B, C, D, E, F] {
 	q.where = fn
 	return q
 }
 
 // Execute yields matching rows in stable order while the world's structure is
-// unchanged. Breaking the range stops the pass, and the query can be executed
-// again immediately. Each completed pass records its starting [World.Tick] as the
-// query's change-filter watermark, even when stopped early. Rows may be written
-// in place through their pointers; call [Row6.MarkChanged] when change detection
-// must observe those writes.
+// unchanged. Each completed pass records its starting [World.Tick] as the
+// change-filter watermark, even when stopped early. Unvisited matches are not
+// replayed automatically. Call [Row6.MarkChanged] after writing through a row
+// pointer when change detection matters.
 //
 // Do not spawn or destroy entities, or add or remove components, during a pass.
-// A query cannot be executed recursively; use a separate query for nested iteration.
+// A query cannot be executed recursively. Use a separate query for nested iteration.
 func (q *Query6[A, B, C, D, E, F]) Execute() iter.Seq2[Entity, Row6[A, B, C, D, E, F]] {
 	return func(yield func(Entity, Row6[A, B, C, D, E, F]) bool) {
 		tick := q.base.beginPass()
@@ -776,7 +845,10 @@ func (q *Query6[A, B, C, D, E, F]) Execute() iter.Seq2[Entity, Row6[A, B, C, D, 
 		types := q.base.with
 		stopped := false
 	rows:
-		for _, arch := range q.base.matches {
+		for archIndex, arch := range q.base.matches {
+			if filterChanges && q.base.skipUnchanged(archIndex) {
+				continue
+			}
 			colA := arch.Column[A]()
 			colB := arch.Column[B]()
 			colC := arch.Column[C]()
@@ -811,13 +883,13 @@ func (q *Query6[A, B, C, D, E, F]) Execute() iter.Seq2[Entity, Row6[A, B, C, D, 
 				break rows
 			}
 		}
-		q.base.finishPass(tick)
+		q.base.finishPass()
 	}
 }
 
-// First returns the first matching entity, copies of its component values,
-// and whether a match exists. Like an early-stopped [Query6.Execute] pass, it
-// advances the watermark. The values are copies; writes need the entity handle.
+// First returns the first matching entity, shallow copies of its components,
+// and whether a match exists. Like a stopped [Query6.Execute] pass, it advances
+// the watermark. Use the entity handle to replace or update components.
 func (q *Query6[A, B, C, D, E, F]) First() (Entity, A, B, C, D, E, F, bool) {
 	for e, row := range q.Execute() {
 		return e, *row.A, *row.B, *row.C, *row.D, *row.E, *row.F, true

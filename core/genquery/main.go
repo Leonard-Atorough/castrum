@@ -35,7 +35,6 @@ func main() {
 	}
 }
 
-// alphabet holds the row field letters; arities beyond len(alphabet) are rejected.
 const alphabet = "ABCDEFGH"
 
 func letters(n int) []string {
@@ -69,25 +68,24 @@ func writeArity(b *strings.Builder, n int) {
 	whereCallStr := "entity, " + strings.TrimSuffix(whereCall.String(), ", ")
 	rowInitStr := rowInit.String() // keeps the trailing ", " before arch
 
-	fmt.Fprintf(b, "// %s[%s] is a typed row yielded by [%s]: pointers into the matched\n// archetype's columns, valid for the current pass.\ntype %s[%s] struct {\n%s\tarch *ecs.Archetype\n\tidx  int\n\ttick uint64\n}\n\n", row, params, query, row, params, fields.String())
-	fmt.Fprintf(b, "// MarkChanged stamps the current pass tick on every tracked component in the row.\nfunc (r %s[%s]) MarkChanged() {\n%s}\n\n", row, args, mark.String())
+	fmt.Fprintf(b, "// %s holds pointers to an entity's components, yielded by [%s]. The\n// pointers are valid only during the pass and are invalidated by structural\n// changes.\ntype %s[%s] struct {\n%s\tarch *ecs.Archetype\n\tidx  int\n\ttick uint64\n}\n\n", row, query, row, params, fields.String())
+	fmt.Fprintf(b, "// MarkChanged stamps the pass tick on every tracked component in the row.\n// Call it after writing through a row pointer when change detection matters.\nfunc (r %s[%s]) MarkChanged() {\n%s}\n\n", row, args, mark.String())
 
-	fmt.Fprintf(b, "// %s[%s] selects entities with all specified component types and\n// iterates them as typed rows. Configure it with [%s.Exclude], [%s.Where],\n// [%s.Added], and [%s.Changed], then iterate with [%s.Execute]. Filter changes\n// between passes take effect on the next pass. Added and Changed filters admit all\n// candidates on the first pass and combine with OR.\ntype %s[%s] struct {\n\tbase  queryBase\n\twhere func(%s) bool\n}\n\n", query, params, query, query, query, query, query, query, params, whereSig)
+	fmt.Fprintf(b, "// %s selects entities with all specified component types and yields\n// typed rows. Configure it with [%s.Exclude], [%s.Where], [%s.Added], and\n// [%s.Changed], then iterate with [%s.Execute]. Filter changes between passes\n// take effect on the next pass.\n//\n// Added and Changed use this query's watermark. On the first pass, they admit\n// every row that passes the other filters. A row matches if either filter\n// matches. Keep queries across ticks to retain their watermarks.\ntype %s[%s] struct {\n\tbase  queryBase\n\twhere func(%s) bool\n}\n\n", query, query, query, query, query, query, query, params, whereSig)
 	fmt.Fprintf(b, "// New%s creates a query over [World] that requires all specified component types.\nfunc New%s[%s](w *World) *%s[%s] {\n\tq := &%s[%s]{}\n\tq.base.world = w\n\tq.base.with = []reflect.Type{%s}\n\tq.base.tickCols = make([]tickCols, %d)\n\treturn q\n}\n\n", query, query, params, query, args, query, args, strings.Join(typeRefs, ", "), n)
-	fmt.Fprintf(b, "// Exclude excludes entities with a component of type T.\nfunc (q *%s[%s]) Exclude[T any]() *%s[%s] {\n\tq.base.addExclude(reflect.TypeFor[T]())\n\treturn q\n}\n\n", query, args, query, args)
-	fmt.Fprintf(b, "// Added matches rows whose tracked query component was added after the tick\n// recorded by the previous pass. At least one query component must implement\n// [TrackChanges].\nfunc (q *%s[%s]) Added() *%s[%s] {\n\tq.base.requireTracked(\"Added\")\n\tq.base.added = true\n\treturn q\n}\n\n", query, args, query, args)
-	fmt.Fprintf(b, "// Changed matches rows whose tracked query component was stamped as changed\n// after the tick recorded by the previous pass; additions count as changes. At\n// least one query component must implement [TrackChanges].\nfunc (q *%s[%s]) Changed() *%s[%s] {\n\tq.base.requireTracked(\"Changed\")\n\tq.base.changed = true\n\treturn q\n}\n\n", query, args, query, args)
-	fmt.Fprintf(b, "// Where sets a per-row predicate, replacing any previous predicate. Passing\n// nil clears it.\nfunc (q *%s[%s]) Where(fn func(%s) bool) *%s[%s] {\n\tq.where = fn\n\treturn q\n}\n\n", query, args, whereSig, query, args)
+	fmt.Fprintf(b, "// Exclude excludes entities with a component of type T. It panics if T is\n// a pointer type.\nfunc (q *%s[%s]) Exclude[T any]() *%s[%s] {\n\tq.base.addExclude(reflect.TypeFor[T]())\n\treturn q\n}\n\n", query, args, query, args)
+	fmt.Fprintf(b, "// Added matches rows whose tracked query component was added after the tick\n// recorded by the previous pass. It panics if no query component implements\n// [TrackChanges]. Untracked query components are ignored by this filter.\nfunc (q *%s[%s]) Added() *%s[%s] {\n\tq.base.requireTracked(\"Added\")\n\tq.base.added = true\n\treturn q\n}\n\n", query, args, query, args)
+	fmt.Fprintf(b, "// Changed matches rows whose tracked query component was stamped as changed\n// after the previous pass's tick. Additions count as changes. It panics if no\n// query component implements [TrackChanges]. Untracked components are ignored.\n//\n// Writes at the same tick as the previous pass are not visible to this query.\n// Run change-detection systems after the systems that write their components.\nfunc (q *%s[%s]) Changed() *%s[%s] {\n\tq.base.requireTracked(\"Changed\")\n\tq.base.changed = true\n\treturn q\n}\n\n", query, args, query, args)
+	fmt.Fprintf(b, "// Where sets a per-row predicate, replacing any previous predicate. Passing\n// nil clears it. The predicate runs after the change filters. Its component\n// pointers are valid only during the query pass.\nfunc (q *%s[%s]) Where(fn func(%s) bool) *%s[%s] {\n\tq.where = fn\n\treturn q\n}\n\n", query, args, whereSig, query, args)
 
 	fmt.Fprintf(b, `// Execute yields matching rows in stable order while the world's structure is
-// unchanged. Breaking the range stops the pass, and the query can be executed
-// again immediately. Each completed pass records its starting [World.Tick] as the
-// query's change-filter watermark, even when stopped early. Rows may be written
-// in place through their pointers; call [%s.MarkChanged] when change detection
-// must observe those writes.
+// unchanged. Each completed pass records its starting [World.Tick] as the
+// change-filter watermark, even when stopped early. Unvisited matches are not
+// replayed automatically. Call [%s.MarkChanged] after writing through a row
+// pointer when change detection matters.
 //
 // Do not spawn or destroy entities, or add or remove components, during a pass.
-// A query cannot be executed recursively; use a separate query for nested iteration.
+// A query cannot be executed recursively. Use a separate query for nested iteration.
 func (q *%s[%s]) Execute() iter.Seq2[Entity, %s[%s]] {
 	return func(yield func(Entity, %s[%s]) bool) {
 		tick := q.base.beginPass()
@@ -96,7 +94,10 @@ func (q *%s[%s]) Execute() iter.Seq2[Entity, %s[%s]] {
 		types := q.base.with
 		stopped := false
 	rows:
-		for _, arch := range q.base.matches {
+		for archIndex, arch := range q.base.matches {
+			if filterChanges && q.base.skipUnchanged(archIndex) {
+				continue
+			}
 %s			if filterChanges {
 %s			}
 			arch.EachEntity(func(index int, id EntityID) bool {
@@ -119,7 +120,7 @@ func (q *%s[%s]) Execute() iter.Seq2[Entity, %s[%s]] {
 				break rows
 			}
 		}
-		q.base.finishPass(tick)
+		q.base.finishPass()
 	}
 }
 
@@ -133,5 +134,5 @@ func (q *%s[%s]) Execute() iter.Seq2[Entity, %s[%s]] {
 	}
 	valsStr := strings.TrimSuffix(vals.String(), ", ")
 	zerosStr := strings.TrimSuffix(zeros.String(), ", ")
-	fmt.Fprintf(b, "// First returns the first matching entity, copies of its component values,\n// and whether a match exists. Like an early-stopped [%s.Execute] pass, it\n// advances the watermark. The values are copies; writes need the entity handle.\nfunc (q *%s[%s]) First() (Entity, %s, bool) {\n\tfor e, row := range q.Execute() {\n\t\treturn e, %s, true\n\t}\n%s\treturn Entity{}, %s, false\n}\n\n", query, query, args, args, valsStr, zeroDecls.String(), zerosStr)
+	fmt.Fprintf(b, "// First returns the first matching entity, shallow copies of its components,\n// and whether a match exists. Like a stopped [%s.Execute] pass, it advances\n// the watermark. Use the entity handle to replace or update components.\nfunc (q *%s[%s]) First() (Entity, %s, bool) {\n\tfor e, row := range q.Execute() {\n\t\treturn e, %s, true\n\t}\n%s\treturn Entity{}, %s, false\n}\n\n", query, query, args, args, valsStr, zeroDecls.String(), zerosStr)
 }
