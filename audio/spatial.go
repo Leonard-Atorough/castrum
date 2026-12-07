@@ -36,7 +36,6 @@ type Listener struct {
 
 type spatialPass struct {
 	ctx      *core.Context
-	camera   *render.CameraResolver
 	resolved bool
 	listener *Listener
 	position geom.Vector2
@@ -63,7 +62,7 @@ func (p *spatialPass) resolve() error {
 	case FixedPosition:
 		p.position = listener.Position
 	case FollowCamera:
-		entity, ok := p.camera.Primary()
+		entity, ok := render.PrimaryCamera(p.ctx.World)
 		if !ok {
 			return fmt.Errorf("audio: camera listener requires a primary camera")
 		}
