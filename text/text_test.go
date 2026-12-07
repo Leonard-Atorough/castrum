@@ -72,11 +72,11 @@ func TestWire(t *testing.T) {
 			value Text
 			wire  string
 		}{
-			"surface": {Text{Font: "fonts/go.ttf", Content: "score: 1", Size: 16}, `{"asset":"fonts/go.ttf","text":"score: 1","textSize":16,"style":{},"textLayout":{"align":0,"wrap":"none"}}`},
+			"surface": {Text{Font: "fonts/go.ttf", Content: "score: 1", Size: 16}, `{"font":"fonts/go.ttf","content":"score: 1","textSize":16,"style":{},"textLayout":{"align":0,"wrap":"none"}}`},
 			"tinted":  {Text{Font: "fonts/go.ttf", Content: "hi", Size: 16, Style: sprite.Style{Color: &color.RGBA{R: 120, G: 200, B: 255, A: 255}}}, ""},
 			"layout": {Text{Content: "hello world", Size: 16, TextLayout: TextLayout{
 				Align: AlignRight, Wrap: WrapWord, LineSpacing: 4, MaxWidth: 90, AnchorX: AnchorXLeft, AnchorY: AnchorYBottom,
-			}}, `{"text":"hello world","textSize":16,"style":{},"textLayout":{"align":2,"wrap":"word","lineSpacing":4,"maxWidth":90,"anchorX":"left","anchorY":"bottom"}}`},
+			}}, `{"content":"hello world","textSize":16,"style":{},"textLayout":{"align":2,"wrap":"word","lineSpacing":4,"maxWidth":90,"anchorX":"left","anchorY":"bottom"}}`},
 		} {
 			data, err := json.Marshal(tc.value)
 			if err != nil {
