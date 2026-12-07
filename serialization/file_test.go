@@ -165,7 +165,7 @@ func TestOpenRejectsInvalidComponents(t *testing.T) {
 		raw string
 	}{
 		"sprite without asset":   {"sprite.Sprite", `{"style":{}}`},
-		"text without size":      {"text.Text", `{"text":"hello"}`},
+		"text without size":      {"text.Text", `{"content":"hello"}`},
 		"rectangle without size": {"primitive.Rectangle", `{}`},
 		"ellipse without radii":  {"primitive.Ellipse", `{}`},
 		"line without endpoints": {"primitive.Line", `{}`},
@@ -183,7 +183,7 @@ func TestOpenTextWithDefaultFont(t *testing.T) {
 	if err := reg.Component[text.Text]("text.Text"); err != nil {
 		t.Fatal(err)
 	}
-	f := File{Key: "root", Components: []FileComponent{{Type: "text.Text", Value: []byte(`{"text":"hello","textSize":12}`)}}}
+	f := File{Key: "root", Components: []FileComponent{{Type: "text.Text", Value: []byte(`{"content":"hello","textSize":12}`)}}}
 	node, err := f.Open(reg)
 	if err != nil {
 		t.Fatal(err)
