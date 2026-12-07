@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **breaking:** Castrum renderer v2 (#343)
 
 ### Changed
+- Switch to native typed storage (#349)
 - **breaking:** Split primitive into discreet primitive shapes (#344)
 
 ## [0.4.0] - 2026-12-04
