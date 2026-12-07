@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Implement protected resource entries (#346)
+- Add aesprite spritesheet support (#345)
 - **breaking:** Castrum renderer v2 (#343)
 
 ### Changed

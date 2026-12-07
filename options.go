@@ -133,14 +133,16 @@ func WithTitle(title string) option {
 }
 
 // WithFilesystem sets the filesystem used to resolve game assets. Built-in
-// assets under "builtin/" remain available.
+// assets under "builtin/" remain available. The game's loader resource cannot
+// be replaced after construction.
 func WithFilesystem(filesystem fs.FS) option {
 	return optionFunc(func(o *Options) { o.Filesystem = filesystem })
 }
 
 // WithAssetCodecs supplies codec configuration for the game's content loader.
 // The loader reads the registrations on each call, so later changes affect
-// that game. Nil selects [NewAssetCodecs].
+// that game. Nil selects [NewAssetCodecs]. The game's codecs resource cannot
+// be replaced, but its registrations can still be changed.
 func WithAssetCodecs(codecs *asset.Codecs) option {
 	return optionFunc(func(o *Options) { o.AssetCodecs = codecs })
 }

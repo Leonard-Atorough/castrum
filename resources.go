@@ -18,8 +18,8 @@ func WithResource[T any](value T) option {
 }
 
 // WithResourceOverride replaces the resource or provider of type T when [New]
-// builds the game. It makes [New] panic if T is not already registered at that
-// point in option order, or if value is nil or fails Validate().
+// builds the game. It makes [New] panic if T is not registered at that point,
+// is protected, or if value is nil or fails Validate().
 func WithResourceOverride[T any](value T) option {
 	return optionFunc(func(o *Options) {
 		o.resources = append(o.resources, func(w *core.World) error {
@@ -48,8 +48,8 @@ func (g *Game) InsertResource[T any](value T) error {
 }
 
 // ReplaceResource replaces the resource of type T on an existing game. It
-// returns an error without changing the world if T is not registered, or if
-// value is nil or fails Validate().
+// returns an error without changing the world if T is not registered, T is
+// protected, or value is nil or fails Validate().
 func (g *Game) ReplaceResource[T any](value T) error {
 	return g.world.ReplaceResource(value)
 }

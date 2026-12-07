@@ -58,10 +58,10 @@ func (g *Game) wireEngine(options *Options) error {
 	if err != nil {
 		return fmt.Errorf("castrum: create asset loader: %w", err)
 	}
-	if err := g.world.InsertResource(loader); err != nil {
+	if err := g.world.InsertProtectedResource(loader); err != nil {
 		return fmt.Errorf("castrum: insert asset loader: %w", err)
 	}
-	if err := g.world.InsertResource(codecs); err != nil {
+	if err := g.world.InsertProtectedResource(codecs); err != nil {
 		return fmt.Errorf("castrum: insert asset codecs: %w", err)
 	}
 
