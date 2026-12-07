@@ -58,7 +58,7 @@ func writeArity(b *strings.Builder, n int) {
 	for i, l := range ls {
 		fmt.Fprintf(&fields, "\t// %s points to the component of type %s in this row.\n\t%s *%s\n", l, l, l, l)
 		fmt.Fprintf(&rowInit, "%s: &col%s[index], ", l, l)
-		fmt.Fprintf(&cols, "\t\t\tcol%s := ecs.TypedView[%s](arch.Column(types[%d]))\n", l, l, i)
+		fmt.Fprintf(&cols, "\t\t\tcol%s := arch.Column[%s]()\n", l, l)
 		fmt.Fprintf(&tickFill, "\t\t\t\tq.base.tickCols[%d] = tickCols{added: arch.AddedTicks(types[%d]), changed: arch.ChangedTicks(types[%d])}\n", i, i, i)
 		fmt.Fprintf(&whereParams, ", %s *%s", strings.ToLower(l), l)
 		fmt.Fprintf(&whereCall, "&col%s[index], ", l)
