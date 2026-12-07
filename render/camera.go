@@ -24,6 +24,17 @@ type Camera struct {
 	// Bounds limits the camera view to a world-space rectangle. An empty
 	// rectangle means the view is unbounded.
 	Bounds geom.Rect
+	// Follow makes [CameraFollowSystem] track another entity's position
+	// each fixed tick. The zero value disables following.
+	Follow core.Entity
+	// FollowSmoothing is the smoothing time constant in seconds. A value <= 0
+	// or NaN snaps to the target; a nonpositive tick duration also snaps.
+	FollowSmoothing float64
+	// FollowEase names the geom ease that shapes the per-tick approach, as
+	// listed by [geom.EaseByName]. It maps min(dt/FollowSmoothing, 1) to the
+	// fraction of the remaining distance covered. An empty string uses
+	// 1-exp(-min(dt/FollowSmoothing, 1)).
+	FollowEase string
 
 	// The collector writes the resolved framing into the component.
 	position  geom.Vector2
@@ -35,8 +46,8 @@ type Camera struct {
 }
 
 // NewCamera creates a camera entity in w at position with the given zoom.
-// A zoom of zero means 1. It returns an error for an invalid anchor or a
-// negative or non-finite zoom.
+// A zoom of zero means 1. It returns an error if cam is invalid, zoom is
+// negative or non-finite, or the entity cannot be created.
 func NewCamera(w *core.World, cam Camera, position geom.Vector2, zoom float64) (core.Entity, error) {
 	if err := cam.Validate(); err != nil {
 		return core.Entity{}, err
@@ -152,13 +163,18 @@ func (c Camera) Rotation() (float64, bool) {
 }
 
 // Validate returns an error if either anchor coordinate is NaN or outside
-// [-0.5, 0.5].
+// [-0.5, 0.5], or FollowEase is nonempty and not a registered geom ease.
 func (c Camera) Validate() error {
 	if math.IsNaN(c.Anchor.X) || c.Anchor.X < -0.5 || c.Anchor.X > 0.5 {
 		return fmt.Errorf("anchor X must be between -0.5 and 0.5, got %v", c.Anchor.X)
 	}
 	if math.IsNaN(c.Anchor.Y) || c.Anchor.Y < -0.5 || c.Anchor.Y > 0.5 {
 		return fmt.Errorf("anchor Y must be between -0.5 and 0.5, got %v", c.Anchor.Y)
+	}
+	if c.FollowEase != "" {
+		if _, ok := geom.EaseByName(c.FollowEase); !ok {
+			return fmt.Errorf("camera follow ease %q is not a registered geom ease", c.FollowEase)
+		}
 	}
 	return nil
 }
@@ -172,7 +188,7 @@ func (c Camera) Validate() error {
 // the view cannot fit on an axis, its center is pinned to the bounds center
 // on that axis.
 //
-// Translate returns an error for a nonpositive viewport size, invalid anchor
+// Translate returns an error for a nonpositive viewport size, invalid camera
 // or zoom, non-finite position, displacement, or rotation, or a non-finite
 // result. Scale components of zero mean 1; the resulting scale must be
 // positive, finite, and uniform.
