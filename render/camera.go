@@ -274,8 +274,6 @@ func PrimaryCamera(w *core.World) (core.Entity, bool) {
 	return entity, ok
 }
 
-// primaryCameraQueries builds the queries that select eligible primary
-// cameras: user cameras first, the engine's default camera as fallback.
 func primaryCameraQueries(w *core.World) (*core.Query3[Camera, core.Transform, core.PrevTransform], *core.Query4[Camera, core.Transform, core.PrevTransform, engineCamera]) {
 	primary := func(cam *Camera) bool { return cam.Primary }
 	return core.NewQuery3[Camera, core.Transform, core.PrevTransform](w).
@@ -289,8 +287,6 @@ func primaryCameraQueries(w *core.World) (*core.Query3[Camera, core.Transform, c
 			})
 }
 
-// firstPrimary returns the first eligible primary camera's entity and
-// component values, preferring user cameras over the engine camera.
 func firstPrimary(user *core.Query3[Camera, core.Transform, core.PrevTransform], engine *core.Query4[Camera, core.Transform, core.PrevTransform, engineCamera]) (core.Entity, Camera, core.Transform, core.PrevTransform, bool) {
 	if e, cam, tr, prev, ok := user.First(); ok {
 		return e, cam, tr, prev, true

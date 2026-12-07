@@ -348,9 +348,6 @@ func (c *Collector) loadTexture(id asset.ID) (asset.TextureData, error) {
 	return data, nil
 }
 
-// foldCamera resolves the world's primary camera framing for one frame and
-// writes it back into the camera component. It reports false if no eligible
-// primary camera is available.
 func (c *Collector) foldCamera(alpha float64, width, height int) (Camera, bool, error) {
 	entity, cam, transform, prev, ok := firstPrimary(c.userCamera, c.engineCamera)
 	if !ok {
