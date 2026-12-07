@@ -68,6 +68,31 @@ func (a Align) String() string {
 	return ""
 }
 
+func (a Align) MarshalJSON() ([]byte, error) {
+	if a.String() == "" {
+		return nil, fmt.Errorf("invalid alignment %d", a)
+	}
+	return json.Marshal(a.String())
+}
+
+func (a *Align) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	switch s {
+	case "center":
+		*a = AlignCenter
+	case "left":
+		*a = AlignLeft
+	case "right":
+		*a = AlignRight
+	default:
+		return fmt.Errorf("invalid alignment %q", s)
+	}
+	return nil
+}
+
 // Wrap selects how lines break in addition to explicit newlines.
 type Wrap uint8
 

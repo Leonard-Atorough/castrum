@@ -14,9 +14,9 @@ import (
 // text. The zero value is an inactive component.
 type Text struct {
 	// Font identifies the font asset. An empty ID defaults to [builtin.Font].
-	Font asset.ID `json:"asset,omitempty"`
+	Font asset.ID `json:"font,omitempty"`
 	// Content is the text content. It uses '\n' for line breaks.
-	Content string `json:"text,omitempty"`
+	Content string `json:"content,omitempty"`
 	// Size is the font size in pixels. It must be positive and finite when Font or Content is set.
 	Size       float64      `json:"textSize,omitempty"`
 	Style      sprite.Style `json:"style"`
