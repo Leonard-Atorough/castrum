@@ -214,12 +214,12 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 		t.Fatalf("after new archetype, Execute yielded %d, want 3", count)
 	}
 
-	generation := w.archetypes.Generation()
+	generation := w.archetypes.StoreGeneration()
 	for i, entity := range []Entity{first, second} {
 		if err := w.DestroyEntity(entity); err != nil {
 			t.Fatalf("DestroyEntity: %v", err)
 		}
-		if got := w.archetypes.Generation(); got != generation+uint64(i) {
+		if got := w.archetypes.StoreGeneration(); got != generation+uint64(i) {
 			t.Errorf("generation after destruction %d = %d, want %d", i+1, got, generation+uint64(i))
 		}
 		count = 0
@@ -256,7 +256,7 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 	if _, err := w.NewEntity(queryPos{X: 5, Y: 5}, queryVel{X: 5, Y: 5}); err != nil {
 		t.Fatalf("NewEntity: %v", err)
 	}
-	generation = w.archetypes.Generation()
+	generation = w.archetypes.StoreGeneration()
 	for _, migrate := range []func() error{
 		func() error { return recreated.AddComponent(w, queryTag{}) },
 		func() error { return recreated.RemoveComponent[queryTag](w) },
@@ -264,7 +264,7 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 		if err := migrate(); err != nil {
 			t.Fatalf("migrate: %v", err)
 		}
-		if got := w.archetypes.Generation(); got != generation {
+		if got := w.archetypes.StoreGeneration(); got != generation {
 			t.Errorf("migration between populated archetypes changed generation: got %d, want %d", got, generation)
 		}
 		count = 0
@@ -304,12 +304,12 @@ func TestQueryGenerationInvalidation(t *testing.T) {
 
 		q := NewQuery(world).Require(queryPos{})
 		check(t, q, NewQuery(world).Require(queryPos{}), []EntityID{posOnly.ID(), both.ID(), tagged.ID()})
-		generation := world.archetypes.Generation()
+		generation := world.archetypes.StoreGeneration()
 		q.Require(queryVel{})
 		check(t, q, NewQuery(world).Require(queryPos{}, queryVel{}), []EntityID{both.ID(), tagged.ID()})
 		q.Exclude(queryTag{})
 		check(t, q, NewQuery(world).Require(queryPos{}, queryVel{}).Exclude(queryTag{}), []EntityID{both.ID()})
-		if got := world.archetypes.Generation(); got != generation {
+		if got := world.archetypes.StoreGeneration(); got != generation {
 			t.Fatalf("world generation changed from %d to %d during reconfiguration", generation, got)
 		}
 
@@ -504,7 +504,7 @@ func TestEntryStaleAfterStructuralChangePanics(t *testing.T) {
 	arch := w.archetypes.MatchInto(nil, []reflect.Type{reflect.TypeFor[queryPos]()}, nil)[0]
 	stale := Entry{
 		index: 0,
-		pass:  &queryPass{world: w, arch: arch, structVersion: w.archetypes.StructVersion()},
+		pass:  &queryPass{world: w, arch: arch, structVersion: w.archetypes.ServiceGeneration()},
 	}
 	if _, err := w.NewEntity(queryTag{}); err != nil {
 		t.Fatal(err)
@@ -678,4 +678,31 @@ func TestEntryWriteAfterPassPanics(t *testing.T) {
 		}
 	}()
 	entry.ComponentPtr[queryPos]()
+}
+
+func TestQueryChangedSeesWriteAfterAdvanceTickDuringPass(t *testing.T) {
+	w := NewWorld()
+	e := mustQueryEntity(t, w, trackHealth{Amount: 1})
+
+	q := NewQuery(w).Require(trackHealth{}).Changed()
+	count := func() int {
+		n := 0
+		for range q.Execute() {
+			n++
+		}
+		return n
+	}
+	// Stamp a write after the pass tick.
+	for range q.Execute() {
+		w.AdvanceTick()
+		if err := e.SetComponent(w, trackHealth{Amount: 2}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("pass after mid-pass write matched %d entries, want 1 (stamp at a later tick must not be hidden by the archetype skip)", n)
+	}
+	if n := count(); n != 0 {
+		t.Fatalf("pass without new writes matched %d entries, want 0", n)
+	}
 }

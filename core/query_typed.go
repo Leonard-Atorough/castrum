@@ -13,58 +13,78 @@ import (
 // queryBase is the shared matching and watermark state of the typed queries
 // generated into query_typed_gen.go.
 type queryBase struct {
-	world         *World
-	with          []reflect.Type
-	without       []reflect.Type
-	added         bool
-	changed       bool
-	matches       []*ecs.Archetype
-	generation    uint64
-	matchValid    bool
-	iterating     bool
-	tick          uint64
-	structVersion uint64
-	lastTick      uint64
-	hasRun        bool
-	tickCols      []tickCols
+	world              *World
+	with               []reflect.Type
+	without            []reflect.Type
+	added              bool
+	changed            bool
+	matches            []*ecs.Archetype
+	lastContentVersion []uint64
+	passContentVersion []uint64
+	matchValid         bool
+	iterating          bool
+	tick               uint64
+	lastTick           uint64
+	hasRun             bool
+	tickCols           []tickCols
+
+	lastStoreGeneration   uint64
+	lastServiceGeneration uint64
 }
 
-// tickCols holds the per-archetype tick columns of one row type.
 type tickCols struct {
 	added   []uint64
 	changed []uint64
 }
 
-// beginPass guards against reentrant iteration, captures the pass tick, and
-// refreshes the matched archetypes when the world or filters changed.
+func (b *queryBase) ArchetypeStoreVersion() uint64 {
+	return b.lastStoreGeneration
+}
+
+func (b *queryBase) HasChangeFilters() bool {
+	return b.added || b.changed
+}
+
 func (b *queryBase) beginPass() uint64 {
 	if b.iterating {
 		panic("castrum: query is already executing; create a separate query for nested iteration")
 	}
 	b.iterating = true
 	b.tick = b.world.archetypes.Tick()
-	b.structVersion = b.world.archetypes.StructVersion()
-	gen := b.world.archetypes.Generation()
-	if !b.matchValid || gen != b.generation {
+	b.lastServiceGeneration = b.world.archetypes.ServiceGeneration()
+	gen := b.world.archetypes.StoreGeneration()
+	if !b.matchValid || gen != b.lastStoreGeneration {
 		b.matches = b.world.archetypes.MatchInto(b.matches, b.with, b.without)
 		slices.SortFunc(b.matches, byArchetypeID)
-		b.generation = gen
+		b.lastStoreGeneration = gen
 		b.matchValid = true
+		b.lastContentVersion = make([]uint64, len(b.matches))
+		b.passContentVersion = make([]uint64, len(b.matches))
+	}
+	// Capture versions before callbacks so later-tick writes remain visible
+	// to the next pass.
+	if b.HasChangeFilters() {
+		for i, a := range b.matches {
+			b.passContentVersion[i] = a.ContentVersion()
+		}
 	}
 	return b.tick
 }
 
 func (b *queryBase) endPass() { b.iterating = false }
 
-// checkStructural panics when a structural change happened during the pass.
+func (b *queryBase) finishPass() {
+	if b.HasChangeFilters() {
+		b.lastContentVersion, b.passContentVersion = b.passContentVersion, b.lastContentVersion
+	}
+	b.lastTick, b.hasRun = b.tick, true
+}
+
 func (b *queryBase) checkStructural() {
-	if b.world.archetypes.StructVersion() != b.structVersion {
+	if b.world.archetypes.ServiceGeneration() != b.lastServiceGeneration {
 		panic("castrum: query iteration invalidated: an entity was created or destroyed, or a component was added or removed, during the pass; collect entities during the pass and apply structural changes after Execute returns")
 	}
 }
-
-// finishPass records the pass tick as the Added/Changed watermark.
-func (b *queryBase) finishPass(tick uint64) { b.lastTick, b.hasRun = tick, true }
 
 func (b *queryBase) addExclude(t reflect.Type) {
 	if t.Kind() == reflect.Pointer {
@@ -83,8 +103,6 @@ func (b *queryBase) requireTracked(filter string) {
 	panic(fmt.Sprintf("castrum: %s: no component type in the query implements TrackChanges", filter))
 }
 
-// rowMatchesChange reports whether the row passes the Added/Changed filters,
-// given the per-archetype tick columns.
 func (b *queryBase) rowMatchesChange(index int, cols []tickCols) bool {
 	if !b.hasRun {
 		return true
@@ -98,4 +116,11 @@ func (b *queryBase) rowMatchesChange(index int, cols []tickCols) bool {
 		}
 	}
 	return false
+}
+
+func (b *queryBase) skipUnchanged(archIndex int) bool {
+	if !b.hasRun || !(b.HasChangeFilters()) {
+		return false
+	}
+	return b.matches[archIndex].ContentVersion() == b.lastContentVersion[archIndex]
 }

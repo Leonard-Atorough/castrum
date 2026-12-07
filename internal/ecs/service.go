@@ -35,29 +35,18 @@ type Removal struct {
 	Tick uint64
 }
 
-// Service manages entities, their component values, and their archetype locations.
-// It owns entity ID allocation: IDs are minted densely from 1, which is what
-// makes the slice-indexed location store safe.
+// Service manages entities, their component values, and archetype locations.
+// It allocates entity IDs starting at 1.
 type Service struct {
-	// store owns the entity archetypes.
 	store *store
 	// locations and alive are indexed by entity ID - 1.
 	locations []Location
 	alive     []bool
 	// nextID is the next entity ID to mint. Zero means exhausted.
-	nextID EntityID
-	// tick is the current change tick, advanced by [Service.AdvanceTick]. Writes stamp
-	// tracked rows with it.
-	tick uint64
-	// structVersion increments on every structural mutation: entity creation
-	// or destruction and archetype migration. Iterators compare it to detect
-	// that stored row indices may have moved.
-	structVersion uint64
-	// removals holds per-type removal records for the current tick window,
-	// created lazily on the first tracked removal. Rotates on [Service.AdvanceTick].
-	removals map[reflect.Type][]Removal
-	// prevRemovals holds the previous tick window's removals. Rotates on
-	// [Service.AdvanceTick].
+	nextID       EntityID
+	tick         uint64
+	generation   uint64
+	removals     map[reflect.Type][]Removal
 	prevRemovals map[reflect.Type][]Removal
 }
 
@@ -76,20 +65,18 @@ func (s *Service) Tick() uint64 {
 	return s.tick
 }
 
-// StructVersion returns the number of structural mutations since creation:
-// entity creation, destruction, and archetype migration. Component value
-// writes do not change it. Snapshot it and compare later to detect that
-// stored row indices may have moved.
-func (s *Service) StructVersion() uint64 {
-	return s.structVersion
+// ServiceGeneration returns a version that changes on entity creation,
+// destruction, or archetype migration. Component value writes do not change
+// it. Snapshot it and compare later to detect that stored row indices may have
+// moved.
+func (s *Service) ServiceGeneration() uint64 {
+	return s.generation
 }
 
-// AdvanceTick advances the change tick by one and rotates the removal
-// window: records from the tick that just ended stay readable until the next
-// advance, then are dropped.
+// AdvanceTick advances the change tick by one. Removal records from the
+// previous tick remain readable until the next advance.
 func (s *Service) AdvanceTick() {
 	s.tick++
-	// rotate removals, drop old ones
 	s.prevRemovals, s.removals = s.removals, s.prevRemovals
 	clear(s.removals)
 }
@@ -125,7 +112,7 @@ func (s *Service) HasEntity(entityID EntityID) bool {
 }
 
 // Create mints a fresh entity ID and adds an entity with the given component
-// types and values. Types and values must have the same length; each value
+// types and values. Types and values must have the same length. Each value
 // must be assignable to its corresponding type and pass validation. It returns
 // an error if IDs are exhausted or validation fails.
 func (s *Service) Create(types []reflect.Type, values []any) (EntityID, error) {
@@ -163,14 +150,14 @@ func (s *Service) createWithID(entityID EntityID, types []reflect.Type, values [
 		ArchetypeID: arch.ID(),
 		Index:       index,
 	})
-	s.structVersion++
+	s.generation++
 	return nil
 }
 
 // CreateBatch mints count fresh entity IDs and adds an entity for each with the
 // same component types and values. The same validation rules as [Service.Create]
 // apply. It returns an error if count is not positive, IDs are exhausted, or
-// validation fails; on error no entities are created.
+// validation fails. On error no entities are created.
 func (s *Service) CreateBatch(count int, types []reflect.Type, values []any) ([]EntityID, error) {
 	if count <= 0 {
 		return nil, fmt.Errorf("count must be positive")
@@ -212,7 +199,7 @@ func (s *Service) CreateBatch(count int, types []reflect.Type, values []any) ([]
 			Index:       start + i,
 		})
 	}
-	s.structVersion++
+	s.generation++
 	return ids, nil
 }
 
@@ -236,7 +223,7 @@ func (s *Service) Destroy(entityID EntityID) Result {
 	}
 
 	for _, t := range arch.key {
-		s.logRemoval(t, entityID)
+		s.logRemoval(idTypes[t], entityID)
 	}
 	movedID, moved := arch.removeEntity(loc.Index)
 	s.clearLocation(entityID)
@@ -246,7 +233,7 @@ func (s *Service) Destroy(entityID EntityID) Result {
 			Index:       loc.Index,
 		})
 	}
-	s.structVersion++
+	s.generation++
 	s.store.cleanupEmpty(arch)
 
 	return Result{
@@ -258,11 +245,11 @@ func (s *Service) Destroy(entityID EntityID) Result {
 // AddComponents attaches or replaces components on an existing entity.
 // Existing values for unspecified types are preserved. If all specified types
 // are already present, their values are replaced without migration. Component
-// values must be assignable to their corresponding types and pass validation;
-// invalid input leaves the entity unchanged.
+// values must be assignable to their corresponding types and pass validation.
+// Invalid input leaves the entity unchanged.
 //
 // The result reports errors in [Result.Error]. [Result.Moved] and
-// [Result.MovedID] identify the target entity when it migrates; they do not
+// [Result.MovedID] identify the target entity when it migrates. They do not
 // report any other entity moved by swap-removal.
 func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values []any) Result {
 	if err := validateComponentInput(types, values); err != nil {
@@ -310,7 +297,8 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 	if len(from.tracks) > 0 {
 		oldTicks = make([]tickPair, oldKey.Len())
 	}
-	for i, t := range oldKey {
+	for i, id := range oldKey {
+		t := idTypes[id]
 		oldValues[i] = from.componentAny(loc.Index, t)
 		if oldTicks != nil {
 			oldTicks[i] = from.tickPairAt(t, loc.Index)
@@ -325,9 +313,10 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 		})
 	}
 
-	to := s.store.getOrCreate(append(slices.Clone(oldKey), types...)...)
+	to := s.store.getOrCreate(append(keyTypes(oldKey), types...)...)
 	newIndex := to.insertEntity(entityID)
-	for i, t := range oldKey {
+	for i, id := range oldKey {
+		t := idTypes[id]
 		to.setComponent(newIndex, t, oldValues[i])
 		if oldTicks != nil {
 			to.setTicks(t, newIndex, oldTicks[i])
@@ -345,7 +334,7 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 		ArchetypeID: to.ID(),
 		Index:       newIndex,
 	})
-	s.structVersion++
+	s.generation++
 
 	s.store.cleanupEmpty(from)
 
@@ -356,13 +345,13 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 }
 
 // RemoveComponents detaches the specified component types from an existing
-// entity. Types the entity does not have are ignored; remaining values are
-// preserved when it migrates to the archetype for its remaining types.
+// entity. Types the entity does not have are ignored. Remaining values are
+// preserved when the entity migrates.
 // Removing all components leaves the entity in an empty archetype. Tracked
 // component removals are recorded in [Service.Removals].
 //
 // The result reports errors in [Result.Error]. [Result.Moved] and
-// [Result.MovedID] identify the target entity when it migrates; they do not
+// [Result.MovedID] identify the target entity when it migrates. They do not
 // report any other entity moved by swap-removal.
 func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Result {
 	if err := validateTypes(types); err != nil {
@@ -385,7 +374,6 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 		}
 	}
 
-	// Fast path: nothing to remove, nothing migrates.
 	if from.key.containsNone(types...) {
 		return Result{}
 	}
@@ -396,9 +384,10 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 		}
 	}
 
+	removeKey := newKey(types...)
 	remaining := make(key, 0, from.key.Len())
 	for _, t := range from.key {
-		if !slices.Contains(types, t) {
+		if !slices.Contains(removeKey, t) {
 			remaining = append(remaining, t)
 		}
 	}
@@ -411,7 +400,8 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 	if len(from.tracks) > 0 {
 		oldTicks = make([]tickPair, remaining.Len())
 	}
-	for i, t := range remaining {
+	for i, id := range remaining {
+		t := idTypes[id]
 		oldValues[i] = from.componentAny(loc.Index, t)
 		if oldTicks != nil {
 			oldTicks[i] = from.tickPairAt(t, loc.Index)
@@ -426,9 +416,10 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 		})
 	}
 
-	to := s.store.getOrCreate(remaining...)
+	to := s.store.getOrCreate(keyTypes(remaining)...)
 	newIndex := to.insertEntity(entityID)
-	for i, t := range remaining {
+	for i, id := range remaining {
+		t := idTypes[id]
 		to.setComponent(newIndex, t, oldValues[i])
 		if oldTicks != nil {
 			to.setTicks(t, newIndex, oldTicks[i])
@@ -438,7 +429,7 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 		ArchetypeID: to.ID(),
 		Index:       newIndex,
 	})
-	s.structVersion++
+	s.generation++
 
 	s.store.cleanupEmpty(from)
 
@@ -523,22 +514,23 @@ func (s *Service) SetComponent(entityID EntityID, t reflect.Type, value any) err
 }
 
 // Match returns archetypes containing every required type and none of the
-// excluded types. The returned slice is newly allocated; use [Service.MatchInto]
-// to reuse a buffer.
+// excluded types, in unspecified order. Use [Service.MatchInto] to reuse a
+// buffer.
 func (s *Service) Match(required, excluded []reflect.Type) []*Archetype {
 	return s.store.matchInto(nil, required, excluded)
 }
 
 // MatchInto returns archetypes containing every required type and none of the
-// excluded types, reusing buf's capacity when possible. Pass the returned
-// slice to the next call to retain that capacity.
+// excluded types, in unspecified order. It reuses buf's capacity when possible.
+// Pass the returned slice to the next call to retain that capacity.
 func (s *Service) MatchInto(buf []*Archetype, required, excluded []reflect.Type) []*Archetype {
 	return s.store.matchInto(buf, required, excluded)
 }
 
-// Generation returns the store generation, which changes when archetypes are
-// created or empty archetypes are removed.
-func (s *Service) Generation() uint64 {
+// StoreGeneration returns a version that changes when archetypes are created
+// or empty archetypes are removed. Use [Service.ServiceGeneration] to detect
+// changes to their rows.
+func (s *Service) StoreGeneration() uint64 {
 	return s.store.generation
 }
 
@@ -561,6 +553,14 @@ func (s *Service) setLocation(entityID EntityID, loc Location) {
 func (s *Service) clearLocation(entityID EntityID) {
 	s.locations[entityID-1] = Location{}
 	s.alive[entityID-1] = false
+}
+
+func keyTypes(k key) []reflect.Type {
+	out := make([]reflect.Type, len(k))
+	for i, id := range k {
+		out[i] = idTypes[id]
+	}
+	return out
 }
 
 func validateTypes(types []reflect.Type) error {
