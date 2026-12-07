@@ -30,6 +30,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 const (
@@ -97,13 +98,13 @@ func run() error {
 	// The controls line is static text; the state line below it is
 	// rewritten every frame.
 	if _, err := g.World().NewEntity(
-		sprite.Text{Asset: goFont, Text: "space: pause/resume  up/down: time scale", TextSize: 22},
+		text.Text{Font: goFont, Content: "space: pause/resume  up/down: time scale", Size: 22},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: controlsY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	); err != nil {
 		return err
 	}
 	state, err := g.World().NewEntity(
-		sprite.Text{Asset: goFont, Text: "1.00x, running", TextSize: 28},
+		text.Text{Font: goFont, Content: "1.00x, running", Size: 28},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: stateY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	)
 	if err != nil {
@@ -194,8 +195,8 @@ func timeControlSystem(g *castrum.Game, state core.Entity) core.SystemFunc {
 		if g.Paused() {
 			word = "paused"
 		}
-		return state.Update(ctx.World, func(x *sprite.Text) {
-			x.Text = fmt.Sprintf("%.2fx, %s", g.TimeScale(), word)
+		return state.Update(ctx.World, func(x *text.Text) {
+			x.Content = fmt.Sprintf("%.2fx, %s", g.TimeScale(), word)
 		})
 	}
 }

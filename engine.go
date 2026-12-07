@@ -16,6 +16,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/serialization"
 	"github.com/Leonard-Atorough/castrum/signal"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 // wireEngine provides the engine-owned resources and registers the engine
@@ -139,6 +140,13 @@ func (g *Game) wireEngine(options *Options) error {
 		},
 	}); err != nil {
 		return fmt.Errorf("castrum: register signal end-tick system: %w", err)
+	}
+	for _, phase := range []core.Phase{core.PhasePostFrame, core.PhasePostFixed} {
+		if err := g.schedule(phase).AddLast(runtime.Entry{
+			Name: "engine.text-layout", System: text.TextLayoutSystem,
+		}); err != nil {
+			return fmt.Errorf("castrum: register text layout system in %s: %w", phase, err)
+		}
 	}
 
 	panel := debug.NewPanel()

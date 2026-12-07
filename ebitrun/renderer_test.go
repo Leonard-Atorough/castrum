@@ -14,6 +14,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 	"github.com/hajimehoshi/ebiten/v2"
 	"golang.org/x/image/font/gofont/goregular"
 )
@@ -31,7 +32,8 @@ func TestRunnerEngineDraw(t *testing.T) {
 	for _, visual := range []any{
 		sprite.Sprite{Asset: "tex.png"},
 		sprite.Sprite{Asset: "sprites.json", Region: "player"},
-		sprite.Text{Asset: "fonts/go.ttf", Text: "score", TextSize: 16},
+		text.Text{Font: "fonts/go.ttf", Content: "score\nready", Size: 16},
+		text.Text{Font: "fonts/go.ttf", Content: "hello world", Size: 16, TextLayout: text.TextLayout{Wrap: text.WrapWord, MaxWidth: 1}},
 		primitive.Rectangle{Size: geom.Vector2{X: 10, Y: 20}},
 		primitive.Rectangle{Size: geom.Vector2{X: 10, Y: 20}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
 		primitive.Ellipse{Radii: geom.Vector2{X: 15, Y: 5}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
@@ -42,10 +44,24 @@ func TestRunnerEngineDraw(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := g.Advance(0); err != nil {
+		t.Fatal(err)
+	}
 	frame, _, err := runner.collector.Collect(g.Context(), 1)
-	if err != nil || len(frame.Textures) != 2 || len(frame.Texts) != 1 ||
+	if err != nil || len(frame.Textures) != 2 || len(frame.Texts) != 2 ||
 		len(frame.Rectangles) != 2 || len(frame.Ellipses) != 2 || len(frame.Lines) != 1 {
 		t.Fatalf("collected frame = %+v, error %v", frame, err)
+	}
+	seen := map[string]string{"score": "ready", "hello": "world"}
+	for _, item := range frame.Texts {
+		lines := item.Lines
+		if len(lines) != 2 || seen[lines[0].Text] != lines[1].Text || lines[1].Offset.Y <= lines[0].Offset.Y {
+			t.Fatalf("collected text lines = %+v", lines)
+		}
+		delete(seen, lines[0].Text)
+	}
+	if len(seen) != 0 {
+		t.Fatalf("missing text blocks: %v", seen)
 	}
 	if err := runner.engineDraw(g.Context(), ebiten.NewImage(100, 100), 1); err != nil {
 		t.Fatal(err)
@@ -75,11 +91,14 @@ func TestRendererReportsEachDrawError(t *testing.T) {
 	g, runner := newTestRenderGame(t)
 	for _, visual := range []any{
 		sprite.Sprite{Asset: "tex.png"},
-		sprite.Text{Asset: "fonts/go.ttf", Text: "score", TextSize: 16},
+		text.Text{Font: "fonts/go.ttf", Content: "score", Size: 16},
 	} {
 		if _, err := g.World().NewEntity(visual, core.Transform{}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := g.Advance(0); err != nil {
+		t.Fatal(err)
 	}
 	frame, camera, err := runner.collector.Collect(g.Context(), 1)
 	if err != nil {

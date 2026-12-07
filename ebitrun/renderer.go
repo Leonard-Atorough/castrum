@@ -131,12 +131,12 @@ func (r *EngineRenderer) drawText(target *ebiten.Image, view geom.Transformation
 	}
 
 	model := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale)
-	center := pureTranslation(geom.Vector2{X: -item.Bounds.X / 2, Y: -item.Bounds.Y / 2})
-	screen := center.Concat(model).Concat(view)
-
-	op := &text.DrawOptions{GeoM: GeoM(screen)}
-	op.ColorScale.ScaleWithColor(item.Color)
-	text.Draw(target, item.Text, face, op)
+	for _, line := range item.Lines {
+		screen := pureTranslation(line.Offset).Concat(model).Concat(view)
+		op := &text.DrawOptions{GeoM: GeoM(screen)}
+		op.ColorScale.ScaleWithColor(item.Color)
+		text.Draw(target, line.Text, face, op)
+	}
 	return nil
 }
 

@@ -24,6 +24,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 const (
@@ -139,13 +140,13 @@ func run() error {
 
 	// The HUD contains a static controls line and a live state line.
 	if _, err := g.World().NewEntity(
-		sprite.Text{Asset: goFont, Text: "arrows: pan  A/D: rotate  W/S: zoom", TextSize: 22},
+		text.Text{Font: goFont, Content: "arrows: pan  A/D: rotate  W/S: zoom", Size: 22},
 		core.Transform{Position: geom.Vector2{X: center.X, Y: controlsY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	); err != nil {
 		return err
 	}
 	state, err := g.World().NewEntity(
-		sprite.Text{Asset: goFont, Text: "0 degrees, 1.00x", TextSize: 28},
+		text.Text{Font: goFont, Content: "0 degrees, 1.00x", Size: 28},
 		core.Transform{Position: geom.Vector2{X: center.X, Y: stateY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	)
 	if err != nil {
@@ -211,8 +212,8 @@ func run() error {
 	// uses to resolve the view.
 	if err := g.AddSystem(core.PhaseFrame, "camera.hud", func(ctx *core.Context) error {
 		transform, _ := camera.Component[core.Transform](ctx.World)
-		return state.Update(ctx.World, func(x *sprite.Text) {
-			x.Text = fmt.Sprintf("%.0f degrees, %.2fx",
+		return state.Update(ctx.World, func(x *text.Text) {
+			x.Content = fmt.Sprintf("%.0f degrees, %.2fx",
 				transform.Rotation*180/math.Pi, transform.Scale.X)
 		})
 	}); err != nil {

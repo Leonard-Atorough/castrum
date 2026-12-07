@@ -16,7 +16,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/ebitrun"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
-	spr "github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
@@ -29,9 +29,7 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 		return nil, nil, err
 	}
 	g := castrum.New(castrum.WithTitle("castrum - persistent rebinding"), castrum.WithInputPreferences(value))
-	if err != nil {
-		return nil, nil, err
-	}
+
 	if err := builtin.Register(g.World().MustResource[*asset.Loader]()); err != nil {
 		return nil, nil, err
 	}
@@ -47,7 +45,7 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 	for line := range labels {
 		label, err := g.World().NewEntity(
 			core.Transform{Position: geom.Vector2{X: 560, Y: float64(80 + line*70)}},
-			spr.Text{Asset: builtin.Font, TextSize: 20},
+			text.Text{Font: builtin.Font, Size: 20},
 		)
 		if err != nil {
 			return nil, nil, err
@@ -69,8 +67,8 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 			e.notice,
 		}
 		for i, label := range labels {
-			if err := label.Update(ctx.World, func(x *spr.Text) {
-				x.Text = lines[i]
+			if err := label.Update(ctx.World, func(x *text.Text) {
+				x.Content = lines[i]
 			}); err != nil {
 				return err
 			}

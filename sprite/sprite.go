@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"image/color"
 	"math"
-	"strings"
 
 	"github.com/Leonard-Atorough/castrum/asset"
 )
@@ -117,52 +116,6 @@ func (s Sprite) Validate() error {
 	}
 	if err := asset.FileSheet(s.Asset).Validate(); err != nil {
 		return fmt.Errorf("sheet source: %w", err)
-	}
-	return nil
-}
-
-// Text draws one line centered on the entity's position using the font named
-// by Asset. The entity's transform applies to the text, including its size.
-//
-// The zero value is valid and draws nothing.
-type Text struct {
-	// Asset is the font asset ID. An empty value draws nothing.
-	Asset asset.ID `json:"asset,omitempty"`
-	// Text is the single line to draw. Empty text draws nothing.
-	Text string `json:"text,omitempty"`
-	// TextSize is the font size in pixels before scaling. It must be positive
-	// and finite when Asset is set.
-	TextSize float64 `json:"textSize,omitempty"`
-	// Style controls color, visibility, and draw order.
-	Style Style `json:"style"`
-}
-
-// Authored returns an error if Asset is empty. File loading applies this
-// requirement in addition to validation; runtime components may omit Asset.
-func (t Text) Authored() error {
-	if t.Asset == "" {
-		return fmt.Errorf("authored text requires a font")
-	}
-	return nil
-}
-
-// Validate returns an error if Style is invalid. When Asset is set, TextSize
-// must be positive and finite and Text must not contain carriage returns or
-// newlines. Without an Asset, Text and TextSize are not checked and nothing
-// is drawn. Validate does not check whether the font exists.
-func (t Text) Validate() error {
-	if err := t.Style.Validate(); err != nil {
-		return fmt.Errorf("style: %w", err)
-	}
-	if t.Asset == "" {
-		// No font: nothing to draw.
-		return nil
-	}
-	if t.TextSize <= 0 || math.IsNaN(t.TextSize) || math.IsInf(t.TextSize, 0) {
-		return fmt.Errorf("text size must be a positive number of pixels")
-	}
-	if strings.ContainsAny(t.Text, "\r\n") {
-		return fmt.Errorf("text is single-line; use one Text component per line")
 	}
 	return nil
 }

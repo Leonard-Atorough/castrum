@@ -10,9 +10,8 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 )
 
-// FontProvider caches Ebitengine drawing faces for loaded fonts. Text
-// measurements come from [asset.FontData.Measure], keeping drawing aligned
-// with the engine's measured bounds.
+// FontProvider caches Ebitengine drawing faces for loaded fonts. The engine
+// measures text separately using [asset.FontData.Measure].
 //
 // Loader cache invalidation clears cached faces and sources on the next lookup.
 // Faces returned before invalidation remain usable. [New] provides the provider

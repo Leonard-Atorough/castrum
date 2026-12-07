@@ -1,11 +1,5 @@
 package castrum
 
-// These tests drive a fully composed Game through its public surface and
-// assert on behaviour that only emerges when several subsystems run together:
-// phase ordering, signal visibility across phases, input edges across fixed
-// ticks, scene and state transitions, and pause or time-scale interactions.
-// Single-package rules belong in that package's own tests.
-
 import (
 	"errors"
 	"math"
@@ -25,8 +19,41 @@ import (
 	"github.com/Leonard-Atorough/castrum/scene"
 	"github.com/Leonard-Atorough/castrum/signal"
 	"github.com/Leonard-Atorough/castrum/state"
+	"github.com/Leonard-Atorough/castrum/text"
 	"github.com/Leonard-Atorough/castrum/tween"
 )
+
+func TestTextLayoutFollowsFrameAndFixedUpdates(t *testing.T) {
+	g := newTestGame(t)
+	entity, err := g.World().NewEntity(text.Text{Content: "initial", Size: 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	addTestSystem(t, g, core.PhasePostFrame, "edit-frame-text", func(ctx *core.Context) error {
+		content := "frame"
+		if g.Paused() {
+			content = "paused"
+		}
+		return entity.Update(ctx.World, func(src *text.Text) { src.Content = content })
+	})
+	addTestSystem(t, g, core.PhasePostFixed, "edit-fixed-text", func(ctx *core.Context) error {
+		return entity.Update(ctx.World, func(src *text.Text) { src.Content = "fixed" })
+	})
+	check := func(want string) {
+		t.Helper()
+		layout, ok := entity.Component[text.ComputedText](g.World())
+		if !ok || len(layout.Lines) != 1 || layout.Lines[0].Text != want {
+			t.Fatalf("layout = %+v, want %q", layout, want)
+		}
+	}
+	advanceTestGame(t, g, 0)
+	check("frame")
+	advanceTestGame(t, g, g.Options().FixedDT())
+	check("fixed")
+	g.Pause()
+	advanceTestGame(t, g, g.Options().FixedDT())
+	check("paused")
+}
 
 type integrationAudioController struct {
 	playbacks []audio.Playback

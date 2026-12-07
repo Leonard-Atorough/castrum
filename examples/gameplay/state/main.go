@@ -13,8 +13,8 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/signal"
-	spr "github.com/Leonard-Atorough/castrum/sprite"
 	"github.com/Leonard-Atorough/castrum/state"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 type mode string
@@ -96,7 +96,7 @@ func newGame() (*castrum.Game, *demonstration, error) {
 	for line := range labels {
 		label, err := g.World().NewEntity(
 			core.Transform{Position: geom.Vector2{X: 480, Y: float64(36 + line*46)}},
-			spr.Text{Asset: builtin.Font, TextSize: 22},
+			text.Text{Content: builtin.Font, Size: 22},
 		)
 		if err != nil {
 			return nil, nil, err
@@ -126,12 +126,12 @@ func newGame() (*castrum.Game, *demonstration, error) {
 	if err := g.AddSystem(core.PhaseFrame, "show mode", func(ctx *core.Context) error {
 		lines := strings.Split(d.readout(), "\n")
 		for i, label := range labels {
-			text := ""
+			content := ""
 			if i < len(lines) {
-				text = lines[i]
+				content = lines[i]
 			}
-			if err := label.Update(ctx.World, func(x *spr.Text) {
-				x.Text = text
+			if err := label.Update(ctx.World, func(x *text.Text) {
+				x.Content = content
 			}); err != nil {
 				return err
 			}

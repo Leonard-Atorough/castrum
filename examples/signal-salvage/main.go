@@ -27,6 +27,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/scene"
 	"github.com/Leonard-Atorough/castrum/signal"
 	spr "github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 const (
@@ -210,8 +211,8 @@ func addRoundSystems(
 	// in place through their component pointers.
 	playerQuery := core.NewQuery2[pilot, core.Transform](world)
 	droneQuery := core.NewQuery2[core.Transform, pulseDrone](world)
-	scoreQuery := core.NewQuery2[scoreLabel, spr.Text](world)
-	clockQuery := core.NewQuery3[clockLabel, gametime.Timer, spr.Text](world)
+	scoreQuery := core.NewQuery2[scoreLabel, text.Text](world)
+	clockQuery := core.NewQuery3[clockLabel, gametime.Timer, text.Text](world)
 	coreEvents := hub.NewReader[collision.Entered]()
 
 	// Score signals are resolved before clock completions, so a core collected
@@ -298,7 +299,7 @@ func addRoundSystems(
 				state.score++
 				panel.Message(fmt.Sprintf("CORE RECOVERED  %d / %d", state.score, coreGoal))
 				for _, row := range scoreQuery.Execute() {
-					row.B.Text = fmt.Sprintf("CORES  %d / %d", state.score, coreGoal)
+					row.B.Content = fmt.Sprintf("CORES  %d / %d", state.score, coreGoal)
 					break
 				}
 				if state.score == coreGoal {
@@ -327,7 +328,7 @@ func addRoundSystems(
 						continue
 					}
 					state.displayedSeconds = seconds
-					row.C.Text = fmt.Sprintf("TIME  %02d", seconds)
+					row.C.Content = fmt.Sprintf("TIME  %02d", seconds)
 				}
 				return nil
 			},
@@ -535,13 +536,13 @@ func textNode(key string, position geom.Vector2, text string, size float64, tint
 	}
 }
 
-func textDrawable(text string, size float64) spr.Text {
-	return spr.Text{Asset: builtin.Font, Text: text, TextSize: size}
+func textDrawable(content string, size float64) text.Text {
+	return text.Text{Font: builtin.Font, Content: content, Size: size}
 }
 
 // withTextStyle copies a text component with its style applied, for
 // scene node component lists that pair a text with per-surface styling.
-func withTextStyle(x spr.Text, style spr.Style) spr.Text {
+func withTextStyle(x text.Text, style spr.Style) text.Text {
 	x.Style = style
 	return x
 }

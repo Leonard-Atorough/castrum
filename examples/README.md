@@ -24,7 +24,7 @@ Each example has one primary teaching purpose. Supporting controls, shapes, text
 | [Wander](2d%20rendering/wander) | Fixed-tick movement rendered with transform interpolation, using an embedded sheet region | Watch the sprite move smoothly between randomly chosen targets | Transforms and fixed ticks |
 | [Animation](2d%20rendering/animation) | File-backed sheets, setup validation, explicit grid authoring, and animation completion | SPACE pauses, R restarts, 1 plays once, and 2 loops; `-author` saves metadata without opening a window | Sprites and asset loading |
 | [Primitives](2d%20rendering/primitives) | Rectangle, ellipse, and line drawables with different styles | Compare the rows and columns for outlines, rotation, scale, and alpha | Sprites and transforms |
-| [Text](2d%20rendering/text) | Text as a drawable, including changing content, tint, and scale | Compare the static labels and changing text | Sprites and asset loading |
+| [Text](2d%20rendering/text) | Multiline text, wrapping, alignment, anchors, styling, and changing content | Compare explicit line breaks with the wrapped paragraph and watch the score update | Entities and transforms |
 | [Camera](camera) | Camera movement, rotation, zoom, and bounds | Use arrows to move, A/D to rotate, and W/S to zoom; observe the bounded view | Transforms and input bindings |
 | [Tween](2d%20rendering/tween) | Caller-advanced tweening on fixed versus frame clocks | Pause, change simulation speed, or restart; compare motion with tint progression | Fixed and frame phases |
 

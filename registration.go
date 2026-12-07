@@ -8,6 +8,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/serialization"
 	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/text"
 )
 
 // Save keys identify engine components on disk. Changing a key breaks
@@ -19,8 +20,8 @@ const (
 	ColliderKey = "collision.Collider"
 	// SpriteKey identifies [sprite.Sprite] in save data.
 	SpriteKey = "sprite.Sprite"
-	// TextKey identifies [sprite.Text] in save data.
-	TextKey = "sprite.Text"
+	// TextKey identifies [text.Text] in save data.
+	TextKey = "text.Text"
 	// RectangleKey identifies [primitive.Rectangle] in save data.
 	RectangleKey = "primitive.Rectangle"
 	// EllipseKey identifies [primitive.Ellipse] in save data.
@@ -54,7 +55,7 @@ func registerEngine(reg *serialization.Registry) error {
 	if err := reg.Component[sprite.Sprite](SpriteKey); err != nil {
 		return err
 	}
-	if err := reg.Component[sprite.Text](TextKey); err != nil {
+	if err := reg.Component[text.Text](TextKey); err != nil {
 		return err
 	}
 	if err := reg.Component[primitive.Rectangle](RectangleKey); err != nil {
