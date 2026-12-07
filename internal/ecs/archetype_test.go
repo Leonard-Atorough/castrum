@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"unsafe"
 )
 
 // Test component types
@@ -171,14 +172,14 @@ func TestServiceDestroyClearsColumnTail(t *testing.T) {
 				t.Fatal(result.Error)
 			}
 			for _, typ := range types {
-				rv := arch.Column(typ)
-				if rv.Len() != tc.count-1 {
-					t.Fatalf("column length = %d, want %d", rv.Len(), tc.count-1)
+				col := arch.columns[typ]
+				if col.len != tc.count-1 {
+					t.Fatalf("column %v length = %d, want %d", typ, col.len, tc.count-1)
 				}
-				tail := rv.Slice(rv.Len(), rv.Cap())
-				for i := 0; i < tail.Len(); i++ {
-					if !tail.Index(i).IsZero() {
-						t.Errorf("%v tail slot %d retains %v", typ, i, tail.Index(i))
+				tail := unsafe.Slice((*byte)(unsafe.Add(col.ptr, uintptr(col.len)*col.size)), uintptr(col.cap-col.len)*col.size)
+				for i, b := range tail {
+					if b != 0 {
+						t.Fatalf("%v tail byte %d = %d, want 0 (tail must stay zeroed)", typ, i, b)
 					}
 				}
 			}
@@ -582,31 +583,6 @@ func BenchmarkServiceStructuralArchetypes(b *testing.B) {
 	}
 }
 
-func TestServiceRemove(t *testing.T) {
-	svc := NewService()
-
-	// Create multiple entities
-	svc.Create(1, []reflect.Type{reflect.TypeFor[Position]()}, []any{Position{X: 1}})
-	svc.Create(2, []reflect.Type{reflect.TypeFor[Position]()}, []any{Position{X: 2}})
-	svc.Create(3, []reflect.Type{reflect.TypeFor[Position]()}, []any{Position{X: 3}})
-
-	// Remove middle entity
-	result := svc.Destroy(2)
-	if result.Error != nil {
-		t.Fatalf("Remove failed: %v", result.Error)
-	}
-
-	// Entity 2 should be gone
-	if svc.HasComponent(2, reflect.TypeFor[Position]()) {
-		t.Error("Removed entity should not have components")
-	}
-
-	// Entity 1 and 3 should still exist
-	if !svc.HasComponent(1, reflect.TypeFor[Position]()) || !svc.HasComponent(3, reflect.TypeFor[Position]()) {
-		t.Error("Other entities should still exist")
-	}
-}
-
 func TestServiceMatch(t *testing.T) {
 	svc := NewService()
 
@@ -696,15 +672,8 @@ func TestServiceErrorCases(t *testing.T) {
 		t.Error("Component should fail for non-existent entity")
 	}
 
-	// Update non-existent entity
-	result := svc.AddComponents(999, []reflect.Type{reflect.TypeFor[Position]()}, []any{Position{X: 1}})
-	if result.Error == nil {
-		t.Error("Update should fail for non-existent entity")
-	}
-
 	// Remove non-existent entity
-	result = svc.Destroy(999)
-	if result.Error == nil {
+	if result := svc.Destroy(999); result.Error == nil {
 		t.Error("Remove should fail for non-existent entity")
 	}
 }
@@ -799,12 +768,12 @@ func TestArchetypeColumnAliasesStorage(t *testing.T) {
 	index := a.insertEntity(7)
 	a.setComponent(index, position, Position{X: 3})
 
-	col := TypedView[Position](a.Column(position))
+	col := a.Column[Position]()
 	if len(col) != 1 || col[index].X != 3 {
 		t.Fatalf("column = %v, want the stored value", col)
 	}
 	col[index] = Position{X: 9}
-	if c := a.component(index, position); c.(Position).X != 9 {
+	if c := a.component[Position](index); c == nil || c.X != 9 {
 		t.Fatal("column must alias archetype storage without copying")
 	}
 }

@@ -5,45 +5,87 @@ import (
 	"unsafe"
 )
 
-// TypedView returns the typed slice rv as a []T view aliasing its backing
-// array. The view is invalid after a structural change reallocates the column.
-func TypedView[T any](rv reflect.Value) []T {
-	if !rv.IsValid() {
-		return nil
+type column struct {
+	ptr  unsafe.Pointer // *T, pointer to the first element of the column
+	rv   reflect.Value  // slice header aliasing ptr; len kept in sync. Cold-path reflect access only.
+	len  int
+	cap  int
+	size uintptr // size of each element in the column (i.e., sizeof(T))
+	typ  reflect.Type
+}
+
+func newColumnPtr(typ reflect.Type, capacity int) *column {
+	slice := reflect.MakeSlice(reflect.SliceOf(typ), 0, capacity)
+	return &column{
+		ptr:  unsafe.Pointer(slice.Pointer()),
+		rv:   slice,
+		len:  0,
+		cap:  capacity,
+		size: typ.Size(),
+		typ:  typ,
 	}
-	return unsafe.Slice((*T)(rv.UnsafePointer()), rv.Len())
 }
 
-func newColumn(typ reflect.Type, capacity int) reflect.Value {
-	return reflect.MakeSlice(reflect.SliceOf(typ), 0, capacity)
+func (c *column) set(index int, src unsafe.Pointer) {
+	dst := unsafe.Add(c.ptr, uintptr(index)*c.size)
+	memmove(dst, src, c.size)
 }
 
-// appendZero grows the column for typ by one zero row, extending in place
-// when capacity allows. Freed tail slots are always zeroed, so the new row
-// starts zeroed.
-func appendZero(col reflect.Value, typ reflect.Type) reflect.Value {
-	if col.Len() < col.Cap() {
-		return col.Slice(0, col.Len()+1)
+func (c *column) at[T any](index int) *T {
+	return (*T)(unsafe.Add(c.ptr, uintptr(index)*c.size))
+}
+
+func (c *column) view[T any]() []T {
+	return unsafe.Slice((*T)(c.ptr), c.len)
+}
+
+func (c *column) grow(n int) int {
+	start := c.len
+	newLen := c.len + n
+	if newLen <= c.cap {
+		tail := unsafe.Add(c.ptr, uintptr(c.len)*c.size)
+		clear(unsafe.Slice((*byte)(tail), uintptr(n)*c.size))
+		c.len = newLen
+		c.rv = c.rv.Slice(0, newLen)
+		return start
 	}
-	return reflect.Append(col, reflect.Zero(typ))
-}
-
-// appendZeros grows the column for typ by n zero rows, extending in place
-// when capacity allows.
-func appendZeros(col reflect.Value, typ reflect.Type, n int) reflect.Value {
-	if col.Len()+n <= col.Cap() {
-		return col.Slice(0, col.Len()+n)
+	newCap := max(c.cap*2, newLen, initialColumnCapacity)
+	buf := make([]byte, uintptr(newCap)*c.size)
+	newPtr := unsafe.Pointer(unsafe.SliceData(buf))
+	if c.ptr != nil {
+		memmove(newPtr, c.ptr, uintptr(c.len)*c.size)
 	}
-	zeros := reflect.MakeSlice(reflect.SliceOf(typ), n, n)
-	return reflect.AppendSlice(col, zeros)
+	c.ptr = newPtr
+	c.cap = newCap
+	c.len = newLen
+	// Rebuild the slice header once per realloc: reinterpret as *[newCap]T.
+	c.rv = reflect.NewAt(reflect.ArrayOf(newCap, c.typ), newPtr).Elem().Slice(0, newLen)
+	return start
 }
 
-// swapRemove moves the last row into index, clears the last slot, and shrinks
-// the column to last rows.
-func swapRemove(col reflect.Value, typ reflect.Type, index, last int) reflect.Value {
+func (c *column) swapRemove(index int) {
+	last := c.len - 1
 	if index != last {
-		col.Index(index).Set(col.Index(last))
+		memmove(
+			unsafe.Add(c.ptr, uintptr(index)*c.size),
+			unsafe.Add(c.ptr, uintptr(last)*c.size),
+			c.size,
+		)
 	}
-	col.Index(last).Set(reflect.Zero(typ))
-	return col.Slice(0, last)
+	// Clear the last element after swapping to maintain zeroed tail invariant.
+	clear(unsafe.Slice((*byte)(unsafe.Add(c.ptr, uintptr(last)*c.size)), c.size))
+	c.len--
+	c.rv = c.rv.Slice(0, c.len)
+}
+
+// slice returns the cached reflect slice header over the raw memory.
+// Cold path only — used by the reflect.Type-keyed archetype methods.
+func (c *column) slice() reflect.Value {
+	return c.rv
+}
+
+func memmove(dst, src unsafe.Pointer, size uintptr) {
+	dstSlice := unsafe.Slice((*byte)(dst), size)
+	srcSlice := unsafe.Slice((*byte)(src), size)
+	copy(dstSlice, srcSlice)
 }

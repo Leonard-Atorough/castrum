@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"unsafe"
 )
 
 // Location identifies an entity's row in an archetype.
@@ -179,10 +180,12 @@ func (s *Service) CreateBatch(ids []EntityID, types []reflect.Type, values []any
 	start := arch.insertEntities(ids)
 	end := start + len(ids)
 	for j, t := range types {
-		rv := arch.columns[t]
-		v := reflect.ValueOf(values[j])
+		col := arch.columns[t]
+		v := reflect.New(t).Elem()
+		v.Set(reflect.ValueOf(values[j]))
+		src := unsafe.Pointer(uintptr(v.Addr().UnsafePointer()))
 		for i := start; i < end; i++ {
-			rv.Index(i).Set(v)
+			col.set(i, src)
 		}
 		arch.stampAddedRange(t, start, end, s.tick)
 	}
@@ -291,7 +294,7 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 		oldTicks = make([]tickPair, oldKey.Len())
 	}
 	for i, t := range oldKey {
-		oldValues[i] = from.component(loc.Index, t)
+		oldValues[i] = from.componentAny(loc.Index, t)
 		if oldTicks != nil {
 			oldTicks[i] = from.tickPairAt(t, loc.Index)
 		}
@@ -392,7 +395,7 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 		oldTicks = make([]tickPair, remaining.Len())
 	}
 	for i, t := range remaining {
-		oldValues[i] = from.component(loc.Index, t)
+		oldValues[i] = from.componentAny(loc.Index, t)
 		if oldTicks != nil {
 			oldTicks[i] = from.tickPairAt(t, loc.Index)
 		}
@@ -441,11 +444,11 @@ func (s *Service) ComponentAs[T any](entityID EntityID) (T, bool) {
 	if !ok {
 		return zero, false
 	}
-	view := TypedView[T](arch.columns[reflect.TypeFor[T]()])
-	if loc.Index < 0 || loc.Index >= len(view) {
+	col := arch.columns[reflect.TypeFor[T]()]
+	if col == nil || loc.Index < 0 || loc.Index >= col.len {
 		return zero, false
 	}
-	return view[loc.Index], true
+	return col.view[T]()[loc.Index], true
 }
 
 // Component returns the value of type t on entityID. It reports false if the
@@ -571,7 +574,7 @@ func (s *Service) resolveComponent(entityID EntityID, t reflect.Type) (any, erro
 		return nil, fmt.Errorf("archetype with ID %d not found", loc.ArchetypeID)
 	}
 
-	value := arch.component(loc.Index, t)
+	value := arch.componentAny(loc.Index, t)
 	if value == nil {
 		return nil, fmt.Errorf("component of type %v not found for entity with ID %d", t, entityID)
 	}

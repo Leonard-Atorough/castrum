@@ -92,7 +92,7 @@ func (q *Query1[A]) Execute() iter.Seq2[Entity, Row1[A]] {
 		stopped := false
 	rows:
 		for _, arch := range q.base.matches {
-			colA := ecs.TypedView[A](arch.Column(types[0]))
+			colA := arch.Column[A]()
 			if filterChanges {
 				q.base.tickCols[0] = tickCols{added: arch.AddedTicks(types[0]), changed: arch.ChangedTicks(types[0])}
 			}
@@ -217,8 +217,8 @@ func (q *Query2[A, B]) Execute() iter.Seq2[Entity, Row2[A, B]] {
 		stopped := false
 	rows:
 		for _, arch := range q.base.matches {
-			colA := ecs.TypedView[A](arch.Column(types[0]))
-			colB := ecs.TypedView[B](arch.Column(types[1]))
+			colA := arch.Column[A]()
+			colB := arch.Column[B]()
 			if filterChanges {
 				q.base.tickCols[0] = tickCols{added: arch.AddedTicks(types[0]), changed: arch.ChangedTicks(types[0])}
 				q.base.tickCols[1] = tickCols{added: arch.AddedTicks(types[1]), changed: arch.ChangedTicks(types[1])}
@@ -348,9 +348,9 @@ func (q *Query3[A, B, C]) Execute() iter.Seq2[Entity, Row3[A, B, C]] {
 		stopped := false
 	rows:
 		for _, arch := range q.base.matches {
-			colA := ecs.TypedView[A](arch.Column(types[0]))
-			colB := ecs.TypedView[B](arch.Column(types[1]))
-			colC := ecs.TypedView[C](arch.Column(types[2]))
+			colA := arch.Column[A]()
+			colB := arch.Column[B]()
+			colC := arch.Column[C]()
 			if filterChanges {
 				q.base.tickCols[0] = tickCols{added: arch.AddedTicks(types[0]), changed: arch.ChangedTicks(types[0])}
 				q.base.tickCols[1] = tickCols{added: arch.AddedTicks(types[1]), changed: arch.ChangedTicks(types[1])}
@@ -485,10 +485,10 @@ func (q *Query4[A, B, C, D]) Execute() iter.Seq2[Entity, Row4[A, B, C, D]] {
 		stopped := false
 	rows:
 		for _, arch := range q.base.matches {
-			colA := ecs.TypedView[A](arch.Column(types[0]))
-			colB := ecs.TypedView[B](arch.Column(types[1]))
-			colC := ecs.TypedView[C](arch.Column(types[2]))
-			colD := ecs.TypedView[D](arch.Column(types[3]))
+			colA := arch.Column[A]()
+			colB := arch.Column[B]()
+			colC := arch.Column[C]()
+			colD := arch.Column[D]()
 			if filterChanges {
 				q.base.tickCols[0] = tickCols{added: arch.AddedTicks(types[0]), changed: arch.ChangedTicks(types[0])}
 				q.base.tickCols[1] = tickCols{added: arch.AddedTicks(types[1]), changed: arch.ChangedTicks(types[1])}
@@ -628,11 +628,11 @@ func (q *Query5[A, B, C, D, E]) Execute() iter.Seq2[Entity, Row5[A, B, C, D, E]]
 		stopped := false
 	rows:
 		for _, arch := range q.base.matches {
-			colA := ecs.TypedView[A](arch.Column(types[0]))
-			colB := ecs.TypedView[B](arch.Column(types[1]))
-			colC := ecs.TypedView[C](arch.Column(types[2]))
-			colD := ecs.TypedView[D](arch.Column(types[3]))
-			colE := ecs.TypedView[E](arch.Column(types[4]))
+			colA := arch.Column[A]()
+			colB := arch.Column[B]()
+			colC := arch.Column[C]()
+			colD := arch.Column[D]()
+			colE := arch.Column[E]()
 			if filterChanges {
 				q.base.tickCols[0] = tickCols{added: arch.AddedTicks(types[0]), changed: arch.ChangedTicks(types[0])}
 				q.base.tickCols[1] = tickCols{added: arch.AddedTicks(types[1]), changed: arch.ChangedTicks(types[1])}
@@ -777,12 +777,12 @@ func (q *Query6[A, B, C, D, E, F]) Execute() iter.Seq2[Entity, Row6[A, B, C, D, 
 		stopped := false
 	rows:
 		for _, arch := range q.base.matches {
-			colA := ecs.TypedView[A](arch.Column(types[0]))
-			colB := ecs.TypedView[B](arch.Column(types[1]))
-			colC := ecs.TypedView[C](arch.Column(types[2]))
-			colD := ecs.TypedView[D](arch.Column(types[3]))
-			colE := ecs.TypedView[E](arch.Column(types[4]))
-			colF := ecs.TypedView[F](arch.Column(types[5]))
+			colA := arch.Column[A]()
+			colB := arch.Column[B]()
+			colC := arch.Column[C]()
+			colD := arch.Column[D]()
+			colE := arch.Column[E]()
+			colF := arch.Column[F]()
 			if filterChanges {
 				q.base.tickCols[0] = tickCols{added: arch.AddedTicks(types[0]), changed: arch.ChangedTicks(types[0])}
 				q.base.tickCols[1] = tickCols{added: arch.AddedTicks(types[1]), changed: arch.ChangedTicks(types[1])}

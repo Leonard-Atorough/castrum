@@ -260,7 +260,7 @@ func TestArchetypeRemoveEntityMovesTicksWithRow(t *testing.T) {
 	arch.insertEntity(1)
 	arch.insertEntity(2)
 	arch.insertEntity(3)
-	healthCol := TypedView[TrackedHealth](arch.columns[reflect.TypeFor[TrackedHealth]()])
+	healthCol := arch.columns[reflect.TypeFor[TrackedHealth]()].view[TrackedHealth]()
 	healthCol[0] = TrackedHealth{Value: 10}
 	healthCol[2] = TrackedHealth{Value: 30}
 	arch.stampAdded(reflect.TypeFor[TrackedHealth](), 0, 5)

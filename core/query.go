@@ -45,7 +45,7 @@ func (e Entry) view[T any]() []T {
 	if e.pass.except[typ] {
 		return nil
 	}
-	return ecs.TypedView[T](e.pass.arch.Column(typ))
+	return e.pass.arch.Column[T]()
 }
 
 func (e Entry) checkLive() {
