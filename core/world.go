@@ -26,17 +26,15 @@ type World struct {
 	// registration order, for ResolveEager.
 	eager []reflect.Type
 
-	nextEntityID EntityID
-	archetypes   *ecs.Service
+	archetypes *ecs.Service
 }
 
 // NewWorld creates an empty world.
 func NewWorld() *World {
 	return &World{
-		entries:      make(map[reflect.Type]*resourceEntry[any]),
-		eager:        make([]reflect.Type, 0, defaultEagerCapacity),
-		nextEntityID: 1,
-		archetypes:   ecs.NewService(),
+		entries:    make(map[reflect.Type]*resourceEntry[any]),
+		eager:      make([]reflect.Type, 0, defaultEagerCapacity),
+		archetypes: ecs.NewService(),
 	}
 }
 
@@ -51,16 +49,11 @@ func (w *World) NewEntity(components ...any) (Entity, error) {
 	if err := validateComponents(components); err != nil {
 		return Entity{}, fmt.Errorf("castrum: NewEntity: %w", err)
 	}
-	id, err := w.getNextID()
+	id, err := w.archetypes.Create(componentTypes(components), components)
 	if err != nil {
 		return Entity{}, err
 	}
-	entity := NewEntity(id)
-
-	if err := w.archetypes.Create(entity.id, componentTypes(components), components); err != nil {
-		return Entity{}, err
-	}
-	return entity, nil
+	return NewEntity(id), nil
 }
 
 // NewEntities creates count entities with the same components and returns
@@ -76,23 +69,13 @@ func (w *World) NewEntities(count int, components ...any) ([]Entity, error) {
 	if err := validateComponents(components); err != nil {
 		return nil, fmt.Errorf("castrum: NewEntities: %w", err)
 	}
-	if w.nextEntityID == 0 || uint64(count-1) > ^uint64(0)-uint64(w.nextEntityID) {
-		return nil, fmt.Errorf("castrum: entity IDs exhausted")
-	}
-	types := componentTypes(components)
-	entities := make([]Entity, count)
-	ids := make([]EntityID, count)
-	oldNext := w.nextEntityID
-	for i := range entities {
-		id := w.nextEntityID
-		w.nextEntityID++
-		entities[i] = NewEntity(id)
-		ids[i] = id
-	}
-
-	if err := w.archetypes.CreateBatch(ids, types, components); err != nil {
-		w.nextEntityID = oldNext
+	ids, err := w.archetypes.CreateBatch(count, componentTypes(components), components)
+	if err != nil {
 		return nil, err
+	}
+	entities := make([]Entity, len(ids))
+	for i, id := range ids {
+		entities[i] = NewEntity(id)
 	}
 	return entities, nil
 }
@@ -118,15 +101,6 @@ func (w *World) DestroyEntities(entities []Entity) error {
 		}
 	}
 	return nil
-}
-
-func (w *World) getNextID() (EntityID, error) {
-	if w.nextEntityID == 0 {
-		return 0, fmt.Errorf("castrum: entity IDs exhausted")
-	}
-	id := w.nextEntityID
-	w.nextEntityID++
-	return id, nil
 }
 
 func createPreviousTransformComponents(components []any) []any {

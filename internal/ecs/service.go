@@ -7,6 +7,8 @@ import (
 	"unsafe"
 )
 
+const initialLocationCapacity = 16
+
 // Location identifies an entity's row in an archetype.
 type Location struct {
 	// ArchetypeID identifies the archetype containing the entity.
@@ -34,11 +36,16 @@ type Removal struct {
 }
 
 // Service manages entities, their component values, and their archetype locations.
+// It owns entity ID allocation: IDs are minted densely from 1, which is what
+// makes the slice-indexed location store safe.
 type Service struct {
 	// store owns the entity archetypes.
 	store *store
-	// locations maps each live entity to its archetype row.
-	locations map[EntityID]Location
+	// locations and alive are indexed by entity ID - 1.
+	locations []Location
+	alive     []bool
+	// nextID is the next entity ID to mint. Zero means exhausted.
+	nextID EntityID
 	// tick is the current change tick, advanced by [Service.AdvanceTick]. Writes stamp
 	// tracked rows with it.
 	tick uint64
@@ -58,7 +65,9 @@ type Service struct {
 func NewService() *Service {
 	return &Service{
 		store:     newArchetypes(),
-		locations: make(map[EntityID]Location),
+		locations: make([]Location, 0, initialLocationCapacity),
+		alive:     make([]bool, 0, initialLocationCapacity),
+		nextID:    1,
 	}
 }
 
@@ -112,25 +121,35 @@ func (s *Service) logRemoval(typ reflect.Type, entityID EntityID) {
 
 // HasEntity reports whether entityID exists in the service.
 func (s *Service) HasEntity(entityID EntityID) bool {
-	_, ok := s.locations[entityID]
-	return ok
+	return entityID > 0 && entityID <= EntityID(len(s.alive)) && s.alive[entityID-1]
 }
 
-// Create adds an entity with the given component types and values.
-// Types and values must have the same length; each value must be assignable
-// to its corresponding type and pass validation. An entity ID already in use
-// is an error.
-func (s *Service) Create(entityID EntityID, types []reflect.Type, values []any) error {
+// Create mints a fresh entity ID and adds an entity with the given component
+// types and values. Types and values must have the same length; each value
+// must be assignable to its corresponding type and pass validation. It returns
+// an error if IDs are exhausted or validation fails.
+func (s *Service) Create(types []reflect.Type, values []any) (EntityID, error) {
 	if err := validateComponentInput(types, values); err != nil {
-		return err
+		return 0, err
 	}
 	for _, value := range values {
 		if err := validateComponent(value); err != nil {
-			return err
+			return 0, err
 		}
 	}
+	if s.nextID == 0 {
+		return 0, fmt.Errorf("entity IDs exhausted")
+	}
+	id := s.nextID
+	if err := s.createWithID(id, types, values); err != nil {
+		return 0, err
+	}
+	s.nextID++
+	return id, nil
+}
 
-	if _, exists := s.locations[entityID]; exists {
+func (s *Service) createWithID(entityID EntityID, types []reflect.Type, values []any) error {
+	if s.HasEntity(entityID) {
 		return fmt.Errorf("entity with ID %d already exists", entityID)
 	}
 
@@ -140,40 +159,38 @@ func (s *Service) Create(entityID EntityID, types []reflect.Type, values []any) 
 		arch.setComponent(index, t, values[i])
 		arch.stampAdded(t, index, s.tick)
 	}
-	s.locations[entityID] = Location{
+	s.setLocation(entityID, Location{
 		ArchetypeID: arch.ID(),
 		Index:       index,
-	}
+	})
 	s.structVersion++
 	return nil
-
 }
 
-// CreateBatch adds multiple entities with the same component types and values.
-// The same validation rules as [Service.Create] apply. IDs must be nonempty,
-// distinct, and not already in use. Invalid input leaves the service unchanged.
-func (s *Service) CreateBatch(ids []EntityID, types []reflect.Type, values []any) error {
-	if len(ids) <= 0 {
-		return fmt.Errorf("count must be positive")
+// CreateBatch mints count fresh entity IDs and adds an entity for each with the
+// same component types and values. The same validation rules as [Service.Create]
+// apply. It returns an error if count is not positive, IDs are exhausted, or
+// validation fails; on error no entities are created.
+func (s *Service) CreateBatch(count int, types []reflect.Type, values []any) ([]EntityID, error) {
+	if count <= 0 {
+		return nil, fmt.Errorf("count must be positive")
 	}
 	if err := validateComponentInput(types, values); err != nil {
-		return err
+		return nil, err
 	}
 	for _, value := range values {
 		if err := validateComponent(value); err != nil {
-			return err
+			return nil, err
 		}
 	}
+	if s.nextID == 0 || uint64(count-1) > ^uint64(0)-uint64(s.nextID) {
+		return nil, fmt.Errorf("entity IDs exhausted")
+	}
 
-	seen := make(map[EntityID]struct{}, len(ids))
-	for _, id := range ids {
-		if _, exists := s.locations[id]; exists {
-			return fmt.Errorf("entity with ID %d already exists", id)
-		}
-		if _, exists := seen[id]; exists {
-			return fmt.Errorf("duplicate entity ID %d in batch", id)
-		}
-		seen[id] = struct{}{}
+	ids := make([]EntityID, count)
+	for i := range ids {
+		ids[i] = s.nextID
+		s.nextID++
 	}
 
 	arch := s.store.getOrCreate(types...)
@@ -190,13 +207,13 @@ func (s *Service) CreateBatch(ids []EntityID, types []reflect.Type, values []any
 		arch.stampAddedRange(t, start, end, s.tick)
 	}
 	for i, id := range ids {
-		s.locations[id] = Location{
+		s.setLocation(id, Location{
 			ArchetypeID: arch.ID(),
 			Index:       start + i,
-		}
+		})
 	}
 	s.structVersion++
-	return nil
+	return ids, nil
 }
 
 // Destroy removes an entity and its components. If removing its row moves
@@ -222,12 +239,12 @@ func (s *Service) Destroy(entityID EntityID) Result {
 		s.logRemoval(t, entityID)
 	}
 	movedID, moved := arch.removeEntity(loc.Index)
-	delete(s.locations, entityID)
+	s.clearLocation(entityID)
 	if moved {
-		s.locations[movedID] = Location{
+		s.setLocation(movedID, Location{
 			ArchetypeID: loc.ArchetypeID,
 			Index:       loc.Index,
-		}
+		})
 	}
 	s.structVersion++
 	s.store.cleanupEmpty(arch)
@@ -302,10 +319,10 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 
 	movedID, moved := from.removeEntity(loc.Index)
 	if moved {
-		s.locations[movedID] = Location{
+		s.setLocation(movedID, Location{
 			ArchetypeID: loc.ArchetypeID,
 			Index:       loc.Index,
-		}
+		})
 	}
 
 	to := s.store.getOrCreate(append(slices.Clone(oldKey), types...)...)
@@ -324,10 +341,10 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 			to.stampAdded(t, newIndex, s.tick)
 		}
 	}
-	s.locations[entityID] = Location{
+	s.setLocation(entityID, Location{
 		ArchetypeID: to.ID(),
 		Index:       newIndex,
-	}
+	})
 	s.structVersion++
 
 	s.store.cleanupEmpty(from)
@@ -403,10 +420,10 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 
 	movedID, moved := from.removeEntity(loc.Index)
 	if moved {
-		s.locations[movedID] = Location{
+		s.setLocation(movedID, Location{
 			ArchetypeID: loc.ArchetypeID,
 			Index:       loc.Index,
-		}
+		})
 	}
 
 	to := s.store.getOrCreate(remaining...)
@@ -417,10 +434,10 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 			to.setTicks(t, newIndex, oldTicks[i])
 		}
 	}
-	s.locations[entityID] = Location{
+	s.setLocation(entityID, Location{
 		ArchetypeID: to.ID(),
 		Index:       newIndex,
-	}
+	})
 	s.structVersion++
 
 	s.store.cleanupEmpty(from)
@@ -436,10 +453,10 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 // not box the value.
 func (s *Service) ComponentAs[T any](entityID EntityID) (T, bool) {
 	var zero T
-	loc, exists := s.locations[entityID]
-	if !exists {
+	if !s.HasEntity(entityID) {
 		return zero, false
 	}
+	loc := s.locations[entityID-1]
 	arch, ok := s.store.get(loc.ArchetypeID)
 	if !ok {
 		return zero, false
@@ -464,11 +481,10 @@ func (s *Service) Component(entityID EntityID, t reflect.Type) (any, bool) {
 
 // HasComponent reports whether entityID exists and has a component of type t.
 func (s *Service) HasComponent(entityID EntityID, t reflect.Type) bool {
-	loc, exists := s.locations[entityID]
-	if !exists {
+	if !s.HasEntity(entityID) {
 		return false
 	}
-
+	loc := s.locations[entityID-1]
 	arch, ok := s.store.get(loc.ArchetypeID)
 	if !ok {
 		return false
@@ -527,14 +543,24 @@ func (s *Service) Generation() uint64 {
 }
 
 func (s *Service) location(entityID EntityID) (Location, error) {
-	loc, exists := s.locations[entityID]
-	if !exists {
+	if !s.HasEntity(entityID) {
 		return Location{}, fmt.Errorf("entity with ID %d not found", entityID)
 	}
-	return Location{
-		ArchetypeID: loc.ArchetypeID,
-		Index:       loc.Index,
-	}, nil
+	return s.locations[entityID-1], nil
+}
+
+func (s *Service) setLocation(entityID EntityID, loc Location) {
+	for EntityID(len(s.locations)) < entityID {
+		s.locations = append(s.locations, Location{})
+		s.alive = append(s.alive, false)
+	}
+	s.locations[entityID-1] = loc
+	s.alive[entityID-1] = true
+}
+
+func (s *Service) clearLocation(entityID EntityID) {
+	s.locations[entityID-1] = Location{}
+	s.alive[entityID-1] = false
 }
 
 func validateTypes(types []reflect.Type) error {
