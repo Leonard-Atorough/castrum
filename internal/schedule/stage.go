@@ -1,0 +1,118 @@
+package schedule
+
+import (
+	"fmt"
+
+	"github.com/Leonard-Atorough/castrum/core"
+)
+
+type stageID int
+
+const (
+	stageStartup stageID = iota
+	stageFramePrepare
+	stageTickPrepare
+	stageTickUpdate
+	stageTickResolve
+	stageTickCleanup
+	stageFramePresent
+	stageCount
+)
+
+var stageNames = [stageCount]string{
+	stageStartup:      "Startup",
+	stageFramePrepare: "Frame.Prepare",
+	stageTickPrepare:  "Tick.Prepare",
+	stageTickUpdate:   "Tick.Update",
+	stageTickResolve:  "Tick.Resolve",
+	stageTickCleanup:  "Tick.Cleanup",
+	stageFramePresent: "Frame.Present",
+}
+
+// Key names a system for ordering constraints within its stage.
+type Key string
+
+// Group names an enable switch shared across stages. The empty group has no switch.
+type Group string
+
+type entry struct {
+	key    Key
+	run    core.SystemFunc
+	before []Key
+	after  []Key
+	group  Group
+}
+
+// Stage collects systems whose ordering constraints are resolved together.
+// Obtain a stage from a [Schedule] created by [New].
+type Stage struct {
+	owner   *Schedule
+	id      stageID
+	entries []entry
+}
+
+// Run calls this stage's systems sequentially using the most recently composed
+// plan. It checks each system's group immediately before calling it. Run returns
+// an error before composition and stops at the first system error, wrapping it
+// with the stage and system label.
+func (s *Stage) Run(ctx *core.Context) error {
+	if s.owner == nil || s.owner.plan == nil {
+		return fmt.Errorf("cannot run %s before composition", stageNames[s.id])
+	}
+	for _, flight := range s.owner.plan.stages[s.id] {
+		for _, step := range flight {
+			if step.gate != nil && !step.gate.enabled {
+				continue
+			}
+			if err := step.run(ctx); err != nil {
+				return fmt.Errorf("%s system %q: %w", stageNames[s.id], step.label, err)
+			}
+		}
+	}
+	return nil
+}
+
+// Add registers anonymous systems in argument order. Use [Stage.System] when
+// a system needs a key, ordering constraints, or a group.
+func (s *Stage) Add(systems ...core.SystemFunc) {
+	for _, sys := range systems {
+		s.entries = append(s.entries, entry{run: sys})
+	}
+}
+
+// System registers run under key and returns a handle for configuring it.
+// It panics if key is empty. Duplicate keys are detected by [Schedule.Compose].
+func (s *Stage) System(key Key, run core.SystemFunc) Registration {
+	if key == "" {
+		panic("key cannot be empty")
+	}
+	s.entries = append(s.entries, entry{key: key, run: run})
+	return Registration{stage: s, index: len(s.entries) - 1}
+}
+
+// Registration configures one named system. Its methods return the same handle
+// for chaining. Constraints may refer to systems registered later in the stage.
+type Registration struct {
+	stage *Stage
+	index int
+}
+
+// Before adds a requirement that this system precede each named system.
+func (r Registration) Before(keys ...Key) Registration {
+	e := &r.stage.entries[r.index]
+	e.before = append(e.before, keys...)
+	return r
+}
+
+// After adds a requirement that this system follow each named system.
+func (r Registration) After(keys ...Key) Registration {
+	e := &r.stage.entries[r.index]
+	e.after = append(e.after, keys...)
+	return r
+}
+
+// InGroup replaces the system's group. An empty g removes the assignment.
+func (r Registration) InGroup(g Group) Registration {
+	r.stage.entries[r.index].group = g
+	return r
+}
