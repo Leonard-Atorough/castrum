@@ -159,6 +159,9 @@ func (s *Schedule) Compose() (*Plan, error) {
 	return plan, nil
 }
 
+// Plan returns the last successfully composed plan, or nil before composition.
+func (s *Schedule) Plan() *Plan { return s.plan }
+
 // SetGroupEnabled sets the enabled state of g across the current plan's stages.
 // It has no effect before composition or if the plan has no such group.
 func (s *Schedule) SetGroupEnabled(g Group, enabled bool) {

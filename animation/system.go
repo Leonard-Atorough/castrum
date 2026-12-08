@@ -19,7 +19,7 @@ const SystemName = "animation"
 // Animate advances [Animator] components and emits playback signals.
 //
 // Games created by [github.com/Leonard-Atorough/castrum.New] register it in
-// [core.PhaseFixed]. When an animator exists, the world must provide [Sets]
+// Tick.Update. When an animator exists, the world must provide [Sets]
 // and [signal.Hub] resources.
 func Animate(ctx *core.Context) error {
 	animators := core.NewQuery1[Animator](ctx.World)

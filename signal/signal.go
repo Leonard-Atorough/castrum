@@ -1,7 +1,7 @@
 // Package signal provides typed, pull-based broadcasts for systems. A [Hub]
 // stores signals by type, and each [Reader] maintains an independent cursor.
-// Tick signals are readable during their tick and carried into the following
-// frame window; frame signals are discarded at [Hub.EndFrame].
+// Tick signals are readable during their tick and carried into Frame.Present
+// in the same advance; frame signals are discarded at [Hub.EndFrame].
 package signal
 
 import (
@@ -122,6 +122,11 @@ func (h *Hub) EndTick() {
 	for _, w := range h.buffers {
 		w.flushTick()
 	}
+}
+
+// BeginTick switches to tick signals without discarding the frame being prepared.
+func (h *Hub) BeginTick() {
+	h.mode = modeTick
 }
 
 func (h *Hub) bufferFor[T any]() *buffer[T] {

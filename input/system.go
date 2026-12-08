@@ -6,10 +6,9 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 )
 
-// NewFrameSystem returns the pre-frame updater that resolves one frame of
+// NewFrameSystem returns the updater that resolves one frame of
 // input into the frame view: it reads the snapshot resource and calls
-// [ActionMap.Update]. castrum.New registers it first in the pre-frame
-// schedule so user systems in that phase see fresh actions.
+// [ActionMap.Update]. castrum.New registers it in Frame.Prepare.
 //
 // It returns an error if the snapshot resource is not registered.
 func NewFrameSystem(am *ActionMap) core.SystemFunc {
@@ -23,10 +22,10 @@ func NewFrameSystem(am *ActionMap) core.SystemFunc {
 	}
 }
 
-// NewTickSystem returns the pre-fixed updater that delivers the press and
+// NewTickSystem returns the updater that delivers the press and
 // release edges accumulated since the previous tick by calling
-// [ActionMap.Tick]. castrum.New registers it first in the pre-fixed
-// schedule so fixed systems read latched edges.
+// [ActionMap.Tick]. castrum.New registers it in Tick.Prepare
+// so Tick.Update systems read latched edges.
 func NewTickSystem(am *ActionMap) core.SystemFunc {
 	return func(*core.Context) error {
 		am.Tick()

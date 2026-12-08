@@ -10,12 +10,12 @@ import (
 // Axis values with magnitude below it are treated as zero.
 const DefaultDeadzone = 0.15
 
-// FrameSystemName is the name castrum.New registers the pre-frame input
+// FrameSystemName is the name castrum.New registers the Frame.Prepare input
 // system under: the system that resolves one display frame of input into
 // the frame view by calling [ActionMap.Update].
 const FrameSystemName = "engine.input-update"
 
-// TickSystemName is the name castrum.New registers the pre-fixed input
+// TickSystemName is the name castrum.New registers the Tick.Prepare input
 // system under: the system that delivers the press and release edges
 // accumulated since the previous tick by calling [ActionMap.Tick].
 const TickSystemName = "engine.input-tick"
