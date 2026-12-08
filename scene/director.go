@@ -423,17 +423,16 @@ func WithHooks(h Hooks) Option {
 }
 
 const (
-	// StartupSystemName is the scene system's registration name in [core.PhaseStartup].
+	// StartupSystemName is the scene system's registration name in Startup.
 	StartupSystemName = "scene-startup"
-	// FrameSystemName is the scene system's registration name in [core.PhasePreFrame].
+	// FrameSystemName is the scene system's registration name in Frame.Prepare.
 	FrameSystemName = "scene"
 )
 
 // System returns the system that processes queued requests for the director.
 // Scenes that declare assets require an [asset.Loader] resource in the world.
 //
-// Register it in [core.PhaseStartup] as [StartupSystemName] and in
-// [core.PhasePreFrame] as [FrameSystemName].
+// Register it in Startup as [StartupSystemName] and in Frame.Prepare as [FrameSystemName].
 func (d *Director) System() core.SystemFunc {
 	return func(ctx *core.Context) error {
 		return d.execute(ctx, d.loaderFor)

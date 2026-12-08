@@ -225,8 +225,7 @@ func (g *Groups) SetScale(name string, scale float64) error {
 	return nil
 }
 
-// TimerSystemName is the name used to register the timer system in the
-// fixed schedule.
+// TimerSystemName is the name used to register the timer system in Tick.Prepare.
 const TimerSystemName = "engine.timer"
 
 // NewTimerSystem returns the fixed-tick system that advances running

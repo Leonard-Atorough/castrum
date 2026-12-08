@@ -311,46 +311,29 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		})
 	}
 
-	if err := g.AddSystem(core.PhaseFrame, "mode.controls", controlsSystem(machine)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "player.hull.move", moveSystem(machine, hull)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "player.turret", turretSystem(machine, turret, hull, g.MainCamera())); err != nil {
-		return nil, nil, err
-	}
+	s := g.Schedule()
+	s.Frame.Prepare.Add(controlsSystem(machine))
+	update := s.Tick.Update
+	update.System("player.move", moveSystem(machine, hull))
+	update.System("player.turret", turretSystem(machine, turret, hull, g.MainCamera())).After("player.move")
 	// The renderer interpolates the camera between fixed ticks, so the
 	// follow system only records the tank's position.
-	if err := g.AddSystem(core.PhaseFixed, "camera.follow", cameraSystem(g.MainCamera(), hull)); err != nil {
-		return nil, nil, err
-	}
-	// The HUD runs after camera.follow so the score sits at the updated
-	// top-left of the view.
-	if err := g.AddSystem(core.PhaseFixed, "hud", hudSystem(
+	update.System("camera.follow", cameraSystem(g.MainCamera(), hull)).After("player.move")
+	update.System("player.fire", fireSystem(machine, turret)).After("player.turret")
+	bullets := core.NewQuery2[core.Transform, bullet](g.World())
+	update.System("bullets.move", moveBulletsSystem(machine, bullets)).After("player.fire")
+	update.System("enemy.spawn", spawnSystem(machine, spawner, hull, g.MainCamera(), stats)).After("camera.follow")
+	update.System("enemies.move", enemiesSystem(machine, hull)).After("enemy.spawn")
+	s.Tick.Resolve.System("bullets.hits", bulletHitsSystem(machine, bullets, g.MainCamera(), stats)).After(collision.SystemName)
+	s.Tick.Resolve.System("game.danger", dangerSystem(machine, hull)).After("bullets.hits")
+	// Cleanup sees the updated score and camera position.
+	s.Tick.Cleanup.Add(hudSystem(
 		machine, stats, g.MainCamera(), hull, turret, scoreHUD, banner, readout,
-	)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "player.fire", fireSystem(machine, turret)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "bullets", bulletsSystem(machine, g.MainCamera(), stats)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "enemy.spawn", spawnSystem(machine, spawner, hull, g.MainCamera(), stats)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "enemies", enemiesSystem(machine, hull)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "game.danger", dangerSystem(machine, hull)); err != nil {
-		return nil, nil, err
-	}
+	))
 	// Audio codecs are registered when the runner binds, so audio loads
 	// at startup, before the first frame but after construction. Without
 	// a runner there are no codecs and no playback, so the load waits.
-	if err := g.AddSystem(core.PhaseStartup, "load audio", func(ctx *core.Context) error {
+	s.Startup.Add(func(ctx *core.Context) error {
 		backend, err := ctx.World.Resource[*audio.Backend]()
 		if err != nil {
 			return err
@@ -360,9 +343,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		}
 		_, err = ctx.World.MustResource[*asset.Loader]().Load[asset.AudioData](AssetSFX)
 		return err
-	}); err != nil {
-		return nil, nil, err
-	}
+	})
 	return g, machine, nil
 }
 
@@ -587,20 +568,27 @@ func spawnBullet(world *core.World, at geom.Vector2, rotation float64) (core.Ent
 	)
 }
 
-// bulletsSystem moves projectiles and destroys them on impact or beyond the
-// camera view. Hits are processed from the bullet side: an enemy's contacts
-// also include the player, and scoring those would reward a ramming enemy.
-// Structural changes are collected during the pass and applied after it.
-func bulletsSystem(machine *state.Machine[mode], camera, stats core.Entity) core.SystemFunc {
-	var live *core.Query2[core.Transform, bullet]
+func moveBulletsSystem(machine *state.Machine[mode], live *core.Query2[core.Transform, bullet]) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		if live == nil {
-			live = core.NewQuery2[core.Transform, bullet](ctx.World)
-		}
 		if !machine.Is(modePlaying) {
 			return nil
 		}
-		dt := ctx.DeltaTime.Seconds()
+		step := BulletSpeed * ctx.DeltaTime.Seconds()
+		for _, row := range live.Execute() {
+			row.A.Position = row.A.Position.Add(geom.Vector2{X: 0, Y: -1}.Rotate(row.A.Rotation).Mul(step))
+		}
+		return nil
+	}
+}
+
+// Hits are processed from the bullet side: an enemy's contacts
+// also include the player, and scoring those would reward a ramming enemy.
+// Structural changes are collected during the pass and applied after it.
+func bulletHitsSystem(machine *state.Machine[mode], live *core.Query2[core.Transform, bullet], camera, stats core.Entity) core.SystemFunc {
+	return func(ctx *core.Context) error {
+		if !machine.Is(modePlaying) {
+			return nil
+		}
 		half, err := viewHalf(ctx, camera)
 		if err != nil {
 			return err
@@ -626,8 +614,6 @@ func bulletsSystem(machine *state.Machine[mode], camera, stats core.Entity) core
 				}
 				continue
 			}
-
-			row.A.Position = row.A.Position.Add(geom.Vector2{X: 0, Y: -1}.Rotate(row.A.Rotation).Mul(BulletSpeed * dt))
 
 			if math.Abs(row.A.Position.X-cameraTransform.Position.X) > half.X+CullMargin ||
 				math.Abs(row.A.Position.Y-cameraTransform.Position.Y) > half.Y+CullMargin {

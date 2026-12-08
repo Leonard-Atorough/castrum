@@ -46,7 +46,7 @@ func (h *entryHeap) Pop() any {
 // one-time and recurring entries, and allows querying and cancellation of
 // scheduled entries.
 //
-// Entries are reconciled in the [core.PhasePreFixed] phase of the world's
+// Entries are reconciled in the Tick.Prepare stage of the world's
 // update cycle.
 //
 // Like the world, the Scheduler is not concurrency-safe and should be
@@ -167,12 +167,12 @@ func (s *Scheduler) insert(e *entry) {
 }
 
 // SchedulerSystemName is the name used to register the scheduler system in
-// the pre-fixed schedule.
+// Tick.Prepare.
 const SchedulerSystemName = "engine.scheduler"
 
 // System returns the system that executes due entries from the scheduler.
-// Register it in [core.PhasePreFixed] as [SchedulerSystemName] so scheduled
-// entries run before the fixed phase's systems.
+// Register it in Tick.Prepare as [SchedulerSystemName] so scheduled
+// entries run before Tick.Update.
 //
 // An entry whose action returns an error stays registered and retries on the
 // next run; the rest of the batch still executes. All errors are joined and
