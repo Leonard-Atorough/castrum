@@ -12,7 +12,6 @@ import (
 	"github.com/Leonard-Atorough/castrum/debug"
 	"github.com/Leonard-Atorough/castrum/gametime"
 	"github.com/Leonard-Atorough/castrum/input"
-	"github.com/Leonard-Atorough/castrum/internal/runtime"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/serialization"
 	"github.com/Leonard-Atorough/castrum/signal"
@@ -79,75 +78,33 @@ func (g *Game) wireEngine(options *Options) error {
 		return fmt.Errorf("castrum: insert blueprint registry: %w", err)
 	}
 
-	if err := g.addEngineFirst(core.PhasePreFixed, core.PrevTransformSystemName, core.NewPrevTransformCapture()); err != nil {
-		return err
-	}
+	tick, frame := g.schedule.Tick, g.schedule.Frame
+	tick.Prepare.System(core.PrevTransformSystemName, core.NewPrevTransformCapture())
 
 	scheduler := gametime.NewScheduler(g.world)
 	if err := g.world.InsertResource(scheduler); err != nil {
 		return fmt.Errorf("castrum: insert scheduler: %w", err)
 	}
-	if err := g.addEngineFirst(core.PhasePreFixed, gametime.SchedulerSystemName, scheduler.System()); err != nil {
-		return err
-	}
+	tick.Prepare.System(gametime.SchedulerSystemName, scheduler.System())
 
 	if err := g.world.InsertResource(gametime.NewGroups()); err != nil {
 		return fmt.Errorf("castrum: insert timer groups: %w", err)
 	}
-	if err := g.addEngineFirst(core.PhaseFixed, gametime.TimerSystemName, gametime.NewTimerSystem()); err != nil {
-		return err
-	}
-	if err := g.addEngineFirst(core.PhaseFixed, animation.SystemName, animation.Animate); err != nil {
-		return err
-	}
+	tick.Prepare.System(gametime.TimerSystemName, gametime.NewTimerSystem())
+	tick.Update.System(animation.SystemName, animation.Animate)
 	if err := g.world.ProvideEager(func(*core.World) (*collision.Queries, error) {
 		return collision.NewQueries()
 	}); err != nil {
 		return fmt.Errorf("castrum: provide collision queries: %w", err)
 	}
-	if err := g.addEngineFirst(core.PhaseFixed, collision.SystemName, collision.NewSystem()); err != nil {
-		return err
-	}
+	tick.Resolve.System(collision.SystemName, collision.NewSystem())
 
 	hub := signal.NewHub()
 	if err := g.world.InsertResource(hub); err != nil {
 		return fmt.Errorf("castrum: insert signal hub: %w", err)
 	}
 	g.hub = hub
-	if err := g.schedule(core.PhasePreFrame).SetOpening(runtime.Entry{
-		Name: "engine.signal-begin-frame",
-		System: func(*core.Context) error {
-			hub.BeginFrame()
-			return nil
-		},
-	}); err != nil {
-		return fmt.Errorf("castrum: register signal begin-frame system: %w", err)
-	}
-	if err := g.schedule(core.PhasePostFrame).SetClosing(runtime.Entry{
-		Name: "engine.signal-end-frame",
-		System: func(*core.Context) error {
-			hub.EndFrame()
-			return nil
-		},
-	}); err != nil {
-		return fmt.Errorf("castrum: register signal end-frame system: %w", err)
-	}
-	if err := g.schedule(core.PhasePostFixed).SetClosing(runtime.Entry{
-		Name: "engine.signal-end-tick",
-		System: func(*core.Context) error {
-			hub.EndTick()
-			return nil
-		},
-	}); err != nil {
-		return fmt.Errorf("castrum: register signal end-tick system: %w", err)
-	}
-	for _, phase := range []core.Phase{core.PhasePostFrame, core.PhasePostFixed} {
-		if err := g.schedule(phase).AddLast(runtime.Entry{
-			Name: "engine.text-layout", System: text.TextLayoutSystem,
-		}); err != nil {
-			return fmt.Errorf("castrum: register text layout system in %s: %w", phase, err)
-		}
-	}
+	frame.Present.System("engine.text-layout", text.TextLayoutSystem)
 
 	panel := debug.NewPanel()
 	if err := g.world.InsertResource(panel); err != nil {
@@ -167,24 +124,17 @@ func (g *Game) wireEngine(options *Options) error {
 	}
 	reconciler := audio.NewAudioSystem(nil)
 	attached := false
-	// Capture before other frame systems so mid-phase attachments wait for the next pass.
-	if err := g.addEngineFirst(core.PhaseFrame, "engine.audio-prepare", func(*core.Context) error {
+	// Capture the controller during preparation; reconcile playback in presentation.
+	frame.Prepare.System("engine.audio-prepare", func(*core.Context) error {
 		if controller := backend.Controller(); !attached && controller != nil {
 			reconciler = audio.NewAudioSystem(controller)
 			attached = true
 		}
 		return nil
-	}); err != nil {
-		return err
-	}
-	if err := g.schedule(core.PhaseFrame).AddLast(runtime.Entry{
-		Name: audio.SystemName,
-		System: func(ctx *core.Context) error {
-			return reconciler(ctx)
-		},
-	}); err != nil {
-		return fmt.Errorf("castrum: register audio system: %w", err)
-	}
+	})
+	frame.Present.System(audio.SystemName, func(ctx *core.Context) error {
+		return reconciler(ctx)
+	})
 	return nil
 }
 
@@ -204,8 +154,7 @@ func (g *Game) wireInput(bindings input.Bindings, deadzone float64) error {
 		return fmt.Errorf("castrum: insert input edges: %w", err)
 	}
 
-	if err := g.addEngineFirst(core.PhasePreFrame, input.FrameSystemName, input.NewFrameSystem(am)); err != nil {
-		return err
-	}
-	return g.addEngineFirst(core.PhasePreFixed, input.TickSystemName, input.NewTickSystem(am))
+	g.schedule.Frame.Prepare.System(input.FrameSystemName, input.NewFrameSystem(am))
+	g.schedule.Tick.Prepare.System(input.TickSystemName, input.NewTickSystem(am))
+	return nil
 }

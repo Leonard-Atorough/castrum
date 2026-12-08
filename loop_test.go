@@ -3,7 +3,6 @@ package castrum
 import (
 	"errors"
 	"math"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -11,344 +10,15 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/schedule"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
-
-func TestSetGroupEnabledAcrossPhasesAndRegistrations(t *testing.T) {
-	g := New()
-	var fixed, frame, late, other, ungrouped int
-	if err := g.AddSystem(core.PhaseFixed, "first fixed", func(*core.Context) error {
-		fixed++
-		return nil
-	}, InGroup("mission")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "other fixed", func(*core.Context) error {
-		other++
-		return nil
-	}, InGroup("other")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "ungrouped fixed", func(*core.Context) error {
-		ungrouped++
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.Advance(g.Options().FixedDT()); err != nil {
-		t.Fatal(err)
-	}
-	if fixed != 1 {
-		t.Fatalf("new group updates = %d, want 1", fixed)
-	}
-	if err := g.SetGroupEnabled("mission", false); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFrame, "late frame", func(*core.Context) error {
-		frame++
-		return nil
-	}, InGroup("mission")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "late fixed", func(*core.Context) error {
-		late++
-		return nil
-	}, InGroup("mission")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.Advance(g.Options().FixedDT()); err != nil {
-		t.Fatalf("Advance inactive: %v", err)
-	}
-	if fixed != 1 || frame != 0 || late != 0 {
-		t.Fatalf("inactive updates: fixed=%d frame=%d late=%d", fixed, frame, late)
-	}
-	if other != 2 || ungrouped != 2 {
-		t.Fatalf("unrelated updates: other=%d ungrouped=%d, want 2 each", other, ungrouped)
-	}
-	if err := g.SetGroupEnabled("mission", true); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.Advance(g.Options().FixedDT()); err != nil {
-		t.Fatal(err)
-	}
-	if fixed != 2 || frame != 1 || late != 1 {
-		t.Fatalf("active updates: fixed=%d frame=%d late=%d, want 2/1/1", fixed, frame, late)
-	}
-}
-
-func TestSetGroupEnabledPanicsOnEmptyGroup(t *testing.T) {
-	g := New()
-	defer func() {
-		if recover() == nil {
-			t.Error("SetGroupEnabled accepted an empty group name")
-		}
-	}()
-	g.SetGroupEnabled("", false)
-}
-
-func TestSetGroupEnabledReturnsErrorForUnregisteredGroups(t *testing.T) {
-	g := New()
-	if err := g.SetGroupEnabled("missing", false); err == nil {
-		t.Errorf("SetGroupEnabled(%q) accepted an invalid group", "missing")
-	}
-	var updates int
-	if err := g.AddSystem(core.PhaseFixed, "later", func(*core.Context) error {
-		updates++
-		return nil
-	}, InGroup("missing")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.Advance(g.Options().FixedDT()); err != nil {
-		t.Fatal(err)
-	}
-	if updates != 1 {
-		t.Fatalf("rejected group change affected later registration: updates=%d", updates)
-	}
-}
-
-func TestSetGroupEnabledAffectsLaterSystemsInCurrentPhase(t *testing.T) {
-	g := New()
-	var updates int
-	if err := g.AddSystem(core.PhaseFrame, "disable", func(*core.Context) error {
-		return g.SetGroupEnabled("mission", false)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFrame, "later", func(*core.Context) error {
-		updates++
-		return nil
-	}, InGroup("mission")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.Advance(g.Options().FixedDT()); err != nil {
-		t.Fatal(err)
-	}
-	if updates != 0 {
-		t.Fatalf("disabled system ran in current phase: updates=%d", updates)
-	}
-}
-
-func TestAddSystemBeforeAndAfter(t *testing.T) {
-	g := newTestGame(t)
-	var got []string
-	add := func(name string) core.SystemFunc {
-		return func(*core.Context) error {
-			got = append(got, name)
-			return nil
-		}
-	}
-	if err := g.AddSystem(core.PhaseFixed, "anchor", add("anchor")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "before", add("before"), Before("anchor")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "after", add("after"), After("anchor")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "after-again", add("after-again"), After("anchor")); err != nil {
-		t.Fatal(err)
-	}
-
-	advanceTestGame(t, g, g.Options().FixedDT())
-	if want := []string{"before", "anchor", "after-again", "after"}; !slices.Equal(got, want) {
-		t.Fatalf("system order = %v, want %v", got, want)
-	}
-}
-
-func TestAddSystemGroupedBeforeAndAfter(t *testing.T) {
-	g := newTestGame(t)
-	var got []string
-	add := func(name string) core.SystemFunc {
-		return func(*core.Context) error {
-			got = append(got, name)
-			return nil
-		}
-	}
-	if err := g.AddSystem(core.PhaseFixed, "anchor", add("anchor")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "before", add("before"), Before("anchor"), InGroup("mission")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "after", add("after"), InGroup("mission"), After("anchor")); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.SetGroupEnabled("mission", false); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "late", add("late"), InGroup("mission"), After("anchor")); err != nil {
-		t.Fatal(err)
-	}
-
-	advanceTestGame(t, g, g.Options().FixedDT())
-	if want := []string{"anchor"}; !slices.Equal(got, want) {
-		t.Fatalf("disabled group order = %v, want %v", got, want)
-	}
-	got = nil
-	if err := g.SetGroupEnabled("mission", true); err != nil {
-		t.Fatal(err)
-	}
-	advanceTestGame(t, g, g.Options().FixedDT())
-	if want := []string{"before", "anchor", "late", "after"}; !slices.Equal(got, want) {
-		t.Fatalf("enabled group order = %v, want %v", got, want)
-	}
-}
-
-func TestRelativeSystemRegistrationRejectsInvalidTargetsAndNames(t *testing.T) {
-	g := newTestGame(t)
-	system := func(*core.Context) error { return nil }
-
-	if err := g.AddSystem(core.PhaseFixed, "", system, Before("missing")); err == nil {
-		t.Fatal("AddSystem accepted an empty name")
-	}
-	if err := g.AddSystem(core.PhaseFixed, "new", system, After("missing")); err == nil {
-		t.Fatal("AddSystem accepted a missing target")
-	}
-	if err := g.AddSystem(core.PhaseFixed, "anchor", system); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "anchor", system, Before("anchor")); err == nil {
-		t.Fatal("AddSystem accepted a duplicate name with Before")
-	}
-	if err := g.AddSystem(core.PhaseFixed, "anchor", system, InGroup("group"), After("anchor")); err == nil {
-		t.Fatal("AddSystem accepted a duplicate name with InGroup and After")
-	}
-	if err := g.AddSystem(core.PhaseFixed, "anchor", system); err == nil {
-		t.Fatal("AddSystem accepted a duplicate name")
-	}
-	if err := g.AddSystem(core.PhasePreFrame, "too-early", system, Before("engine.signal-begin-frame")); err == nil {
-		t.Fatal("relative insertion targeted an internal first-boundary system")
-	}
-	if err := g.AddSystem(core.PhasePostFrame, "too-late", system, After("engine.signal-end-frame")); err == nil {
-		t.Fatal("relative insertion targeted an internal last-boundary system")
-	}
-	if err := g.SetGroupEnabled("group", false); err == nil {
-		t.Fatal("failed registration created a group")
-	}
-	if err := g.AddSystem(core.PhaseFixed, "new", system); err != nil {
-		t.Fatalf("failed registration reserved the name: %v", err)
-	}
-}
-
-func TestAddSystemRejectsInvalidOptionsAndPhases(t *testing.T) {
-	g := newTestGame(t)
-	system := func(*core.Context) error { return nil }
-	if err := g.AddSystem(core.PhaseFixed, "anchor", system); err != nil {
-		t.Fatal(err)
-	}
-	tests := []struct {
-		name    string
-		phase   core.Phase
-		options []SystemOption
-	}{
-		{"negative phase", core.Phase(-1), nil},
-		{"unknown phase", core.Phase(core.PhasePostFixed + 1), nil},
-		{"zero option", core.PhaseFixed, []SystemOption{{}}},
-		{"empty group", core.PhaseFixed, []SystemOption{InGroup("")}},
-		{"empty before", core.PhaseFixed, []SystemOption{Before("")}},
-		{"empty after", core.PhaseFixed, []SystemOption{After("")}},
-		{"repeated group", core.PhaseFixed, []SystemOption{InGroup("one"), InGroup("two")}},
-		{"repeated before", core.PhaseFixed, []SystemOption{Before("anchor"), Before("anchor")}},
-		{"conflicting position", core.PhaseFixed, []SystemOption{Before("anchor"), After("anchor")}},
-		{"other phase target", core.PhaseFrame, []SystemOption{After("anchor")}},
-		{"missing target with group", core.PhaseFixed, []SystemOption{InGroup("unregistered"), Before("missing")}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if err := g.AddSystem(tt.phase, "candidate", system, tt.options...); err == nil {
-				t.Fatal("invalid registration succeeded")
-			}
-		})
-	}
-	if err := g.SetGroupEnabled("unregistered", false); err == nil {
-		t.Fatal("failed registration created a group")
-	}
-	if err := g.AddSystem(core.PhaseFixed, "candidate", system, Before("anchor")); err != nil {
-		t.Fatalf("failed registration reserved the name: %v", err)
-	}
-}
-
-func TestAddSystemRejectsStartupPhasesAfterStartupBegins(t *testing.T) {
-	g := newTestGame(t)
-	system := func(*core.Context) error { return nil }
-	phases := []core.Phase{core.PhasePreStartup, core.PhaseStartup, core.PhasePostStartup}
-	if err := g.AddSystem(core.PhasePreStartup, "check", func(*core.Context) error {
-		for _, phase := range phases {
-			if err := g.AddSystem(phase, "during", system); err == nil {
-				t.Errorf("registration in %s succeeded during startup", phase)
-			}
-		}
-		return g.AddSystem(core.PhaseFrame, "frame-added-during-startup", system)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.Startup(); err != nil {
-		t.Fatal(err)
-	}
-	for _, phase := range phases {
-		if err := g.AddSystem(phase, "after", system); err == nil {
-			t.Errorf("registration in %s succeeded after startup", phase)
-		}
-	}
-}
-
-func TestAddSystemRelativeDuringRun(t *testing.T) {
-	g := newTestGame(t)
-	var got []string
-	add := func(name string) core.SystemFunc {
-		return func(*core.Context) error {
-			got = append(got, name)
-			return nil
-		}
-	}
-	added := false
-	if err := g.AddSystem(core.PhaseFrame, "inserter", func(*core.Context) error {
-		got = append(got, "inserter")
-		if !added {
-			added = true
-			return g.AddSystem(core.PhaseFrame, "before", add("before"), Before("anchor"))
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFrame, "anchor", add("anchor")); err != nil {
-		t.Fatal(err)
-	}
-	advanceTestGame(t, g, 0)
-	if want := []string{"inserter", "anchor"}; !slices.Equal(got, want) {
-		t.Fatalf("first pass = %v, want %v", got, want)
-	}
-	got = nil
-	advanceTestGame(t, g, 0)
-	if want := []string{"inserter", "before", "anchor"}; !slices.Equal(got, want) {
-		t.Fatalf("second pass = %v, want %v", got, want)
-	}
-}
-
-func TestAddSystemToLaterPhaseDuringRun(t *testing.T) {
-	g := newTestGame(t)
-	var updates int
-	if err := g.AddSystem(core.PhaseFrame, "register", func(*core.Context) error {
-		return g.AddSystem(core.PhaseFixed, "late-fixed", func(*core.Context) error {
-			updates++
-			return nil
-		})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	advanceTestGame(t, g, g.Options().FixedDT())
-	if updates != 1 {
-		t.Fatalf("later phase updates = %d, want 1", updates)
-	}
-}
 
 func TestAdvanceKeepsWorldChangeTickInStepWithSimTick(t *testing.T) {
 	// FixedTPS 4 => fixedDT = 250ms; one 1s advance runs four fixed ticks.
 	g := newTestGame(t, WithFixedTPS(4))
 	var mismatches int
-	addTestSystem(t, g, core.PhaseFixed, "change tick check", func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.System("change tick check", func(ctx *core.Context) error {
 		if ctx.World.Tick() != ctx.Tick {
 			mismatches++
 		}
@@ -372,13 +42,6 @@ func newTestGame(t *testing.T, opts ...option) *Game {
 	return g
 }
 
-func addTestSystem(t *testing.T, g *Game, phase core.Phase, name string, system core.SystemFunc) {
-	t.Helper()
-	if err := g.AddSystem(phase, name, system); err != nil {
-		t.Fatalf("AddSystem(%s, %q): %v", phase, name, err)
-	}
-}
-
 func advanceTestGame(t *testing.T, g *Game, elapsed time.Duration) {
 	t.Helper()
 	if err := g.Advance(elapsed); err != nil {
@@ -391,12 +54,12 @@ func TestAdvanceAccumulatesFixedTicks(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
 	var ticks, frames int
 	var frameDT, fixedDT time.Duration
-	addTestSystem(t, g, core.PhaseFrame, "frame counter", func(ctx *core.Context) error {
+	g.Schedule().Frame.Present.System("frame counter", func(ctx *core.Context) error {
 		frames++
 		frameDT = ctx.DeltaTime
 		return nil
 	})
-	addTestSystem(t, g, core.PhaseFixed, "fixed counter", func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.System("fixed counter", func(ctx *core.Context) error {
 		ticks++
 		fixedDT = ctx.DeltaTime
 		return nil
@@ -477,8 +140,8 @@ func TestMaxFrameTimeClampsElapsed(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(1), WithMaxFrameTime(50*time.Millisecond))
 	var ticks int
 	var frameDT time.Duration
-	addTestSystem(t, g, core.PhaseFixed, "tick counter", func(ctx *core.Context) error { ticks++; return nil })
-	addTestSystem(t, g, core.PhaseFrame, "frame clock", func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.System("tick counter", func(ctx *core.Context) error { ticks++; return nil })
+	g.Schedule().Frame.Prepare.System("frame clock", func(ctx *core.Context) error {
 		frameDT = ctx.DeltaTime
 		return nil
 	})
@@ -499,7 +162,7 @@ func TestMaxTicksPerFrameDropsBacklog(t *testing.T) {
 	// FixedTPS 100 => fixedDT = 10ms; 1s due, capped at 5 ticks, backlog dropped.
 	g := newTestGame(t, WithFixedTPS(100), WithMaxFrameTime(time.Second))
 	var ticks int
-	addTestSystem(t, g, core.PhaseFixed, "tick counter", func(ctx *core.Context) error { ticks++; return nil })
+	g.Schedule().Tick.Update.System("tick counter", func(ctx *core.Context) error { ticks++; return nil })
 
 	advanceTestGame(t, g, time.Second)
 	if ticks != 5 {
@@ -517,21 +180,81 @@ func TestMaxTicksPerFrameDropsBacklog(t *testing.T) {
 func TestSystemErrorPropagates(t *testing.T) {
 	g := newTestGame(t)
 	boom := errors.New("boom")
-	addTestSystem(t, g, core.PhaseFixed, "boom", func(ctx *core.Context) error { return boom })
+	g.Schedule().Tick.Update.System("boom", func(ctx *core.Context) error { return boom })
 
 	err := g.Advance(100 * time.Millisecond)
 	if !errors.Is(err, boom) {
 		t.Fatalf("Advance error = %v, want wrapped %v", err, boom)
 	}
-	if !strings.Contains(err.Error(), "fixed") {
-		t.Errorf("error %q should name the schedule", err)
+	if !strings.Contains(err.Error(), "Tick.Update") {
+		t.Errorf("error %q should name the stage", err)
+	}
+}
+
+func TestAdvanceDrivesStages(t *testing.T) {
+	g := newTestGame(t, WithFixedTPS(10))
+	s := g.Schedule()
+	var got []string
+	for _, step := range []struct {
+		stage *schedule.Stage
+		name  string
+	}{
+		{s.Startup, "startup"},
+		{s.Frame.Prepare, "frame prepare"},
+		{s.Tick.Prepare, "tick prepare"},
+		{s.Tick.Update, "update"},
+		{s.Tick.Resolve, "resolve"},
+		{s.Tick.Cleanup, "cleanup"},
+		{s.Frame.Present, "present"},
+	} {
+		step.stage.Add(func(*core.Context) error {
+			got = append(got, step.name)
+			return nil
+		})
+	}
+	check := func(dt time.Duration, want ...string) {
+		t.Helper()
+		got = nil
+		advanceTestGame(t, g, dt)
+		if !slices.Equal(got, want) {
+			t.Fatalf("Advance(%v) ran %v, want %v", dt, got, want)
+		}
+	}
+	check(0, "frame prepare", "present")
+	check(200*time.Millisecond, "frame prepare",
+		"tick prepare", "update", "resolve", "cleanup",
+		"tick prepare", "update", "resolve", "cleanup", "present")
+	g.Pause()
+	check(200*time.Millisecond, "frame prepare", "present")
+}
+
+func TestInvalidScheduleStopsStartupAndAdvanceBeforeSystems(t *testing.T) {
+	for _, name := range []string{"Startup", "Advance"} {
+		t.Run(name, func(t *testing.T) {
+			g := newTestGame(t)
+			ran := false
+			record := func(*core.Context) error { ran = true; return nil }
+			g.Schedule().Startup.Add(record)
+			g.Schedule().Frame.Prepare.Add(record)
+			g.Schedule().Frame.Present.System("invalid", record).After("missing")
+			var err error
+			if name == "Startup" {
+				err = g.Startup()
+			} else {
+				err = g.Advance(0)
+			}
+			var unknown schedule.UnknownSystemError
+			if !errors.As(err, &unknown) || unknown.Key != "missing" || ran {
+				t.Fatalf("err = %v, ran = %t; want composition error before execution", err, ran)
+			}
+		})
 	}
 }
 
 func TestStartupRunsOnce(t *testing.T) {
 	g := newTestGame(t)
 	var runs int
-	addTestSystem(t, g, core.PhaseStartup, "startup counter", func(ctx *core.Context) error { runs++; return nil })
+	g.Schedule().Startup.System("startup counter", func(ctx *core.Context) error { runs++; return nil })
 
 	if err := g.Startup(); err != nil {
 		t.Fatalf("first Startup: %v", err)
@@ -547,50 +270,6 @@ func TestStartupRunsOnce(t *testing.T) {
 	}
 }
 
-func TestLoopRunsPhasesInOrder(t *testing.T) {
-	g := newTestGame(t, WithFixedTPS(4))
-	var got []string
-	add := func(phase core.Phase, name string) {
-		addTestSystem(t, g, phase, name, func(*core.Context) error {
-			got = append(got, name)
-			return nil
-		})
-	}
-
-	add(core.PhasePreStartup, "pre-startup")
-	add(core.PhaseStartup, "startup")
-	add(core.PhasePostStartup, "post-startup")
-	if err := g.Startup(); err != nil {
-		t.Fatalf("Startup: %v", err)
-	}
-	if want := []string{"pre-startup", "startup", "post-startup"}; !slices.Equal(got, want) {
-		t.Fatalf("startup phases ran %v, want %v", got, want)
-	}
-
-	got = nil
-	add(core.PhasePreFrame, "pre-frame")
-	add(core.PhaseFrame, "frame")
-	add(core.PhasePostFrame, "post-frame")
-	add(core.PhasePreFixed, "pre-fixed")
-	add(core.PhaseFixed, "fixed")
-	add(core.PhasePostFixed, "post-fixed")
-	if err := g.Advance(100 * time.Millisecond); err != nil {
-		t.Fatalf("Advance without tick: %v", err)
-	}
-	if want := []string{"pre-frame", "frame", "post-frame"}; !slices.Equal(got, want) {
-		t.Fatalf("frame phases without a tick ran %v, want %v", got, want)
-	}
-
-	got = nil
-	if err := g.Advance(150 * time.Millisecond); err != nil {
-		t.Fatalf("Advance with tick: %v", err)
-	}
-	want := []string{"pre-frame", "frame", "post-frame", "pre-fixed", "fixed", "post-fixed"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("phases with a tick ran %v, want %v", got, want)
-	}
-}
-
 type startupProbe struct{}
 
 func TestStartupResolvesEagerBeforeSystems(t *testing.T) {
@@ -602,7 +281,7 @@ func TestStartupResolvesEagerBeforeSystems(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ProvideEager: %v", err)
 	}
-	addTestSystem(t, g, core.PhaseStartup, "probe", func(ctx *core.Context) error {
+	g.Schedule().Startup.System("probe", func(ctx *core.Context) error {
 		if !resolved {
 			t.Error("eager resource not resolved before startup systems ran")
 		}
@@ -628,7 +307,7 @@ func TestEngineRegistersPrevTransformCapture(t *testing.T) {
 		t.Fatalf("spawn prev = %v, ok %v, want the spawn position (7, 7)", prev, ok)
 	}
 
-	addTestSystem(t, g, core.PhasePreFixed, "move", func(ctx *core.Context) error {
+	g.Schedule().Tick.Prepare.System("move", func(ctx *core.Context) error {
 		return entity.Update(ctx.World, func(transform *core.Transform) {
 			transform.Position = geom.Vector2{X: 9, Y: 9}
 		})
@@ -651,145 +330,41 @@ func TestEngineRegistersPrevTransformCapture(t *testing.T) {
 	}
 }
 
-func TestSignalLifecycleInGameLoop(t *testing.T) {
-	// FixedTPS 4 => fixedDT = 250ms; tick 1 lands inside frame 3.
-	g := newTestGame(t, WithFixedTPS(4))
+func TestSignalWindowsBracketPrepareCatchUpAndPresentation(t *testing.T) {
+	g := newTestGame(t, WithFixedTPS(10))
 	hub := g.World().MustResource[*signal.Hub]()
-
-	type hit struct{}
-	tickReader := hub.NewReader[hit]()
-	frameReader := hub.NewReader[hit]()
-	var tickAt, frameAt []uint64
-
-	addTestSystem(t, g, core.PhaseFixed, "emitter", func(ctx *core.Context) error {
-		if ctx.Tick == 1 {
-			hub.Emit(hit{})
+	type event string
+	prepare := hub.NewReader[event]()
+	tick := hub.NewReader[event]()
+	cleanup := hub.NewReader[event]()
+	var seen []event
+	g.Schedule().Frame.Prepare.Add(func(*core.Context) error {
+		if value, ok := prepare.Next(); ok {
+			t.Fatalf("previous frame leaked %q into Prepare", value)
+		}
+		hub.Emit(event("prepared"))
+		return nil
+	})
+	g.Schedule().Tick.Prepare.Add(func(*core.Context) error {
+		if value, ok := tick.Next(); ok {
+			t.Fatalf("tick opened with stale event %q", value)
 		}
 		return nil
 	})
-	addTestSystem(t, g, core.PhaseFixed, "tick consumer", func(ctx *core.Context) error {
-		for _, ok := tickReader.Next(); ok; _, ok = tickReader.Next() {
-			tickAt = append(tickAt, ctx.Tick)
+	g.Schedule().Tick.Cleanup.Add(func(*core.Context) error {
+		hub.Emit(event("cleaned"))
+		if value, ok := cleanup.Next(); !ok || value != "cleaned" {
+			t.Fatalf("cleanup event = %q, %t", value, ok)
 		}
 		return nil
 	})
-	addTestSystem(t, g, core.PhaseFrame, "frame consumer", func(ctx *core.Context) error {
-		for _, ok := frameReader.Next(); ok; _, ok = frameReader.Next() {
-			frameAt = append(frameAt, g.Frame())
-		}
+	g.Schedule().Frame.Present.Add(hub.Consumer(func(_ *core.Context, value event) error {
+		seen = append(seen, value)
 		return nil
-	})
-
-	step := 100 * time.Millisecond
-	for range 6 {
-		if err := g.Advance(step); err != nil {
-			t.Fatalf("Advance: %v", err)
-		}
-	}
-
-	if !reflect.DeepEqual(tickAt, []uint64{1}) {
-		t.Fatalf("tick deliveries = %v, want exactly [1]", tickAt)
-	}
-	if !reflect.DeepEqual(frameAt, []uint64{4}) {
-		t.Fatalf("frame deliveries = %v, want exactly [4] (the frame after the tick)", frameAt)
-	}
-}
-
-func TestPostFrameSignalsExpireBeforeFixedAndNextFrame(t *testing.T) {
-	g := newTestGame(t, WithFixedTPS(4))
-	hub := g.World().MustResource[*signal.Hub]()
-	type frameSignal struct{}
-	postReader := hub.NewReader[frameSignal]()
-	fixedReader := hub.NewReader[frameSignal]()
-	preReader := hub.NewReader[frameSignal]()
-	var postFrames, fixedTicks, preFrames []uint64
-
-	addTestSystem(t, g, core.PhasePreFrame, "pre-frame consumer", func(ctx *core.Context) error {
-		for _, ok := preReader.Next(); ok; _, ok = preReader.Next() {
-			preFrames = append(preFrames, g.Frame())
-		}
-		return nil
-	})
-	addTestSystem(t, g, core.PhasePostFrame, "post-frame emitter", func(ctx *core.Context) error {
-		if g.Frame() == 1 {
-			hub.Emit(frameSignal{})
-		}
-		return nil
-	})
-	addTestSystem(t, g, core.PhasePostFrame, "post-frame consumer", func(ctx *core.Context) error {
-		for _, ok := postReader.Next(); ok; _, ok = postReader.Next() {
-			postFrames = append(postFrames, g.Frame())
-		}
-		return nil
-	})
-	addTestSystem(t, g, core.PhasePreFixed, "fixed consumer", func(ctx *core.Context) error {
-		for _, ok := fixedReader.Next(); ok; _, ok = fixedReader.Next() {
-			fixedTicks = append(fixedTicks, ctx.Tick)
-		}
-		return nil
-	})
-
-	advanceTestGame(t, g, g.Options().FixedDT())
-	advanceTestGame(t, g, g.Options().FixedDT())
-	if want := []uint64{1}; !slices.Equal(postFrames, want) {
-		t.Errorf("post-frame deliveries = %v, want %v", postFrames, want)
-	}
-	if len(fixedTicks) != 0 || len(preFrames) != 0 {
-		t.Errorf("frame signal leaked into fixed ticks %v or later pre-frames %v", fixedTicks, preFrames)
-	}
-}
-
-func TestPostFixedSignalsReachNextFrameAndExpireBeforeNextTick(t *testing.T) {
-	g := newTestGame(t, WithFixedTPS(4))
-	hub := g.World().MustResource[*signal.Hub]()
-	type tickSignal struct{}
-	tickReader := hub.NewReader[tickSignal]()
-	preFrameReader := hub.NewReader[tickSignal]()
-	postFrameReader := hub.NewReader[tickSignal]()
-	nextTickReader := hub.NewReader[tickSignal]()
-	var postTicks, preFrames, postFrames, nextTicks []uint64
-
-	addTestSystem(t, g, core.PhasePostFixed, "post-fixed emitter", func(ctx *core.Context) error {
-		if ctx.Tick == 1 {
-			hub.Emit(tickSignal{})
-		}
-		return nil
-	})
-	addTestSystem(t, g, core.PhasePostFixed, "post-fixed consumer", func(ctx *core.Context) error {
-		for _, ok := tickReader.Next(); ok; _, ok = tickReader.Next() {
-			postTicks = append(postTicks, ctx.Tick)
-		}
-		return nil
-	})
-	addTestSystem(t, g, core.PhasePreFrame, "pre-frame consumer", func(ctx *core.Context) error {
-		for _, ok := preFrameReader.Next(); ok; _, ok = preFrameReader.Next() {
-			preFrames = append(preFrames, g.Frame())
-		}
-		return nil
-	})
-	addTestSystem(t, g, core.PhasePostFrame, "post-frame consumer", func(ctx *core.Context) error {
-		for _, ok := postFrameReader.Next(); ok; _, ok = postFrameReader.Next() {
-			postFrames = append(postFrames, g.Frame())
-		}
-		return nil
-	})
-	addTestSystem(t, g, core.PhasePreFixed, "pre-fixed consumer", func(ctx *core.Context) error {
-		for _, ok := nextTickReader.Next(); ok; _, ok = nextTickReader.Next() {
-			nextTicks = append(nextTicks, ctx.Tick)
-		}
-		return nil
-	})
-
-	advanceTestGame(t, g, g.Options().FixedDT())
+	}))
+	advanceTestGame(t, g, 200*time.Millisecond)
 	advanceTestGame(t, g, 0)
-	advanceTestGame(t, g, g.Options().FixedDT())
-	if want := []uint64{1}; !slices.Equal(postTicks, want) {
-		t.Errorf("post-fixed deliveries = %v, want %v", postTicks, want)
-	}
-	if want := []uint64{2}; !slices.Equal(preFrames, want) || !slices.Equal(postFrames, want) {
-		t.Errorf("next-frame deliveries: pre = %v, post = %v, want %v each", preFrames, postFrames, want)
-	}
-	if len(nextTicks) != 0 {
-		t.Errorf("post-fixed signal leaked into subsequent ticks %v", nextTicks)
+	if want := []event{"prepared", "cleaned", "cleaned", "prepared"}; !slices.Equal(seen, want) {
+		t.Fatalf("presentation received %v, want %v", seen, want)
 	}
 }

@@ -29,14 +29,14 @@ func TestTextLayoutFollowsFrameAndFixedUpdates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	addTestSystem(t, g, core.PhasePostFrame, "edit-frame-text", func(ctx *core.Context) error {
+	g.Schedule().Frame.Prepare.System("edit-frame-text", func(ctx *core.Context) error {
 		content := "frame"
 		if g.Paused() {
 			content = "paused"
 		}
 		return entity.Update(ctx.World, func(src *text.Text) { src.Content = content })
 	})
-	addTestSystem(t, g, core.PhasePostFixed, "edit-fixed-text", func(ctx *core.Context) error {
+	g.Schedule().Tick.Cleanup.System("edit-fixed-text", func(ctx *core.Context) error {
 		return entity.Update(ctx.World, func(src *text.Text) { src.Content = "fixed" })
 	})
 	check := func(want string) {
@@ -134,31 +134,7 @@ func TestEngineDefaultsRunWithoutOptions(t *testing.T) {
 	}
 }
 
-func TestEngineSystemsRejectRelativeInsertion(t *testing.T) {
-	g := newTestGame(t, WithScenes(), WithState(state.New[string]().WithInitial("boot")), WithBindings(input.Bindings{
-		"jump": {input.KeyInput{Key: input.KeySpace}.Binding()},
-	}))
-	system := func(*core.Context) error { return nil }
-	for _, entry := range []struct {
-		phase core.Phase
-		name  string
-	}{
-		{core.PhasePreStartup, state.SystemName}, {core.PhaseStartup, scene.StartupSystemName},
-		{core.PhasePreFrame, input.FrameSystemName}, {core.PhasePreFrame, state.SystemName},
-		{core.PhaseFrame, scene.FrameSystemName}, {core.PhaseFrame, audio.SystemName},
-		{core.PhasePreFixed, core.PrevTransformSystemName},
-		{core.PhasePreFixed, input.TickSystemName}, {core.PhaseFixed, gametime.TimerSystemName},
-		{core.PhaseFixed, animation.SystemName}, {core.PhaseFixed, collision.SystemName},
-	} {
-		for _, option := range []SystemOption{Before(entry.name), After(entry.name)} {
-			if err := g.AddSystem(entry.phase, "relative", system, option); err == nil {
-				t.Errorf("relative insertion accepted engine system %q", entry.name)
-			}
-		}
-	}
-}
-
-func TestFixedPhaseSignalsAndMovementShareTick(t *testing.T) {
+func TestTickSystemsSeePreparedTimersAndResolvedMovement(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
 	hub := g.World().MustResource[*signal.Hub]()
 	timerReader := hub.NewReader[gametime.Completed]()
@@ -198,21 +174,24 @@ func TestFixedPhaseSignalsAndMovementShareTick(t *testing.T) {
 	if _, err := g.World().NewEntity(core.Transform{}, shape); err != nil {
 		t.Fatal(err)
 	}
-	addTestSystem(t, g, core.PhasePreFixed, "move", func(ctx *core.Context) error {
+	g.Schedule().Tick.Prepare.System("observe timer", func(*core.Context) error {
+		if _, ok := timerReader.Next(); !ok {
+			t.Error("timer signal not visible during tick preparation")
+		}
+		return nil
+	}).After(gametime.TimerSystemName)
+	g.Schedule().Tick.Update.System("move", func(ctx *core.Context) error {
 		return moving.Update(ctx.World, func(tr *core.Transform) { tr.Position.X = 1 })
 	})
-	addTestSystem(t, g, core.PhaseFixed, "observe", func(*core.Context) error {
-		if _, ok := timerReader.Next(); !ok {
-			t.Error("timer signal not visible in same tick")
-		}
+	g.Schedule().Tick.Resolve.System("observe", func(*core.Context) error {
 		if _, ok := animationReader.Next(); !ok {
 			t.Error("animation signal not visible in same tick")
 		}
 		if _, ok := collisionReader.Next(); !ok {
-			t.Error("pre-fixed movement not detected in same tick")
+			t.Error("movement not detected during resolution in same tick")
 		}
 		return nil
-	})
+	}).After(collision.SystemName)
 	advanceTestGame(t, g, 250*time.Millisecond)
 }
 
@@ -237,7 +216,7 @@ func TestCollisionSignalsReachFrameAfterFixedTicks(t *testing.T) {
 
 	reader := hub.NewReader[collision.Entered]()
 	var got []collision.Entered
-	addTestSystem(t, g, core.PhaseFrame, "signal collector", func(*core.Context) error {
+	g.Schedule().Frame.Present.System("signal collector", func(*core.Context) error {
 		for event, ok := reader.Next(); ok; event, ok = reader.Next() {
 			got = append(got, event)
 		}
@@ -257,7 +236,7 @@ func TestCollisionSignalsReachFrameAfterFixedTicks(t *testing.T) {
 	}
 }
 
-func TestBindingEdgesReachEveryPhase(t *testing.T) {
+func TestBindingEdgesReachFramePrepareAndTickSystems(t *testing.T) {
 	bindings := input.Bindings{
 		"jump": {input.KeyInput{Key: input.KeySpace}.Binding()},
 	}
@@ -267,28 +246,22 @@ func TestBindingEdgesReachEveryPhase(t *testing.T) {
 		t.Fatalf("resolve action map: %v", err)
 	}
 	var framePresses int
-	if err := g.AddSystem(core.PhaseFrame, "frame input", func(*core.Context) error {
+	g.Schedule().Frame.Prepare.System("frame input", func(*core.Context) error {
 		if am.JustPressed("jump") {
 			framePresses++
 		}
 		return nil
-	}); err != nil {
-		t.Fatalf("AddSystem(frame): %v", err)
-	}
+	})
 	type edges struct{ pressed, released bool }
 	var ticks, preTicks []edges
-	if err := g.AddSystem(core.PhasePreFixed, "pre-fixed input", func(*core.Context) error {
+	g.Schedule().Tick.Prepare.System("prepared input", func(*core.Context) error {
 		preTicks = append(preTicks, edges{am.Pressed("jump"), am.Released("jump")})
 		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.AddSystem(core.PhaseFixed, "fixed input", func(*core.Context) error {
+	}).After(input.TickSystemName)
+	g.Schedule().Tick.Update.System("fixed input", func(*core.Context) error {
 		ticks = append(ticks, edges{am.Pressed("jump"), am.Released("jump")})
 		return nil
-	}); err != nil {
-		t.Fatalf("AddSystem(fixed): %v", err)
-	}
+	})
 	if err := g.Startup(); err != nil {
 		t.Fatalf("Startup: %v", err)
 	}
@@ -331,7 +304,7 @@ func TestPressEdgeIsSeenOnceAcrossCatchUpTicks(t *testing.T) {
 	current, _ := g.World().Resource[*input.Snapshot]()
 	*current = *snapshot
 	var got []bool
-	addTestSystem(t, g, core.PhasePreFixed, "input", func(ctx *core.Context) error {
+	g.Schedule().Tick.Prepare.System("input", func(ctx *core.Context) error {
 		am, _ := ctx.World.Resource[input.Actions]()
 		got = append(got, am.Pressed("jump"))
 		return nil
@@ -353,15 +326,15 @@ func TestSpatialAudioFollowsFixedMovementDuringPause(t *testing.T) {
 	if err := g.World().MustResource[*audio.Backend]().Attach(controller); err != nil {
 		t.Fatal(err)
 	}
-	addTestSystem(t, g, core.PhaseFixed, "move", func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.System("move", func(ctx *core.Context) error {
 		return entity.Update(ctx.World, func(tr *core.Transform) { tr.Position.X += 50 })
 	})
 	advanceTestGame(t, g, 250*time.Millisecond)
 	g.Pause()
 	advanceTestGame(t, g, 250*time.Millisecond)
-	if len(controller.playbacks) != 2 || controller.playbacks[0].Volume != 1 ||
+	if len(controller.playbacks) != 2 || controller.playbacks[0].Volume != 0.5 ||
 		controller.playbacks[1].Volume != 0.5 || !controller.playbacks[1].Playing || controller.playbacks[1].Restart {
-		t.Fatalf("frame playbacks = %+v, want initial position then fixed movement during game pause", controller.playbacks)
+		t.Fatalf("frame playbacks = %+v, want updated position in the same frame and while paused", controller.playbacks)
 	}
 }
 
@@ -389,7 +362,7 @@ func TestAudioFadeAdvancesWithAndWithoutBackend(t *testing.T) {
 	}
 }
 
-func TestAudioFinishedSignalReachesPostFrameOnly(t *testing.T) {
+func TestAudioFinishedSignalReachesPresentOnly(t *testing.T) {
 	g := newTestGame(t)
 	controller := &integrationAudioController{finished: true}
 	entity := newTestAudioEntity(t, g, audio.DefaultSettings())
@@ -397,7 +370,7 @@ func TestAudioFinishedSignalReachesPostFrameOnly(t *testing.T) {
 	post := hub.NewReader[audio.Finished]()
 	fixed := hub.NewReader[audio.Finished]()
 	nextFrame := hub.NewReader[audio.Finished]()
-	addTestSystem(t, g, core.PhaseFrame, "configure", func(*core.Context) error {
+	g.Schedule().Frame.Prepare.System("configure", func(*core.Context) error {
 		return g.World().MustResource[*audio.Mixer]().SetMasterVolume(0.5)
 	})
 	if err := g.World().MustResource[*audio.Backend]().Attach(controller); err != nil {
@@ -405,17 +378,27 @@ func TestAudioFinishedSignalReachesPostFrameOnly(t *testing.T) {
 	}
 	var finished audio.Finished
 	var received bool
-	addTestSystem(t, g, core.PhasePostFrame, "finished", func(*core.Context) error {
+	g.Schedule().Frame.Present.System("finished", func(*core.Context) error {
 		if signal, ok := post.Next(); ok {
 			finished, received = signal, true
 		}
 		return nil
-	})
+	}).After(audio.SystemName)
 	var fixedTicks int
-	addTestSystem(t, g, core.PhasePreFixed, "check expiration", func(*core.Context) error {
+	g.Schedule().Tick.Prepare.System("check expiration", func(*core.Context) error {
 		fixedTicks++
 		if _, ok := fixed.Next(); ok {
 			t.Fatal("frame signal survived into fixed tick")
+		}
+		return nil
+	})
+	var checkedNextFrame bool
+	g.Schedule().Frame.Prepare.System("check next frame", func(*core.Context) error {
+		if g.Frame() == 2 {
+			checkedNextFrame = true
+			if _, ok := nextFrame.Next(); ok {
+				t.Fatal("frame signal survived into the next frame")
+			}
 		}
 		return nil
 	})
@@ -429,15 +412,7 @@ func TestAudioFinishedSignalReachesPostFrameOnly(t *testing.T) {
 	if controller.entity != entity.ID() || controller.source != "sound" {
 		t.Fatalf("controller synced entity %d and audio %q; want entity %d and audio sound", controller.entity, controller.source, entity.ID())
 	}
-	checkedNextFrame := false
-	addTestSystem(t, g, core.PhasePreFrame, "check next frame", func(*core.Context) error {
-		checkedNextFrame = true
-		if _, ok := nextFrame.Next(); ok {
-			t.Fatal("frame signal survived into the next frame")
-		}
-		return nil
-	})
-	advanceTestGame(t, g, time.Millisecond)
+	advanceTestGame(t, g, g.Options().FixedDT())
 	if !checkedNextFrame {
 		t.Fatal("next-frame signal check did not run")
 	}
@@ -500,7 +475,7 @@ func TestStateTransitionsOrderAgainstScenesAndFrameWork(t *testing.T) {
 		return err
 	})
 	loaded := false
-	addTestSystem(t, g, core.PhasePreFrame, "user.pre-frame", func(*core.Context) error {
+	g.Schedule().Frame.Prepare.System("user.pre-frame", func(*core.Context) error {
 		got = append(got, "user:pre-frame")
 		if loaded {
 			return nil
@@ -509,15 +484,15 @@ func TestStateTransitionsOrderAgainstScenesAndFrameWork(t *testing.T) {
 		_, err := director.Load(rootScene, "pre-frame", recordEntry(&got, "pre-frame"))
 		return err
 	})
-	addTestSystem(t, g, core.PhaseStartup, "user.startup", func(*core.Context) error {
+	g.Schedule().Startup.System("user.startup", func(*core.Context) error {
 		if event, ok := startupSignal.Next(); !ok || event.State != "boot" {
 			t.Fatalf("startup signal = %+v, %t", event, ok)
 		}
 		got = append(got, "user:startup")
 		return nil
-	})
+	}).After(scene.StartupSystemName)
 	frames := 0
-	addTestSystem(t, g, core.PhaseFrame, "user.frame", func(*core.Context) error {
+	g.Schedule().Frame.Prepare.System("user.frame", func(*core.Context) error {
 		frames++
 		if frames == 1 {
 			if event, ok := frameSignal.Next(); !ok || event.State != "boot" {
@@ -530,7 +505,7 @@ func TestStateTransitionsOrderAgainstScenesAndFrameWork(t *testing.T) {
 		got = append(got, "user:frame")
 		return nil
 	})
-	addTestSystem(t, g, core.PhaseFixed, "user.fixed", func(*core.Context) error {
+	g.Schedule().Tick.Update.System("user.fixed", func(*core.Context) error {
 		if _, ok := fixedSignal.Next(); ok {
 			t.Fatal("state signal did not expire before fixed ticks")
 		}
@@ -641,12 +616,10 @@ func TestSceneLifecycleLeavesGroupStateToGameCode(t *testing.T) {
 	director := g.World().MustResource[*scene.Director]()
 
 	var updates int
-	if err := g.AddSystem(core.PhaseFixed, "mission", func(*core.Context) error {
+	g.Schedule().Tick.Update.System("mission", func(*core.Context) error {
 		updates++
 		return nil
-	}, InGroup("mission")); err != nil {
-		t.Fatalf("AddSystem: %v", err)
-	}
+	}).InGroup("mission")
 	check := func(action string, want int) {
 		t.Helper()
 		advanceTestGame(t, g, g.Options().FixedDT())
@@ -664,9 +637,7 @@ func TestSceneLifecycleLeavesGroupStateToGameCode(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	check("after load", 2)
-	if err := g.SetGroupEnabled("mission", false); err != nil {
-		t.Fatal(err)
-	}
+	g.Schedule().SetGroupEnabled("mission", false)
 	if _, err := director.Load(rootScene, "overlay"); err != nil {
 		t.Fatalf("Load overlay: %v", err)
 	}
@@ -684,9 +655,7 @@ func TestSceneLifecycleLeavesGroupStateToGameCode(t *testing.T) {
 		t.Fatalf("Remove: %v", err)
 	}
 	check("remove while disabled", 2)
-	if err := g.SetGroupEnabled("mission", true); err != nil {
-		t.Fatal(err)
-	}
+	g.Schedule().SetGroupEnabled("mission", true)
 	check("explicit enable", 3)
 	id, err = director.Load(rootScene, "another")
 	if err != nil {
@@ -757,23 +726,19 @@ func TestTweenClocksFollowPauseAndTimeScale(t *testing.T) {
 				t.Fatalf("frame NewTween() error: %v", err)
 			}
 			var fixedCalls, frameCalls int
-			if err := g.AddSystem(core.PhaseFixed, "tween.fixed", func(ctx *core.Context) error {
+			g.Schedule().Tick.Update.System("tween.fixed", func(ctx *core.Context) error {
 				fixedCalls++
 				if ctx.DeltaTime != 250*time.Millisecond {
 					t.Errorf("fixed DeltaTime = %v, want 250ms", ctx.DeltaTime)
 				}
 				_, err := fixed.Update(ctx.DeltaTime)
 				return err
-			}); err != nil {
-				t.Fatalf("AddSystem(fixed) error: %v", err)
-			}
-			if err := g.AddSystem(core.PhaseFrame, "tween.frame", func(ctx *core.Context) error {
+			})
+			g.Schedule().Frame.Prepare.System("tween.frame", func(ctx *core.Context) error {
 				frameCalls++
 				_, err := frame.Update(ctx.DeltaTime)
 				return err
-			}); err != nil {
-				t.Fatalf("AddSystem(frame) error: %v", err)
-			}
+			})
 			if err := g.Startup(); err != nil {
 				t.Fatalf("Startup() error: %v", err)
 			}
