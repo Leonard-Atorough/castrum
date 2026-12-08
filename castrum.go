@@ -211,7 +211,7 @@ func (g *Game) advanceTicks(elapsed time.Duration) error {
 		g.ctx.DeltaTime = g.sim.Delta
 		g.hub.BeginTick()
 		tick := g.schedule.Tick
-		for _, stage := range [...]*schedule.Stage{tick.Prepare, tick.Update, tick.Resolve, tick.Cleanup} {
+		for _, stage := range [...]*schedule.Stage{tick.Prepare, tick.Update, tick.Resolve, tick.Complete} {
 			if err := stage.Run(&g.ctx); err != nil {
 				g.hub.EndTick()
 				return err
