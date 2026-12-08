@@ -233,7 +233,7 @@ var enginePackages = []string{
 	"./asset",
 	"./tween",
 	"./internal/ecs",
-	"./internal/runtime",
+	"./schedule",
 	"./internal/spatial",
 }
 
@@ -283,8 +283,8 @@ func TestPauseStopsFixedOnlyFrameContinues(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
 	var ticks, frames int
 	var frameDT time.Duration
-	addTestSystem(t, g, core.PhaseFrame, "frame counter", frameCounter(&frames, &frameDT))
-	addTestSystem(t, g, core.PhaseFixed, "tick counter", tickCounter(&ticks))
+	g.Schedule().Frame.Prepare.System("frame counter", frameCounter(&frames, &frameDT))
+	g.Schedule().Tick.Update.System("tick counter", tickCounter(&ticks))
 
 	step := 100 * time.Millisecond
 	advanceTestGame(t, g, step)
@@ -325,15 +325,15 @@ func TestPauseStopsFixedOnlyFrameContinues(t *testing.T) {
 }
 
 func TestFrameSystemPauseAppliesWithinSameAdvance(t *testing.T) {
-	// The frame phase runs before Advance reads the paused flag.
+	// Advance reads the paused flag after Frame.Prepare.
 	g := newTestGame(t, WithFixedTPS(4))
 	var ticks, frames int
-	addTestSystem(t, g, core.PhaseFrame, "pauser", func(*core.Context) error {
+	g.Schedule().Frame.Prepare.System("pauser", func(*core.Context) error {
 		frames++
 		g.Pause()
 		return nil
 	})
-	addTestSystem(t, g, core.PhaseFixed, "tick counter", tickCounter(&ticks))
+	g.Schedule().Tick.Update.System("tick counter", tickCounter(&ticks))
 
 	advanceTestGame(t, g, 250*time.Millisecond)
 	if frames != 1 || ticks != 0 {
@@ -349,12 +349,12 @@ func TestFrameSystemResumeAppliesWithinSameAdvance(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
 	g.Pause()
 	var ticks, frames int
-	addTestSystem(t, g, core.PhaseFrame, "resumer", func(*core.Context) error {
+	g.Schedule().Frame.Prepare.System("resumer", func(*core.Context) error {
 		frames++
 		g.Resume()
 		return nil
 	})
-	addTestSystem(t, g, core.PhaseFixed, "tick counter", tickCounter(&ticks))
+	g.Schedule().Tick.Update.System("tick counter", tickCounter(&ticks))
 
 	advanceTestGame(t, g, 250*time.Millisecond)
 	if frames != 1 || ticks != 1 {
@@ -366,11 +366,11 @@ func TestFrameSystemTimeScaleAppliesWithinSameAdvance(t *testing.T) {
 	// FixedTPS 10 => fixedDT = 100ms; scale 2 doubles the contribution.
 	g := newTestGame(t, WithFixedTPS(10))
 	var ticks, frames int
-	addTestSystem(t, g, core.PhaseFrame, "scaler", func(*core.Context) error {
+	g.Schedule().Frame.Prepare.System("scaler", func(*core.Context) error {
 		frames++
 		return g.SetTimeScale(2)
 	})
-	addTestSystem(t, g, core.PhaseFixed, "tick counter", tickCounter(&ticks))
+	g.Schedule().Tick.Update.System("tick counter", tickCounter(&ticks))
 
 	advanceTestGame(t, g, 100*time.Millisecond)
 	if frames != 1 || ticks != 2 {
@@ -384,7 +384,7 @@ func TestFixedPhaseControlChangeDoesNotInterruptCurrentAdvance(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4), WithMaxFrameTime(time.Second))
 	var ticks int
 	pausedInTick := false
-	addTestSystem(t, g, core.PhaseFixed, "pauser", func(*core.Context) error {
+	g.Schedule().Tick.Update.System("pauser", func(*core.Context) error {
 		ticks++
 		if !pausedInTick {
 			pausedInTick = true
@@ -407,8 +407,8 @@ func TestTimeScaleScalesAccumulationOnly(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(10))
 	var ticks, frames int
 	var frameDT time.Duration
-	addTestSystem(t, g, core.PhaseFrame, "frame counter", frameCounter(&frames, &frameDT))
-	addTestSystem(t, g, core.PhaseFixed, "tick counter", tickCounter(&ticks))
+	g.Schedule().Frame.Prepare.System("frame counter", frameCounter(&frames, &frameDT))
+	g.Schedule().Tick.Update.System("tick counter", tickCounter(&ticks))
 
 	if err := g.SetTimeScale(0.5); err != nil {
 		t.Fatal(err)
@@ -433,7 +433,7 @@ func TestTimeScaleScalesAccumulationOnly(t *testing.T) {
 func TestTimeScaleFastForwardRespectsSpiralGuard(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(100), WithMaxFrameTime(time.Second))
 	var ticks int
-	addTestSystem(t, g, core.PhaseFixed, "tick counter", tickCounter(&ticks))
+	g.Schedule().Tick.Update.System("tick counter", tickCounter(&ticks))
 
 	if err := g.SetTimeScale(10); err != nil {
 		t.Fatal(err)
@@ -448,7 +448,7 @@ func TestTimeScaleFastForwardRespectsSpiralGuard(t *testing.T) {
 func TestTimeScaleChangePreservesRemainder(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
 	var ticks int
-	addTestSystem(t, g, core.PhaseFixed, "tick counter", tickCounter(&ticks))
+	g.Schedule().Tick.Update.System("tick counter", tickCounter(&ticks))
 	if err := g.SetTimeScale(0.5); err != nil {
 		t.Fatal(err)
 	}
