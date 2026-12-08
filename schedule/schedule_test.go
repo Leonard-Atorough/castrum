@@ -100,7 +100,7 @@ Frame.Prepare:
 Tick.Prepare:
 Tick.Update:
 Tick.Resolve:
-Tick.Cleanup:
+Tick.Complete:
 Frame.Present:
   flight 1: "camera" "audio"
   flight 2: "hud" "mix"

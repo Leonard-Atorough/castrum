@@ -352,8 +352,8 @@ func TestSignalWindowsBracketPrepareCatchUpAndPresentation(t *testing.T) {
 		return nil
 	})
 	g.Schedule().Tick.Complete.Add(func(*core.Context) error {
-		hub.Emit(event("complete"))
-		if value, ok := complete.Next(); !ok || value != "complete" {
+		hub.Emit(event("completed"))
+		if value, ok := complete.Next(); !ok || value != "completed" {
 			t.Fatalf("complete event = %q, %t", value, ok)
 		}
 		return nil
@@ -364,7 +364,7 @@ func TestSignalWindowsBracketPrepareCatchUpAndPresentation(t *testing.T) {
 	}))
 	advanceTestGame(t, g, 200*time.Millisecond)
 	advanceTestGame(t, g, 0)
-	if want := []event{"prepared", "cleaned", "cleaned", "prepared"}; !slices.Equal(seen, want) {
+	if want := []event{"prepared", "completed", "completed", "prepared"}; !slices.Equal(seen, want) {
 		t.Fatalf("presentation received %v, want %v", seen, want)
 	}
 }
