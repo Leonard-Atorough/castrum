@@ -1,9 +1,5 @@
-// Command spatial demonstrates listener-relative playback with named
-// attenuation curves.
-//
-// Run from this directory:
-//
-//	go run .
+// Command spatial demonstrates listener-relative playback with named attenuation curves.
+// Run with go run .
 package main
 
 import (
@@ -96,9 +92,7 @@ func run() error {
 
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "WASD/arrows: move the listener   1/2/3: attenuation curve   SPACE: spatial one-shot")
-	if err := g.AddSystem(core.PhaseFixed, "listener controls", listenerSystem(listener, listenerEntity, sourceEntity)); err != nil {
-		return err
-	}
+	g.Schedule().Tick.Update.Add(listenerSystem(listener, listenerEntity, sourceEntity))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 	return nil
 }

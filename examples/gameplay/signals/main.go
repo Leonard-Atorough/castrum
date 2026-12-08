@@ -1,33 +1,6 @@
-// Command signals demonstrates reacting to an existing signal and
-// authoring new ones, as one repeating cycle of a small launch
-// sequence.
-//
-// The engine half: an injector timer repeats once a second. The
-// charge system reads the engine's [gametime.Completed] signals and
-// grows the core by one step per injection while charging - no system
-// reads a Timer field to detect a completion, and nothing polls
-// JustCompleted.
-//
-// The game half: two game-defined signals carry the sequence across
-// its transitions.
-//
-//   - coreCharged is emitted the moment the core reaches full
-//     charge. It is caught in the same tick by the later-registered
-//     sequence system, which arms the launch countdown, and one
-//     display frame later by the frame annunciator, which logs the
-//     transition to the debug panel.
-//   - launched is emitted when the countdown timer completes: the
-//     charge system translates that completion into the game's own
-//     vocabulary, and the flight system flies the core while the
-//     annunciator logs the launch.
-//
-// Each custom signal has two independent readers, one per phase, and
-// both observe it exactly once from a single emission. When the core
-// clears the screen, the sequence resets and the cycle begins again.
-//
-// Run from this directory:
-//
-//	go run .
+// Command signals demonstrates timer completions and custom signals in a
+// repeating launch sequence.
+// Run with go run .
 package main
 
 import (
@@ -75,14 +48,10 @@ var (
 	countdownOff = &color.RGBA{R: 120, G: 50, B: 50, A: 255}
 )
 
-// coreCharged is the game's own signal for the charge reaching full:
-// a plain struct, no registration. It names a transition in the game's
-// vocabulary that the engine has no concept of.
+// coreCharged marks a fully charged core.
 type coreCharged struct{}
 
-// launched names the countdown finishing and the core leaving. It is a
-// translation of the countdown timer's completion into the game's own
-// terms.
+// launched marks the countdown finishing.
 type launched struct {
 	tick uint64
 }
@@ -106,9 +75,6 @@ func run() error {
 		castrum.WithTitle("castrum - signals"),
 	)
 
-	// The signal hub and debug panel are engine wiring, like the timer
-	// groups: MustResource is the right read for resources castrum.New
-	// guarantees.
 	hub := g.World().MustResource[*signal.Hub]()
 	panel := g.World().MustResource[*debug.Panel]()
 
@@ -128,8 +94,7 @@ func run() error {
 		return err
 	}
 
-	// NewTimer starts running, so stop the countdown before the game loop.
-	// The sequence system starts it when the core charges.
+	// Start paused; the sequence starts the countdown when the core charges.
 	countdownTimer, err := g.World().NewEntity(gametime.NewTimer(countdownLen, false))
 	if err != nil {
 		return err
@@ -146,15 +111,11 @@ func run() error {
 		return err
 	}
 
-	// The charge system consumes one stream and emits two game signals,
-	// which still fits hub.Consumer. The annunciator consumes two streams
-	// in one update, so it uses explicit readers.
+	// Frame presentation uses independent readers for both game signals.
 	chargedFrame := hub.NewReader[coreCharged]()
 	launchedFrame := hub.NewReader[launched]()
 
-	// Signal-driven state. No value here is written by polling a timer
-	// component; every write traces back to a consumed signal, and the
-	// paint system's use of the state is rendering only.
+	// State changes are driven by consumed signals.
 	state := &sequence{
 		phase:     charging,
 		injector:  injector,
@@ -162,10 +123,9 @@ func run() error {
 		core:      coreEntity,
 	}
 
-	// The charge system links to the engine's existing signal: every
-	// injector completion pumps one charge step into the core, and the
-	// countdown's completion is translated into the launched signal.
-	if err := g.AddSystem(core.PhaseFixed, "core.charge", hub.Consumer(func(ctx *core.Context, c gametime.Completed) error {
+	// Translate timer completions into charge and launch signals.
+	update := g.Schedule().Tick.Update
+	update.System("core.charge", hub.Consumer(func(ctx *core.Context, c gametime.Completed) error {
 		switch c.Entity {
 		case injector:
 			state.flash = flashTicks
@@ -183,33 +143,22 @@ func run() error {
 			}
 		}
 		return nil
-	})); err != nil {
-		return err
-	}
+	}))
 
-	// The sequence system catches coreCharged in the same tick it was
-	// emitted - it is registered after the charge system, so the signal
-	// is already in the tick window - and arms the countdown.
-	if err := g.AddSystem(core.PhaseFixed, "core.sequence", hub.Consumer(func(ctx *core.Context, c coreCharged) error {
+	// Run after core.charge to handle coreCharged in the same tick.
+	update.System("core.sequence", hub.Consumer(func(ctx *core.Context, c coreCharged) error {
 		state.phase = countdown
 		return state.countdown.Update(ctx.World, func(t *gametime.Timer) { t.Running = true })
-	})); err != nil {
-		return err
-	}
+	})).After("core.charge")
 
-	// The flight system catches launched the same tick and starts the
-	// core moving; the paint system renders the motion.
-	if err := g.AddSystem(core.PhaseFixed, "core.flight", hub.Consumer(func(_ *core.Context, l launched) error {
+	// Start flight when launched is observed.
+	update.System("core.flight", hub.Consumer(func(_ *core.Context, l launched) error {
 		state.phase = flying
 		return nil
-	})); err != nil {
-		return err
-	}
+	})).After("core.charge")
 
-	// The paint system renders signal-driven state. Registered last
-	// among the fixed systems, it also owns the reset: when the flown
-	// core clears the screen, the sequence starts a fresh cycle.
-	if err := g.AddSystem(core.PhaseFixed, "core.paint", func(ctx *core.Context) error {
+	// Update presentation and reset the cycle after signal reactions finish.
+	g.Schedule().Tick.Complete.Add(func(ctx *core.Context) error {
 		if state.flash > 0 {
 			state.flash--
 		}
@@ -247,15 +196,10 @@ func run() error {
 			return state.countdown.Update(ctx.World, func(t *gametime.Timer) { t.Restart(); t.Running = false })
 		}
 		return nil
-	}); err != nil {
-		return err
-	}
+	})
 
-	// The annunciator is a frame system: custom signals emitted during
-	// fixed ticks reach it in the next display frame through independent
-	// readers, and every transition it observes is narrated onto the
-	// debug panel.
-	if err := g.AddSystem(core.PhaseFrame, "core.announce", func(ctx *core.Context) error {
+	// Frame readers observe signals independently of tick readers.
+	g.Schedule().Frame.Present.Add(func(ctx *core.Context) error {
 		if err := chargedFrame.Consume(ctx, func(_ *core.Context, _ coreCharged) error {
 			panel.Message("CORE CHARGED - arming launch countdown")
 			return nil
@@ -266,9 +210,7 @@ func run() error {
 			panel.Message(fmt.Sprintf("LAUNCHED on tick %d", event.tick))
 			return nil
 		})
-	}); err != nil {
-		return err
-	}
+	})
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
 
@@ -276,7 +218,6 @@ func run() error {
 	return nil
 }
 
-// sequence holds the launch sequence's signal-driven state.
 type sequence struct {
 	phase      phase
 	charge     int

@@ -1,8 +1,5 @@
 // Command playback demonstrates a persistent music player with live controls.
-//
-// Run from this directory:
-//
-//	go run .
+// Run with go run .
 package main
 
 import (
@@ -42,9 +39,7 @@ func run() error {
 	}
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "P: pause/resume   R: restart   UP/DOWN: volume")
-	if err := g.AddSystem(core.PhaseFrame, "music controls", controls(musicEntity, panel)); err != nil {
-		return err
-	}
+	g.Schedule().Frame.Prepare.Add(controls(musicEntity, panel))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 	return nil
 }

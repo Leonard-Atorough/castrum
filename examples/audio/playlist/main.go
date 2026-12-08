@@ -1,9 +1,5 @@
-// Command playlist demonstrates track selection, sequence looping, and
-// swapping the source mid-play.
-//
-// Run from this directory:
-//
-//	go run .
+// Command playlist demonstrates track selection, sequence looping, and source changes.
+// Run with go run .
 package main
 
 import (
@@ -59,22 +55,19 @@ func newGame() (*castrum.Game, *demonstration, error) {
 	d := &demonstration{entity: entity}
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "N: next   P: previous   R: repeat   S: swap to the encore set")
-	if err := g.AddSystem(core.PhaseFrame, "playlist controls", d.controls); err != nil {
-		return nil, nil, err
-	}
+	g.Schedule().Frame.Prepare.Add(d.controls)
 	hub := g.World().MustResource[*signal.Hub]()
-	if err := g.AddSystem(core.PhasePostFrame, "count finishes", hub.Consumer(
-		func(_ *core.Context, event audio.Finished) error {
-			d.completions++
-			d.last = string(event.Audio)
-			return nil
-		},
-	)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhasePostFrame, "show playlist", d.readout); err != nil {
-		return nil, nil, err
-	}
+	present := g.Schedule().Frame.Present
+	present.Add(
+		hub.Consumer(
+			func(_ *core.Context, event audio.Finished) error {
+				d.completions++
+				d.last = string(event.Audio)
+				return nil
+			},
+		),
+		d.readout,
+	)
 	return g, d, nil
 }
 
@@ -97,8 +90,7 @@ func (d *demonstration) controls(ctx *core.Context) error {
 				p.Settings.Loop = audio.LoopNone
 			}
 		case current.KeyPressed(input.KeyS):
-			// The new source starts with the track already playing, so
-			// playback continues instead of restarting.
+			// The selected track keeps playing on the new source.
 			p.SetSource(audio.Tracks(p.Current(), audioassets.StageSelect))
 		}
 	})

@@ -1,12 +1,6 @@
-// Command camera demonstrates camera rotation, zoom, and bounds.
-// Use the arrow keys to pan, A and D to rotate, and W and S to zoom.
-// The camera uses the level rectangle as its bounds. The engine clamps
-// the final view to that rectangle, while Camera.MovePosition keeps the
-// controls within the area where the view can move.
-//
-// Run from this directory:
-//
-//	go run .
+// Command camera demonstrates panning, rotation, zoom, and camera bounds.
+// Use the arrows to pan, A/D to rotate, and W/S to zoom.
+// Run with go run .
 package main
 
 import (
@@ -30,8 +24,7 @@ import (
 const (
 	goFont = builtin.Font
 
-	// The level rectangle is also the camera's bounds. Panning stops at
-	// its edges, and zooming out beyond its size centers the view.
+	// Level rectangle and camera bounds.
 	levelW, levelH = 1600, 900
 
 	gridStep  = 100 // world units between reference dots
@@ -45,8 +38,6 @@ const (
 	zoomMin     = 0.25
 	zoomMax     = 4
 
-	// Place the HUD above the center of the page, clear of the level
-	// outline.
 	controlsY = 100
 	stateY    = 140
 )
@@ -98,16 +89,13 @@ func run() error {
 	bounds := geom.RectFromMinMax(geom.Vector2{}, geom.Vector2{X: levelW, Y: levelH})
 	center := bounds.Center()
 
-	// The user camera takes precedence over the engine camera. Setting
-	// bounds here lets the engine enforce the level frame automatically.
+	// The primary user camera overrides the engine camera.
 	camera, err := render.NewCamera(g.World(),
 		render.Camera{Primary: true, Bounds: bounds}, center, 1)
 	if err != nil {
 		return err
 	}
 
-	// The dot grid makes camera movement visible, and the amber outline
-	// shows the camera bounds.
 	for x := 0; x <= levelW; x += gridStep {
 		for y := 0; y <= levelH; y += gridStep {
 			if _, err := g.World().NewEntity(
@@ -138,7 +126,6 @@ func run() error {
 		}
 	}
 
-	// The HUD contains a static controls line and a live state line.
 	if _, err := g.World().NewEntity(
 		text.Text{Font: goFont, Content: "arrows: pan  A/D: rotate  W/S: zoom", Size: 22},
 		core.Transform{Position: geom.Vector2{X: center.X, Y: controlsY}, Scale: geom.Vector2{X: 1, Y: 1}},
@@ -153,7 +140,7 @@ func run() error {
 		return err
 	}
 
-	if err := g.AddSystem(core.PhaseFixed, "camera.controls", func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
 		dt := ctx.DeltaTime.Seconds()
 		cam, ok := camera.Component[render.Camera](ctx.World)
@@ -204,21 +191,15 @@ func run() error {
 		}
 		t.Position = position
 		return camera.SetComponent(ctx.World, t)
-	}); err != nil {
-		return err
-	}
+	})
 
-	// Report rotation and zoom from the same transform the renderer
-	// uses to resolve the view.
-	if err := g.AddSystem(core.PhaseFrame, "camera.hud", func(ctx *core.Context) error {
+	g.Schedule().Tick.Complete.Add(func(ctx *core.Context) error {
 		transform, _ := camera.Component[core.Transform](ctx.World)
 		return state.Update(ctx.World, func(x *text.Text) {
 			x.Content = fmt.Sprintf("%.0f degrees, %.2fx",
 				transform.Rotation*180/math.Pi, transform.Scale.X)
 		})
-	}); err != nil {
-		return err
-	}
+	})
 
 	runner := ebitrun.New()
 

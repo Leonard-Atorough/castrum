@@ -1,10 +1,6 @@
-// Command raycast demonstrates querying the collision system's synchronized
-// collider state. Move the cursor to aim a segment from the marker; the debug
-// overlay reports the hit collider without querying its entity again.
-//
-// Run from this directory:
-//
-//	go run .
+// Command raycast demonstrates querying synchronized collider state.
+// Move the cursor to aim from the marker; the debug overlay shows the hit.
+// Run with go run .
 package main
 
 import (
@@ -103,7 +99,7 @@ func run() error {
 	panel.Status("aim", "Move the cursor to raycast from the yellow marker.")
 
 	camera := g.MainCamera()
-	if err := g.AddSystem(core.PhaseFixed, "raycast example", func(ctx *core.Context) error {
+	g.Schedule().Tick.Resolve.Add(func(ctx *core.Context) error {
 		current := ctx.World.MustResource[*input.Snapshot]()
 		cam, _ := camera.Component[render.Camera](ctx.World)
 		end, framed := cam.ScreenToWorld(current.Cursor())
@@ -136,9 +132,7 @@ func run() error {
 		}
 		return beam.SetComponent(ctx.World, primitive.Line{To: lineEnd,
 			Style: sprite.Style{StrokeWidth: 3, Color: lineColor}})
-	}); err != nil {
-		return err
-	}
+	})
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
 	runner.Run(g)

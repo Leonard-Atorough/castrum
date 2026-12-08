@@ -1,19 +1,8 @@
-// Command time-control demonstrates game-level time control: two bodies
-// orbit a marker on simulation time, and the keyboard retimes that
-// simulation. Space pauses and resumes, the arrows speed time up and slow
-// it down, and the frame phase keeps running throughout - the controls
-// respond even while the simulation stands still.
+// Command time-control demonstrates pausing and scaling simulation time
+// independently of frame-time controls. The HUD stays live while paused.
 //
-// The on-screen HUD is engine text (sprite.TextSource), not a runner
-// overlay: it lives on entities, renders with the world, and - because
-// its update runs in the frame phase - keeps showing live state while
-// the simulation is paused. The debug overlay in the corner shows the
-// same effect from the runner's side: fps holds steady while tps falls
-// to zero on pause and tracks the scale when running.
-//
-// Run from this directory:
-//
-//	go run .
+// Press Space to pause and use the arrow keys to change the time scale.
+// Run with go run .
 package main
 
 import (
@@ -38,17 +27,13 @@ const (
 
 	goFont = builtin.Font
 
-	// The HUD sits above page center, clear of both the orbit - the
-	// outer body's top edge reaches y≈88 at its apex - and the runner's
-	// debug overlay in the top-left corner.
 	controlsY = 36
 	stateY    = 72
 
-	// orbitSpeed is radians per second of simulation time, so pausing
-	// stops the orbit and scaling retimes it.
+	// Simulation-time speed; pausing stops the orbit.
 	orbitSpeed = 1.5
 
-	// The controls run on frame time, which is never scaled.
+	// Frame-time controls remain responsive while paused.
 	scaleRate = 1.5
 	scaleMin  = 0.25
 	scaleMax  = 4
@@ -86,8 +71,6 @@ func run() error {
 		return err
 	}
 
-	// The camera frames the screen's center, so world points are screen
-	// points.
 	camera := g.MainCamera()
 	if err := camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
@@ -95,8 +78,6 @@ func run() error {
 		return err
 	}
 
-	// The controls line is static text; the state line below it is
-	// rewritten every frame.
 	if _, err := g.World().NewEntity(
 		text.Text{Font: goFont, Content: "space: pause/resume  up/down: time scale", Size: 22},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: controlsY}, Scale: geom.Vector2{X: 1, Y: 1}},
@@ -135,20 +116,11 @@ func run() error {
 		return err
 	}
 
-	// The orbit advances on the fixed tick, which is simulation time: it
-	// stops when the game pauses and retimes when the scale changes, with
-	// no changes to this system.
-	if err := g.AddSystem(core.PhaseFixed, "orbit", orbitSystem(inner, outer)); err != nil {
-		return err
-	}
+	// The fixed tick follows simulation time: pause stops it and scaling retimes it.
+	g.Schedule().Tick.Update.Add(orbitSystem(inner, outer))
 
-	// The controls run in the frame phase: it never pauses, and its
-	// DeltaTime is unscaled wall-clock time, so the controls feel the
-	// same no matter what the simulation is doing. A fixed-phase system
-	// could never resume a paused game.
-	if err := g.AddSystem(core.PhaseFrame, "time control", timeControlSystem(g, state)); err != nil {
-		return err
-	}
+	// Frame.Prepare still runs while paused, so controls can resume the game.
+	g.Schedule().Frame.Prepare.Add(timeControlSystem(g, state))
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
 

@@ -1,9 +1,5 @@
-// Command state-audio demonstrates music driven by a state machine: state
-// hooks swap the source and fire stings, and the mixer ducks the music bus.
-//
-// Run from this directory:
-//
-//	go run .
+// Command state-audio demonstrates a state machine driving music and mixer behavior.
+// Run with go run .
 package main
 
 import (
@@ -67,8 +63,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		return nil, nil, err
 	}
 
-	// State hooks own the audio response: entering combat fires a sting,
-	// ducks the bus, and swaps the loop; returning to explore restores it.
+	// State hooks swap loops, fire stings, and duck the music bus.
 	machine.OnEnter(explore, func(ctx *core.Context) error {
 		mixer := ctx.World.MustResource[*audio.Mixer]()
 		if err := mixer.Fade(musicBus, 1, duckOver); err != nil {
@@ -91,12 +86,8 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "SPACE: toggle explore/combat   music changes with the mode")
-	if err := g.AddSystem(core.PhaseFrame, "request mode", controls(machine)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFrame, "show mode", readout(machine, musicEntity)); err != nil {
-		return nil, nil, err
-	}
+	g.Schedule().Frame.Prepare.Add(controls(machine))
+	g.Schedule().Frame.Present.Add(readout(machine, musicEntity))
 	return g, machine, nil
 }
 
