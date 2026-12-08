@@ -247,17 +247,15 @@ func (a *Archetype) ContentVersion() uint64 {
 
 func (a *Archetype) insertEntity(entityID EntityID) int {
 	a.entityIDs = append(a.entityIDs, entityID)
-	for _, col := range a.columns {
-		if col != nil {
-			col.grow(1)
+	a.key.each(func(id ComponentID) {
+		a.columns[id].grow(1)
+		if a.tracks != nil {
+			if tr := a.tracks[id]; tr != nil {
+				tr.added = append(tr.added, 0)
+				tr.changed = append(tr.changed, 0)
+			}
 		}
-	}
-	for _, tr := range a.tracks {
-		if tr != nil {
-			tr.added = append(tr.added, 0)
-			tr.changed = append(tr.changed, 0)
-		}
-	}
+	})
 
 	a.contentVersion++
 	return len(a.entityIDs) - 1
@@ -266,21 +264,20 @@ func (a *Archetype) insertEntity(entityID EntityID) int {
 func (a *Archetype) insertEntities(entityIDs []EntityID) int {
 	start := len(a.entityIDs)
 	a.entityIDs = append(a.entityIDs, entityIDs...)
-	for _, col := range a.columns {
-		if col != nil {
-			col.grow(len(entityIDs))
+	a.key.each(func(id ComponentID) {
+		a.columns[id].grow(len(entityIDs))
+		if a.tracks != nil {
+			tr := a.tracks[id]
+			if tr == nil {
+				return
+			}
+			oldLen := len(tr.added)
+			tr.added = slices.Grow(tr.added, len(entityIDs))[:oldLen+len(entityIDs)]
+			tr.changed = slices.Grow(tr.changed, len(entityIDs))[:oldLen+len(entityIDs)]
+			clear(tr.added[oldLen:])
+			clear(tr.changed[oldLen:])
 		}
-	}
-	for _, tr := range a.tracks {
-		if tr == nil {
-			continue
-		}
-		oldLen := len(tr.added)
-		tr.added = slices.Grow(tr.added, len(entityIDs))[:oldLen+len(entityIDs)]
-		tr.changed = slices.Grow(tr.changed, len(entityIDs))[:oldLen+len(entityIDs)]
-		clear(tr.added[oldLen:])
-		clear(tr.changed[oldLen:])
-	}
+	})
 
 	a.contentVersion++
 	return start
@@ -298,24 +295,21 @@ func (a *Archetype) removeEntity(index int) (movedID EntityID, moved bool) {
 	}
 	a.entityIDs = a.entityIDs[:lastIndex]
 
-	for _, col := range a.columns {
-		if col != nil {
-			col.swapRemove(index)
+	a.key.each(func(id ComponentID) {
+		a.columns[id].swapRemove(index)
+		if a.tracks != nil {
+			if tr := a.tracks[id]; tr != nil {
+				if index != lastIndex {
+					tr.added[index] = tr.added[lastIndex]
+					tr.changed[index] = tr.changed[lastIndex]
+				}
+				tr.added[lastIndex] = 0
+				tr.changed[lastIndex] = 0
+				tr.added = tr.added[:lastIndex]
+				tr.changed = tr.changed[:lastIndex]
+			}
 		}
-	}
-	for _, tr := range a.tracks {
-		if tr == nil {
-			continue
-		}
-		if index != lastIndex {
-			tr.added[index] = tr.added[lastIndex]
-			tr.changed[index] = tr.changed[lastIndex]
-		}
-		tr.added[lastIndex] = 0
-		tr.changed[lastIndex] = 0
-		tr.added = tr.added[:lastIndex]
-		tr.changed = tr.changed[:lastIndex]
-	}
+	})
 
 	a.contentVersion++
 	return movedID, moved
