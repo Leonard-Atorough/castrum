@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **breaking:** Castrum renderer v2 (#343)
 
 ### Changed
+- Optimize key handling with bitset for component types (#352)
 - Improve query engine performance by optimizing generation handling and filtering (#351)
 - Improve ECS Service entity management and migration handling (#350)
 - Switch to native typed storage (#349)
