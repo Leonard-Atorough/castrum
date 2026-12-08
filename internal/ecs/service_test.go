@@ -182,7 +182,7 @@ func TestServiceDestroyClearsColumnTail(t *testing.T) {
 				t.Fatal("destroyed entity still reported alive")
 			}
 			for _, typ := range types {
-				col := arch.columns[typ]
+				col := arch.columnFor(typ)
 				if col.len != tc.count-1 {
 					t.Fatalf("column %v length = %d, want %d", typ, col.len, tc.count-1)
 				}
