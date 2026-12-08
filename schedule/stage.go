@@ -14,7 +14,7 @@ const (
 	stageTickPrepare
 	stageTickUpdate
 	stageTickResolve
-	stageTickCleanup
+	stageTickComplete
 	stageFramePresent
 	stageCount
 )
@@ -25,7 +25,7 @@ var stageNames = [stageCount]string{
 	stageTickPrepare:  "Tick.Prepare",
 	stageTickUpdate:   "Tick.Update",
 	stageTickResolve:  "Tick.Resolve",
-	stageTickCleanup:  "Tick.Cleanup",
+	stageTickComplete: "Tick.Complete",
 	stageFramePresent: "Frame.Present",
 }
 
