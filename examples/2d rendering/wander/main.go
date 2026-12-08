@@ -1,16 +1,6 @@
-// Command wander demonstrates the engine renderer: a sheet-region sprite
-// wanders to random screen points at fixed ticks, the engine renders
-// it interpolated between ticks, and the debug overlay draws its
-// rates above the engine-rendered world.
+// Command wander moves a sheet-backed sprite between random screen points.
 //
-// Assets load from an embedded filesystem, passed via
-// castrum.WithFilesystem for a single-binary game. The sprite
-// references its sheet as a data file by asset ID; the render
-// collector resolves it through the loader.
-//
-// Run from this directory:
-//
-//	go run .
+// Run with go run .
 package main
 
 import (
@@ -29,16 +19,10 @@ import (
 var files embed.FS
 
 const (
-	// The sheet is 112x32 pixels of 16x16 tiles: 7 across, 2 down, so
-	// char.sheet.json defines regions char_0 through char_13. Any
-	// region works.
 	sheet  = "char.sheet.json"
 	region = "char_0"
 	speed  = 120 // world units per second
 
-	// The camera sits at the center of the 1280x720 logical resolution
-	// at zoom 1, so world coordinates are screen coordinates and every
-	// random point lands on screen.
 	screenW, screenH = 1280, 720
 )
 
@@ -51,9 +35,6 @@ func main() {
 func run() error {
 	g := castrum.New(castrum.WithTitle("castrum — wander"), castrum.WithFilesystem(files))
 
-	// Resolve the sheet document once at setup, before the window
-	// opens: a bad sheet or region name fails the launch, not the
-	// first frame.
 	sheetDoc, err := g.World().MustResource[*asset.Loader]().Load[asset.Sheet](sheet)
 	if err != nil {
 		return err
@@ -62,7 +43,6 @@ func run() error {
 		return err
 	}
 
-	// The engine camera frames the world from the screen's center.
 	camera := g.MainCamera()
 	if err := camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
@@ -70,31 +50,22 @@ func run() error {
 		return err
 	}
 
-	// The sprite's zero-value style is shown and opaque; the source
-	// carries the picture as data.
 	sprite, err := g.World().NewEntity(
 		spr.Sprite{Asset: sheet, Region: region},
 		core.Transform{
 			Position: geom.Vector2{X: screenW / 2, Y: screenH / 2},
-			Scale:    geom.Vector2{X: 4, Y: 4}, // 16px tiles read better at 64px
+			Scale:    geom.Vector2{X: 4, Y: 4},
 		},
 	)
 	if err != nil {
 		return err
 	}
 
-	// Wander: each fixed tick moves the sprite toward its target at a
-	// constant speed; reaching it picks a new random one. The engine's
-	// prev-transform capture and the renderer's interpolation make the
-	// motion smooth without any per-frame work here.
-	if err := g.AddSystem(core.PhaseFixed, "wander", wanderSystem(sprite, randomPoint)); err != nil {
-		return err
-	}
+	// Fixed-tick movement is interpolated by the renderer.
+	g.Schedule().Tick.Update.Add(wanderSystem(sprite, randomPoint))
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
 
-	// g.Run is the canonical entry: the guard against a second run
-	// lives on the game, not the runner.
 	runner.Run(g)
 	return nil
 }
@@ -116,8 +87,6 @@ func wanderSystem(sprite core.Entity, nextTarget func() geom.Vector2) core.Syste
 	}
 }
 
-// randomPoint picks a world point; with the camera framing the screen,
-// every point is visible.
 func randomPoint() geom.Vector2 {
 	return geom.Vector2{
 		X: rand.Float64() * screenW,

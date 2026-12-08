@@ -1,16 +1,7 @@
-// Command textures demonstrates whole-texture sprites with styles and transforms.
+// Command textures demonstrates whole-texture sprites, styles, and transforms.
+// See CREDITS.md for the embedded image's source and license.
 //
-// Each sprite uses the entire image at its pixel dimensions before scaling.
-//
-// The embedded texture is preloaded at setup, so a missing or malformed image
-// fails at launch. See CREDITS.md for its source and license.
-//
-// The first row shows plain, tinted, faded, and mirrored sprites. The second
-// shows spinning, stretched, rotated, mirrored, and tinted variants.
-//
-// Run from this directory:
-//
-//	go run .
+// Run with go run .
 package main
 
 import (
@@ -41,7 +32,7 @@ const (
 	cellX0, cellDX = 170, 235
 	rowY0, rowDY   = 230, 290
 
-	// cellScale shrinks the 288x288 texture to a 216px cell.
+	// cellScale shrinks the texture to fit a cell.
 	cellScale = 0.75
 )
 
@@ -72,16 +63,13 @@ func newGame() (*castrum.Game, error) {
 		castrum.WithFilesystem(files),
 	)
 
-	// Preload at setup: a missing or undecodable texture fails here, at
-	// launch, rather than surfacing as a first-frame collect error.
+	// Load at setup so invalid textures fail before the first frame.
 	loader := g.World().MustResource[*asset.Loader]()
 	texture, err := loader.Load[asset.TextureData](texturePath)
 	if err != nil {
 		return nil, err
 	}
 
-	// The engine camera frames the world from the screen's center, so
-	// world coordinates are screen coordinates at zoom 1.
 	camera := g.MainCamera()
 	if err := camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
@@ -103,7 +91,6 @@ func newGame() (*castrum.Game, error) {
 			cells: []cell{
 				{s: plain},
 				{s: tinted},
-				// Alpha in the style color is the drawable's opacity.
 				{s: sprite.Sprite{Asset: texturePath, Style: sprite.Style{Color: faded}}},
 				{s: flipH},
 				{s: flipV},
@@ -112,8 +99,6 @@ func newGame() (*castrum.Game, error) {
 		{
 			cells: []cell{
 				{s: plain, spin: true},
-				// A zero scale axis reads as unscaled; the stretch
-				// column declares both axes.
 				{s: plain, scale: geom.Vector2{X: 0.45, Y: 1.1}},
 				{s: sprite.Sprite{Asset: texturePath}, scale: geom.Vector2{X: cellScale, Y: cellScale}},
 				{s: sprite.Sprite{Asset: texturePath, Style: sprite.Style{FlipH: true, FlipV: true}}},
@@ -125,14 +110,11 @@ func newGame() (*castrum.Game, error) {
 	var spinners []core.Entity
 	for r, row := range spectrum {
 		for c, variant := range row.cells {
-			// A zero scale reads as unscaled; only the stretched
-			// variants declare one, so the rest keep cellScale.
+			// Default each cell to cellScale; nonzero values override it.
 			scale := variant.scale
 			if scale == (geom.Vector2{}) {
 				scale = geom.Vector2{X: cellScale, Y: cellScale}
 			}
-			// The rotated variant declares its rotation through the
-			// transform, not the sprite.
 			transform := core.Transform{
 				Position: geom.Vector2{X: float64(cellX0 + c*cellDX), Y: float64(rowY0 + r*rowDY)},
 				Scale:    scale,
@@ -150,19 +132,15 @@ func newGame() (*castrum.Game, error) {
 		}
 	}
 
-	// Spin: each fixed tick advances the spinner's rotation. The
-	// engine's prev-transform capture and the renderer's interpolation
-	// make the spin smooth at any display rate, with no per-frame work.
-	if err := g.AddSystem(core.PhaseFixed, "spin", core.SystemFunc(func(ctx *core.Context) error {
+	// Fixed-tick updates are interpolated by the renderer.
+	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		for _, entity := range spinners {
 			if err := entity.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed }); err != nil {
 				return err
 			}
 		}
 		return nil
-	})); err != nil {
-		return nil, err
-	}
+	})
 
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Message(fmt.Sprintf("%s is %dx%d px; size comes from the image, preloaded at setup", texturePath, texture.Width, texture.Height))

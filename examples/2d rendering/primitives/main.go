@@ -1,11 +1,6 @@
-// Command primitive demonstrates shape drawables without loading assets.
+// Command primitive compares filled, outlined, transformed, and faded shapes.
 //
-// Rows show rectangles, circles or ellipses, and lines. Columns show filled,
-// outlined, spinning, stretched, and half-faded variants.
-//
-// Run from this directory:
-//
-//	go run .
+// Run with go run .
 package main
 
 import (
@@ -84,9 +79,7 @@ func newGame() (*castrum.Game, error) {
 			cells: []cell{
 				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}}},
 				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Outline: true, StrokeWidth: 3}}},
-				// Unequal radii make an ellipse.
 				{s: primitive.Ellipse{Radii: geom.Vector2{X: 80, Y: 50}}, spin: true},
-				// Stretched by transform.
 				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}}, scale: stretch},
 				{s: primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}, Style: sprite.Style{Color: &color.RGBA{R: 55, A: 64}}}},
 			},
@@ -94,13 +87,11 @@ func newGame() (*castrum.Game, error) {
 		{
 			color: &color.RGBA{B: 110, A: 128},
 			cells: []cell{
-				// A zero From anchors the segment at the position.
+				// With From zero, the segment starts at the entity position.
 				{s: primitive.Line{To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
-				// Symmetric endpoints pivot at the segment's middle.
+				// Symmetric endpoints put the rotation pivot at the center.
 				{s: primitive.Line{From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}},
-				// The anchored line spins around its endpoint.
 				{s: primitive.Line{To: geom.Vector2{X: 80, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, spin: true},
-				// Scale tilts a diagonal segment into a new slope.
 				{s: primitive.Line{From: geom.Vector2{X: -40, Y: -40}, To: geom.Vector2{X: 40, Y: 40}, Style: sprite.Style{Outline: true, StrokeWidth: 4}}, scale: stretch},
 				{s: primitive.Line{From: geom.Vector2{X: -50, Y: 0}, To: geom.Vector2{X: 50, Y: 0}, Style: sprite.Style{Outline: true, StrokeWidth: 4, Color: &color.RGBA{B: 55, A: 64}}}},
 			},
@@ -143,16 +134,14 @@ func newGame() (*castrum.Game, error) {
 		}
 	}
 
-	if err := g.AddSystem(core.PhaseFixed, "spin", func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		for _, sprite := range spinners {
 			if err := sprite.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed }); err != nil {
 				return err
 			}
 		}
 		return nil
-	}); err != nil {
-		return nil, err
-	}
+	})
 
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Message("rows: rect, circle, line")

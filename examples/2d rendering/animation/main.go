@@ -1,7 +1,5 @@
-// Command animation loads embedded samurai spritesheets and demonstrates
-// desired-state animation: looping idle/run, one-shot attack/hurt that
-// transition back to idle. Run with go run .; -author regenerates the
-// spritesheet metadata without opening a window.
+// Command animation demonstrates looping and one-shot sprite animations.
+// Run with go run .; use -author <dir> to regenerate sheet metadata.
 package main
 
 import (
@@ -28,8 +26,7 @@ const (
 	Scale = 2
 )
 
-// strips maps each spritesheet to its region prefix and frame count
-// (96x96 cells in a horizontal strip).
+// Each sheet is a horizontal strip of 96x96 frames.
 var strips = []struct {
 	sheet  string
 	prefix string
@@ -65,8 +62,7 @@ func run() error {
 	return nil
 }
 
-// buildSets is a [castrum.WithResourceProvider] constructor. It runs after the engine
-// has provided the asset loader, so the strips can be loaded from it.
+// buildSets runs after the engine provides the asset loader.
 func buildSets(w *core.World) (animation.Sets, error) {
 	loader, err := w.Resource[*asset.Loader]()
 	if err != nil {
@@ -94,8 +90,7 @@ func buildSets(w *core.World) (animation.Sets, error) {
 	})
 }
 
-// track builds a track over strip's frames, validating every region against
-// the decoded sheet.
+// track validates and builds a track from one sheet strip.
 func track(loader *asset.Loader, strip struct {
 	sheet  string
 	prefix string
@@ -153,13 +148,11 @@ func newGame() (*castrum.Game, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := g.AddSystem(core.PhaseFrame, "animation.controls", playbackSystem(samurai)); err != nil {
-		return nil, err
-	}
+	g.Schedule().Frame.Prepare.Add(playbackSystem(samurai))
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "LEFT/RIGHT: run   SPACE: pause   1: attack   2: hurt   (idle is the default)")
 	completed := g.World().MustResource[*signal.Hub]().NewReader[animation.Completed]()
-	if err := g.AddSystem(core.PhaseFixed, "animation.readout", func(ctx *core.Context) error {
+	g.Schedule().Tick.Complete.Add(func(ctx *core.Context) error {
 		value, ok := samurai.Component[animation.Animator](ctx.World)
 		if !ok {
 			return fmt.Errorf("samurai has no animator component")
@@ -180,9 +173,7 @@ func newGame() (*castrum.Game, error) {
 			}
 		}
 		return nil
-	}); err != nil {
-		return nil, err
-	}
+	})
 	return g, nil
 }
 
@@ -201,10 +192,10 @@ func playbackSystem(samurai core.Entity) core.SystemFunc {
 		} else if actions.JustPressed("hurt") {
 			next = "hurt"
 		} else if axis != 0 && (value.Current() == "idle" || value.Current() == "run") {
-			// Movement only interrupts idle/run, never a one-shot attack/hurt.
+			// Movement does not interrupt one-shot states.
 			next, flip = "run", axis < 0
 		} else if value.Current() == "run" && axis == 0 {
-			next = "idle" // run key released
+			next = "idle"
 		}
 
 		pause := actions.JustPressed("pause")
