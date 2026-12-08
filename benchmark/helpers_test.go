@@ -5,10 +5,8 @@
 //
 //	go test -bench=. -benchmem -run='^$' ./...
 //
-// Benchmarks follow the community go-ecs-benchmark and Bevy
-// bevy_ecs suites in operation and reporting - ns/op, B/op, and
-// allocs/op with sizes 100 / 1000 / 10000 - so numbers line up
-// against other libraries.
+// Some workloads follow the community go-ecs-benchmark and Bevy bevy_ecs
+// suites. Population-based cases commonly use 100, 1,000, and 10,000 entities.
 package benchmark
 
 import (
@@ -107,11 +105,9 @@ func drawCtx(world *core.World) *core.Context {
 	}
 }
 
-// spriteWorld builds a world whose n sprites fill the logical
-// viewport, with an asset loader and a primary camera in place.
-// shape selects a world of circle shapes; textures resolve a
-// preloaded texture. spread expands the field beyond the viewport
-// so 1 - viewportFraction of the sprites sit off-screen.
+// spriteWorld builds a world with a loader and primary camera. If shape is
+// true, entities use ellipses; otherwise they use a preloaded texture.
+// viewportFraction below one spreads entities over a larger field.
 func spriteWorld(b *testing.B, n int, shape bool, viewportFraction float64) (*core.World, *render.Collector) {
 	b.Helper()
 	world := core.NewWorld()
@@ -131,8 +127,6 @@ func spriteWorld(b *testing.B, n int, shape bool, viewportFraction float64) (*co
 		x := float64(i%64) * 20
 		y := float64(i/64) * 20
 		if viewportFraction < 1 {
-			// Spread the population over a field larger than the
-			// viewport; only the requested fraction lands inside it.
 			x = (float64(i%160) / 160) * (1280 / viewportFraction)
 			y = (float64(i/160) / 160) * (720 / viewportFraction)
 		}

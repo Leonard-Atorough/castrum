@@ -10,7 +10,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/audio/wav"
 )
 
-// benchLoader builds a loader over the benchmark assets.
 func benchLoader(b *testing.B) *asset.Loader {
 	b.Helper()
 	loader, err := asset.NewLoader(benchFS(b), asset.LoaderOptions{})
@@ -36,7 +35,6 @@ func BenchmarkLoadWarmTexture(b *testing.B) {
 	}
 }
 
-// BenchmarkLoadWarmFont reports the cache-hit load for a font.
 func BenchmarkLoadWarmFont(b *testing.B) {
 	loader := benchLoader(b)
 	if _, err := loader.Load[asset.FontData]("font.ttf"); err != nil {
@@ -63,9 +61,7 @@ func BenchmarkLoadColdPNG(b *testing.B) {
 	}
 }
 
-// BenchmarkLoadColdWAV reports an audio decode through the runner's
-// wav codec, the eager path's per-track cost. The ebiten codec
-// dominates this cost.
+// BenchmarkLoadColdWAV measures uncached audio decoding through Ebiten's WAV codec.
 func BenchmarkLoadColdWAV(b *testing.B) {
 	codecs := asset.NewCodecs()
 	err := codecs.SetDecoder(asset.FormatWAV, func(r io.Reader) (asset.AudioData, error) {
@@ -95,8 +91,7 @@ func BenchmarkLoadColdWAV(b *testing.B) {
 	}
 }
 
-// BenchmarkFontParse reports one cold font parse - the Go regular
-// face's setup cost - through the engine's font decoder.
+// BenchmarkFontParse measures an uncached parse of the Go regular font.
 func BenchmarkFontParse(b *testing.B) {
 	loader := benchLoader(b)
 	b.ReportAllocs()

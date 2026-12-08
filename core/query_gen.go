@@ -902,3 +902,349 @@ func (q *Query6[A, B, C, D, E, F]) First() (Entity, A, B, C, D, E, F, bool) {
 	var zeroF F
 	return Entity{}, zeroA, zeroB, zeroC, zeroD, zeroE, zeroF, false
 }
+
+// Row7 holds pointers to an entity's components, yielded by [Query7]. The
+// pointers are valid only during the pass and are invalidated by structural
+// changes.
+type Row7[A, B, C, D, E, F, G any] struct {
+	// A points to the component of type A in this row.
+	A *A
+	// B points to the component of type B in this row.
+	B *B
+	// C points to the component of type C in this row.
+	C *C
+	// D points to the component of type D in this row.
+	D *D
+	// E points to the component of type E in this row.
+	E *E
+	// F points to the component of type F in this row.
+	F *F
+	// G points to the component of type G in this row.
+	G    *G
+	arch *ecs.Archetype
+	idx  int
+	tick uint64
+}
+
+// MarkChanged stamps the pass tick on every tracked component in the row.
+// Call it after writing through a row pointer when change detection matters.
+func (r Row7[A, B, C, D, E, F, G]) MarkChanged() {
+	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[F](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[G](), r.idx, r.tick)
+}
+
+// Query7 selects entities with all specified component types and yields
+// typed rows. Configure it with [Query7.Exclude], [Query7.Where], [Query7.Added], and
+// [Query7.Changed], then iterate with [Query7.Execute]. Filter changes between passes
+// take effect on the next pass.
+//
+// Added and Changed use this query's watermark. On the first pass, they admit
+// every row that passes the other filters. A row matches if either filter
+// matches. Keep queries across ticks to retain their watermarks.
+type Query7[A, B, C, D, E, F, G any] struct {
+	base  queryBase
+	where func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F, g *G) bool
+}
+
+// NewQuery7 creates a query over [World] that requires all specified component types.
+func NewQuery7[A, B, C, D, E, F, G any](w *World) *Query7[A, B, C, D, E, F, G] {
+	q := &Query7[A, B, C, D, E, F, G]{}
+	q.base.world = w
+	q.base.with = []reflect.Type{reflect.TypeFor[A](), reflect.TypeFor[B](), reflect.TypeFor[C](), reflect.TypeFor[D](), reflect.TypeFor[E](), reflect.TypeFor[F](), reflect.TypeFor[G]()}
+	q.base.tickCols = make([]tickCols, 7)
+	return q
+}
+
+// Exclude excludes entities with a component of type T. It panics if T is
+// a pointer type.
+func (q *Query7[A, B, C, D, E, F, G]) Exclude[T any]() *Query7[A, B, C, D, E, F, G] {
+	q.base.addExclude(reflect.TypeFor[T]())
+	return q
+}
+
+// Added matches rows whose tracked query component was added after the tick
+// recorded by the previous pass. It panics if no query component implements
+// [TrackChanges]. Untracked query components are ignored by this filter.
+func (q *Query7[A, B, C, D, E, F, G]) Added() *Query7[A, B, C, D, E, F, G] {
+	q.base.requireTracked("Added")
+	q.base.added = true
+	return q
+}
+
+// Changed matches rows whose tracked query component was stamped as changed
+// after the previous pass's tick. Additions count as changes. It panics if no
+// query component implements [TrackChanges]. Untracked components are ignored.
+//
+// Writes at the same tick as the previous pass are not visible to this query.
+// Run change-detection systems after the systems that write their components.
+func (q *Query7[A, B, C, D, E, F, G]) Changed() *Query7[A, B, C, D, E, F, G] {
+	q.base.requireTracked("Changed")
+	q.base.changed = true
+	return q
+}
+
+// Where sets a per-row predicate, replacing any previous predicate. Passing
+// nil clears it. The predicate runs after the change filters. Its component
+// pointers are valid only during the query pass.
+func (q *Query7[A, B, C, D, E, F, G]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F, g *G) bool) *Query7[A, B, C, D, E, F, G] {
+	q.where = fn
+	return q
+}
+
+// Execute yields matching rows in stable order while the world's structure is
+// unchanged. Each completed pass records its starting [World.Tick] as the
+// change-filter watermark, even when stopped early. Unvisited matches are not
+// replayed automatically. Call [Row7.MarkChanged] after writing through a row
+// pointer when change detection matters.
+//
+// Do not spawn or destroy entities, or add or remove components, during a pass.
+// A query cannot be executed recursively. Use a separate query for nested iteration.
+func (q *Query7[A, B, C, D, E, F, G]) Execute() iter.Seq2[Entity, Row7[A, B, C, D, E, F, G]] {
+	return func(yield func(Entity, Row7[A, B, C, D, E, F, G]) bool) {
+		tick := q.base.beginPass()
+		defer q.base.endPass()
+		filterChanges := q.base.added || q.base.changed
+		types := q.base.with
+		stopped := false
+	rows:
+		for archIndex, arch := range q.base.matches {
+			if filterChanges && q.base.skipUnchanged(archIndex) {
+				continue
+			}
+			colA := arch.Column[A]()
+			colB := arch.Column[B]()
+			colC := arch.Column[C]()
+			colD := arch.Column[D]()
+			colE := arch.Column[E]()
+			colF := arch.Column[F]()
+			colG := arch.Column[G]()
+			if filterChanges {
+				q.base.tickCols[0] = tickCols{added: arch.AddedTicks(types[0]), changed: arch.ChangedTicks(types[0])}
+				q.base.tickCols[1] = tickCols{added: arch.AddedTicks(types[1]), changed: arch.ChangedTicks(types[1])}
+				q.base.tickCols[2] = tickCols{added: arch.AddedTicks(types[2]), changed: arch.ChangedTicks(types[2])}
+				q.base.tickCols[3] = tickCols{added: arch.AddedTicks(types[3]), changed: arch.ChangedTicks(types[3])}
+				q.base.tickCols[4] = tickCols{added: arch.AddedTicks(types[4]), changed: arch.ChangedTicks(types[4])}
+				q.base.tickCols[5] = tickCols{added: arch.AddedTicks(types[5]), changed: arch.ChangedTicks(types[5])}
+				q.base.tickCols[6] = tickCols{added: arch.AddedTicks(types[6]), changed: arch.ChangedTicks(types[6])}
+			}
+			arch.EachEntity(func(index int, id EntityID) bool {
+				if filterChanges && !q.base.rowMatchesChange(index, q.base.tickCols) {
+					return true
+				}
+				entity := NewEntity(id)
+				if q.where != nil && !q.where(entity, &colA[index], &colB[index], &colC[index], &colD[index], &colE[index], &colF[index], &colG[index]) {
+					q.base.checkStructural()
+					return true
+				}
+				if !yield(entity, Row7[A, B, C, D, E, F, G]{A: &colA[index], B: &colB[index], C: &colC[index], D: &colD[index], E: &colE[index], F: &colF[index], G: &colG[index], arch: arch, idx: index, tick: tick}) {
+					stopped = true
+					return false
+				}
+				q.base.checkStructural()
+				return true
+			})
+			if stopped {
+				break rows
+			}
+		}
+		q.base.finishPass()
+	}
+}
+
+// First returns the first matching entity, shallow copies of its components,
+// and whether a match exists. Like a stopped [Query7.Execute] pass, it advances
+// the watermark. Use the entity handle to replace or update components.
+func (q *Query7[A, B, C, D, E, F, G]) First() (Entity, A, B, C, D, E, F, G, bool) {
+	for e, row := range q.Execute() {
+		return e, *row.A, *row.B, *row.C, *row.D, *row.E, *row.F, *row.G, true
+	}
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	var zeroD D
+	var zeroE E
+	var zeroF F
+	var zeroG G
+	return Entity{}, zeroA, zeroB, zeroC, zeroD, zeroE, zeroF, zeroG, false
+}
+
+// Row8 holds pointers to an entity's components, yielded by [Query8]. The
+// pointers are valid only during the pass and are invalidated by structural
+// changes.
+type Row8[A, B, C, D, E, F, G, H any] struct {
+	// A points to the component of type A in this row.
+	A *A
+	// B points to the component of type B in this row.
+	B *B
+	// C points to the component of type C in this row.
+	C *C
+	// D points to the component of type D in this row.
+	D *D
+	// E points to the component of type E in this row.
+	E *E
+	// F points to the component of type F in this row.
+	F *F
+	// G points to the component of type G in this row.
+	G *G
+	// H points to the component of type H in this row.
+	H    *H
+	arch *ecs.Archetype
+	idx  int
+	tick uint64
+}
+
+// MarkChanged stamps the pass tick on every tracked component in the row.
+// Call it after writing through a row pointer when change detection matters.
+func (r Row8[A, B, C, D, E, F, G, H]) MarkChanged() {
+	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[F](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[G](), r.idx, r.tick)
+	r.arch.StampChanged(reflect.TypeFor[H](), r.idx, r.tick)
+}
+
+// Query8 selects entities with all specified component types and yields
+// typed rows. Configure it with [Query8.Exclude], [Query8.Where], [Query8.Added], and
+// [Query8.Changed], then iterate with [Query8.Execute]. Filter changes between passes
+// take effect on the next pass.
+//
+// Added and Changed use this query's watermark. On the first pass, they admit
+// every row that passes the other filters. A row matches if either filter
+// matches. Keep queries across ticks to retain their watermarks.
+type Query8[A, B, C, D, E, F, G, H any] struct {
+	base  queryBase
+	where func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F, g *G, h *H) bool
+}
+
+// NewQuery8 creates a query over [World] that requires all specified component types.
+func NewQuery8[A, B, C, D, E, F, G, H any](w *World) *Query8[A, B, C, D, E, F, G, H] {
+	q := &Query8[A, B, C, D, E, F, G, H]{}
+	q.base.world = w
+	q.base.with = []reflect.Type{reflect.TypeFor[A](), reflect.TypeFor[B](), reflect.TypeFor[C](), reflect.TypeFor[D](), reflect.TypeFor[E](), reflect.TypeFor[F](), reflect.TypeFor[G](), reflect.TypeFor[H]()}
+	q.base.tickCols = make([]tickCols, 8)
+	return q
+}
+
+// Exclude excludes entities with a component of type T. It panics if T is
+// a pointer type.
+func (q *Query8[A, B, C, D, E, F, G, H]) Exclude[T any]() *Query8[A, B, C, D, E, F, G, H] {
+	q.base.addExclude(reflect.TypeFor[T]())
+	return q
+}
+
+// Added matches rows whose tracked query component was added after the tick
+// recorded by the previous pass. It panics if no query component implements
+// [TrackChanges]. Untracked query components are ignored by this filter.
+func (q *Query8[A, B, C, D, E, F, G, H]) Added() *Query8[A, B, C, D, E, F, G, H] {
+	q.base.requireTracked("Added")
+	q.base.added = true
+	return q
+}
+
+// Changed matches rows whose tracked query component was stamped as changed
+// after the previous pass's tick. Additions count as changes. It panics if no
+// query component implements [TrackChanges]. Untracked components are ignored.
+//
+// Writes at the same tick as the previous pass are not visible to this query.
+// Run change-detection systems after the systems that write their components.
+func (q *Query8[A, B, C, D, E, F, G, H]) Changed() *Query8[A, B, C, D, E, F, G, H] {
+	q.base.requireTracked("Changed")
+	q.base.changed = true
+	return q
+}
+
+// Where sets a per-row predicate, replacing any previous predicate. Passing
+// nil clears it. The predicate runs after the change filters. Its component
+// pointers are valid only during the query pass.
+func (q *Query8[A, B, C, D, E, F, G, H]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F, g *G, h *H) bool) *Query8[A, B, C, D, E, F, G, H] {
+	q.where = fn
+	return q
+}
+
+// Execute yields matching rows in stable order while the world's structure is
+// unchanged. Each completed pass records its starting [World.Tick] as the
+// change-filter watermark, even when stopped early. Unvisited matches are not
+// replayed automatically. Call [Row8.MarkChanged] after writing through a row
+// pointer when change detection matters.
+//
+// Do not spawn or destroy entities, or add or remove components, during a pass.
+// A query cannot be executed recursively. Use a separate query for nested iteration.
+func (q *Query8[A, B, C, D, E, F, G, H]) Execute() iter.Seq2[Entity, Row8[A, B, C, D, E, F, G, H]] {
+	return func(yield func(Entity, Row8[A, B, C, D, E, F, G, H]) bool) {
+		tick := q.base.beginPass()
+		defer q.base.endPass()
+		filterChanges := q.base.added || q.base.changed
+		types := q.base.with
+		stopped := false
+	rows:
+		for archIndex, arch := range q.base.matches {
+			if filterChanges && q.base.skipUnchanged(archIndex) {
+				continue
+			}
+			colA := arch.Column[A]()
+			colB := arch.Column[B]()
+			colC := arch.Column[C]()
+			colD := arch.Column[D]()
+			colE := arch.Column[E]()
+			colF := arch.Column[F]()
+			colG := arch.Column[G]()
+			colH := arch.Column[H]()
+			if filterChanges {
+				q.base.tickCols[0] = tickCols{added: arch.AddedTicks(types[0]), changed: arch.ChangedTicks(types[0])}
+				q.base.tickCols[1] = tickCols{added: arch.AddedTicks(types[1]), changed: arch.ChangedTicks(types[1])}
+				q.base.tickCols[2] = tickCols{added: arch.AddedTicks(types[2]), changed: arch.ChangedTicks(types[2])}
+				q.base.tickCols[3] = tickCols{added: arch.AddedTicks(types[3]), changed: arch.ChangedTicks(types[3])}
+				q.base.tickCols[4] = tickCols{added: arch.AddedTicks(types[4]), changed: arch.ChangedTicks(types[4])}
+				q.base.tickCols[5] = tickCols{added: arch.AddedTicks(types[5]), changed: arch.ChangedTicks(types[5])}
+				q.base.tickCols[6] = tickCols{added: arch.AddedTicks(types[6]), changed: arch.ChangedTicks(types[6])}
+				q.base.tickCols[7] = tickCols{added: arch.AddedTicks(types[7]), changed: arch.ChangedTicks(types[7])}
+			}
+			arch.EachEntity(func(index int, id EntityID) bool {
+				if filterChanges && !q.base.rowMatchesChange(index, q.base.tickCols) {
+					return true
+				}
+				entity := NewEntity(id)
+				if q.where != nil && !q.where(entity, &colA[index], &colB[index], &colC[index], &colD[index], &colE[index], &colF[index], &colG[index], &colH[index]) {
+					q.base.checkStructural()
+					return true
+				}
+				if !yield(entity, Row8[A, B, C, D, E, F, G, H]{A: &colA[index], B: &colB[index], C: &colC[index], D: &colD[index], E: &colE[index], F: &colF[index], G: &colG[index], H: &colH[index], arch: arch, idx: index, tick: tick}) {
+					stopped = true
+					return false
+				}
+				q.base.checkStructural()
+				return true
+			})
+			if stopped {
+				break rows
+			}
+		}
+		q.base.finishPass()
+	}
+}
+
+// First returns the first matching entity, shallow copies of its components,
+// and whether a match exists. Like a stopped [Query8.Execute] pass, it advances
+// the watermark. Use the entity handle to replace or update components.
+func (q *Query8[A, B, C, D, E, F, G, H]) First() (Entity, A, B, C, D, E, F, G, H, bool) {
+	for e, row := range q.Execute() {
+		return e, *row.A, *row.B, *row.C, *row.D, *row.E, *row.F, *row.G, *row.H, true
+	}
+	var zeroA A
+	var zeroB B
+	var zeroC C
+	var zeroD D
+	var zeroE E
+	var zeroF F
+	var zeroG G
+	var zeroH H
+	return Entity{}, zeroA, zeroB, zeroC, zeroD, zeroE, zeroF, zeroG, zeroH, false
+}

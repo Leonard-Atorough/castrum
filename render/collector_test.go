@@ -434,11 +434,11 @@ func TestCollectInterpolation(t *testing.T) {
 
 func TestCollectCameraSnapshot(t *testing.T) {
 	s := newCollectorScene(t, testLoader(t, collectorFiles(t), asset.CacheReuse))
-	entry, ok := core.NewQuery(s.world).Require(Camera{}).First()
+	cameraEntity, _, ok := core.NewQuery1[Camera](s.world).First()
 	if !ok {
 		t.Fatal("camera missing")
 	}
-	if err := entry.Entity().SetComponent(s.world, core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}}); err != nil {
+	if err := cameraEntity.SetComponent(s.world, core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}}); err != nil {
 		t.Fatal(err)
 	}
 	s.add(sprite.Sprite{Asset: "tex.png"}, testTransform(56, 0))
@@ -513,11 +513,11 @@ func TestCollectResourcesAndRecovery(t *testing.T) {
 	})
 	t.Run("missing camera", func(t *testing.T) {
 		s := newCollectorScene(t, nil)
-		entry, ok := core.NewQuery(s.world).Require(Camera{}).First()
+		cameraEntity, _, ok := core.NewQuery1[Camera](s.world).First()
 		if !ok {
 			t.Fatal("camera missing")
 		}
-		if err := s.world.DestroyEntity(entry.Entity()); err != nil {
+		if err := s.world.DestroyEntity(cameraEntity); err != nil {
 			t.Fatal(err)
 		}
 		s.add(sprite.Sprite{Asset: "missing.png"}, testTransform(0, 0))

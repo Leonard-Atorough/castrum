@@ -9,11 +9,9 @@ import (
 	"github.com/Leonard-Atorough/castrum/primitive"
 )
 
-// BenchmarkMemoryPerEntity reports the heap cost of one entity with
-// a typical component set: Transform, Sprite, and the engine's
-// paired PrevTransform. It runs once over a fixed population - the
-// benchmark regression workflow skips it - and reports bytes per
-// entity as a custom metric.
+// BenchmarkMemoryPerEntity reports cumulative allocated bytes per entity for
+// a fixed population with Transform, Ellipse, and the paired PrevTransform.
+// The benchmark regression workflow skips it.
 func BenchmarkMemoryPerEntity(b *testing.B) {
 	const population = 10000
 	runtime.GC()

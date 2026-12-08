@@ -5,8 +5,8 @@ import (
 )
 
 // TrackChanges opts a component type into change detection. Tracked types
-// support [Query.Added], [Query.Changed], [Entry.ChangedOn], and
-// [World.Removals].
+// support the Added/Changed filters of the typed queries ([Query1.Added],
+// [Query1.Changed]) and [World.Removals].
 //
 // Implement it on the component value type; pointer components are rejected:
 //
@@ -15,9 +15,8 @@ import (
 //	func (Health) TrackChanges() {}
 //
 // The world stamps writes made through [World.NewEntity],
-// [World.NewEntities], [Entity.AddComponent], [Entity.SetComponent],
-// [Entity.Update], [Entry.SetComponent], and [Entry.Update]. Writes that
-// bypass these APIs are not stamped.
+// [World.NewEntities], [Entity.AddComponent], [Entity.SetComponent], and
+// [Entity.Update]. Writes that bypass these APIs are not stamped.
 type TrackChanges interface {
 	// TrackChanges opts the component type into per-row change tracking.
 	TrackChanges()
@@ -49,7 +48,7 @@ func (w *World) AdvanceTick() {
 }
 
 // Tick returns the world's current change tick, starting at zero. It is
-// comparable with the ticks returned by [Entry.ChangedOn] and [World.Removals].
+// comparable with the ticks returned by [World.Removals].
 // When advanced by the engine, it is in step with [Context.Tick].
 func (w *World) Tick() uint64 {
 	return w.archetypes.Tick()

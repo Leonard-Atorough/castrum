@@ -14,8 +14,6 @@ import (
 // reports against.
 var benchSizes = []int{100, 1000, 10000}
 
-// BenchmarkSpawnEntity reports the cost of one entity entering the
-// world with one Transform component.
 func BenchmarkSpawnEntity(b *testing.B) {
 	world := core.NewWorld()
 	b.ReportAllocs()
@@ -27,8 +25,8 @@ func BenchmarkSpawnEntity(b *testing.B) {
 	}
 }
 
-// BenchmarkSpawnEntityThreeComponents is the same spawn with a
-// three-component signature: Transform, Sprite, and a marker.
+// BenchmarkSpawnEntityThreeComponents spawns a Transform, Ellipse, and marker.
+// The world also adds a PrevTransform.
 func BenchmarkSpawnEntityThreeComponents(b *testing.B) {
 	world := core.NewWorld()
 	b.ReportAllocs()
@@ -44,8 +42,7 @@ func BenchmarkSpawnEntityThreeComponents(b *testing.B) {
 	}
 }
 
-// BenchmarkSpawnEntitiesBatch reports batched spawn: the world's
-// NewEntities in batches of one hundred.
+// BenchmarkSpawnEntitiesBatch spawns 100 entities per operation.
 func BenchmarkSpawnEntitiesBatch(b *testing.B) {
 	world := core.NewWorld()
 	b.ReportAllocs()
@@ -91,8 +88,6 @@ func BenchmarkDestroyEntity(b *testing.B) {
 	}
 }
 
-// BenchmarkComponentRead reports a handle's component read through
-// the world, the per-tick cost systems pay for state access.
 func BenchmarkComponentRead(b *testing.B) {
 	world := core.NewWorld()
 	pool := make([]core.Entity, 0, 10000)
@@ -111,9 +106,7 @@ func BenchmarkComponentRead(b *testing.B) {
 	}
 }
 
-// BenchmarkComponentAddRemove reports one migration pair: adding
-// and removing a component moves the entity across archetypes both
-// ways.
+// BenchmarkComponentAddRemove measures a pair of archetype migrations.
 func BenchmarkComponentAddRemove(b *testing.B) {
 	world := core.NewWorld()
 	e, err := world.NewEntity(core.Transform{})
@@ -132,147 +125,39 @@ func BenchmarkComponentAddRemove(b *testing.B) {
 	}
 }
 
-// BenchmarkQuery1 iterates a one-component query over n entities.
-func BenchmarkQuery1(b *testing.B) {
-	for _, n := range benchSizes {
-		b.Run(intName(n), func(b *testing.B) {
-			world := core.NewWorld()
-			for range n {
-				if _, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 1}}); err != nil {
-					b.Fatal(err)
-				}
-			}
-			query := core.NewQuery(world).Require(core.Transform{})
-			b.ReportAllocs()
-			b.ResetTimer()
-			for range b.N {
-				for e := range query.Execute() {
-					t, _ := e.Component[core.Transform]()
-					sinkF += t.Position.X
-				}
-			}
-		})
-	}
-}
+type benchTracked struct{ Value float64 }
 
-// BenchmarkQuery2 iterates a two-component query over n entities.
-// BenchmarkQuery2 pairs with BenchmarkTypedQuery2: same spawn, same per-row
-// reads (Transform and Ellipse). Keep the workloads identical.
-func BenchmarkQuery2(b *testing.B) {
-	for _, n := range benchSizes {
-		b.Run(intName(n), func(b *testing.B) {
-			world := core.NewWorld()
-			for range n {
-				if _, err := world.NewEntity(
-					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
-					primitive.Ellipse{Radii: geom.Vector2{X: 2, Y: 2}},
-				); err != nil {
-					b.Fatal(err)
-				}
-			}
-			query := core.NewQuery(world).Require(core.Transform{}, primitive.Ellipse{})
-			b.ReportAllocs()
-			b.ResetTimer()
-			for range b.N {
-				for e := range query.Execute() {
-					t, _ := e.Component[core.Transform]()
-					p, _ := e.Component[primitive.Ellipse]()
-					sinkF += t.Position.X + p.Radii.X
-				}
-			}
-		})
-	}
-}
+func (benchTracked) TrackChanges() {}
 
-// BenchmarkQuery3 iterates a three-component query over n entities,
-// with the marker narrowing the match.
-// BenchmarkQuery3 pairs with BenchmarkTypedQuery3: same spawn, same per-row
-// reads (Transform, Ellipse, benchTag). Keep the workloads identical.
-func BenchmarkQuery3(b *testing.B) {
-	for _, n := range benchSizes {
-		b.Run(intName(n), func(b *testing.B) {
-			world := core.NewWorld()
-			for range n {
-				if _, err := world.NewEntity(
-					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
-					primitive.Ellipse{Radii: geom.Vector2{X: 2, Y: 2}},
-					benchTag{},
-				); err != nil {
-					b.Fatal(err)
-				}
-			}
-			query := core.NewQuery(world).Require(core.Transform{}, primitive.Ellipse{}, benchTag{})
-			b.ReportAllocs()
-			b.ResetTimer()
-			for range b.N {
-				for e := range query.Execute() {
-					t, _ := e.Component[core.Transform]()
-					p, _ := e.Component[primitive.Ellipse]()
-					sinkF += t.Position.X + p.Radii.X
-				}
-			}
-		})
-	}
-}
-
-// BenchmarkQueryWhere adds a per-entry predicate to the iteration,
-// the cost of a Where filter matching half of one thousand entities.
-func BenchmarkQueryWhere(b *testing.B) {
+// BenchmarkSpawnEntityTrackedComponent reports the cost of one entity
+// entering the world with one tracked component. Compare against
+// BenchmarkSpawnEntity for the untracked cost.
+func BenchmarkSpawnEntityTrackedComponent(b *testing.B) {
 	world := core.NewWorld()
-	for i := range 1000 {
-		components := []any{
-			core.Transform{Position: geom.Vector2{X: 1, Y: 1}},
-			spr.Sprite{},
-		}
-		if i%2 == 0 {
-			components = append(components,
-				primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}})
-		}
-		if _, err := world.NewEntity(components...); err != nil {
+	b.ReportAllocs()
+
+	for b.Loop() {
+		if _, err := world.NewEntity(benchTracked{Value: 1}); err != nil {
 			b.Fatal(err)
 		}
 	}
-	query := core.NewQuery(world).Require(core.Transform{}, spr.Sprite{}, primitive.Ellipse{}).Where(func(e core.Entry) bool {
-		p, ok := e.Component[primitive.Ellipse]()
-		return ok && p.Radii.X > 0
-	})
-	matched := 0
-	for range query.Execute() {
-		matched++
-	}
-	if matched != 500 {
-		b.Fatalf("query matched %d entities, want 500", matched)
+}
+
+func BenchmarkComponentSetTracked(b *testing.B) {
+	world := core.NewWorld()
+	e, err := world.NewEntity(benchTracked{})
+	if err != nil {
+		b.Fatal(err)
 	}
 	b.ReportAllocs()
 
 	for b.Loop() {
-		for e := range query.Execute() {
-			t, _ := e.Component[core.Transform]()
-			sinkF += t.Position.X
-		}
-	}
-}
-
-// BenchmarkQueryConstruct reports the cost of building a query and
-// running its first iteration, the engine's per-system lazy setup.
-func BenchmarkQueryConstruct(b *testing.B) {
-	world := core.NewWorld()
-	for range 1000 {
-		if _, err := world.NewEntity(core.Transform{}, spr.Sprite{}); err != nil {
+		if err := e.SetComponent(world, benchTracked{Value: float64(sinkI)}); err != nil {
 			b.Fatal(err)
 		}
 	}
-	b.ReportAllocs()
-
-	for b.Loop() {
-		query := core.NewQuery(world).Require(core.Transform{}, spr.Sprite{})
-		for e := range query.Execute() {
-			sinkEnt = e.ID()
-		}
-	}
 }
 
-// intName renders a population size as a sub-benchmark name.
 func intName(n int) string {
 	return strconv.Itoa(n)
 }
