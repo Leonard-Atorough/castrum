@@ -20,6 +20,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/render"
+	"github.com/Leonard-Atorough/castrum/schedule"
 )
 
 func TestDisplayPreferencesPersistence(t *testing.T) {
@@ -122,7 +123,7 @@ func TestRunnerDefaults(t *testing.T) {
 	}
 }
 
-func TestRunnerAudioIsProtectedAfterFrameSystems(t *testing.T) {
+func TestRunnerAudioOrdering(t *testing.T) {
 	for _, runnerFirst := range []bool{false, true} {
 		t.Run(fmt.Sprintf("runnerFirst=%t", runnerFirst), func(t *testing.T) {
 			g := mustGame(t)
@@ -137,18 +138,11 @@ func TestRunnerAudioIsProtectedAfterFrameSystems(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := g.AddSystem(core.PhaseFrame, "remove invalid audio", func(ctx *core.Context) error {
+			g.Schedule().Frame.Present.System("remove invalid audio", func(ctx *core.Context) error {
 				return ctx.World.DestroyEntity(entity)
-			}); err != nil {
-				t.Fatal(err)
-			}
+			}).Before(AudioSystemName)
 			if !runnerFirst {
 				mustRunner(t, g)
-			}
-			for _, option := range []castrum.SystemOption{castrum.Before(AudioSystemName), castrum.After(AudioSystemName)} {
-				if err := g.AddSystem(core.PhaseFrame, "relative audio", func(*core.Context) error { return nil }, option); err == nil {
-					t.Fatal("relative insertion accepted engine audio")
-				}
 			}
 			if err := g.Advance(time.Millisecond); err != nil {
 				t.Fatalf("audio ran before frame system: %v", err)
@@ -166,16 +160,13 @@ func TestRunnerRejectsDuplicateAudioController(t *testing.T) {
 	}
 }
 
-func TestAudioNameReservedBeforeRunner(t *testing.T) {
+func TestDuplicateAudioKeyFailsAtStartupWithoutRunner(t *testing.T) {
 	g := mustGame(t)
 	system := func(*core.Context) error { return nil }
-	if err := g.AddSystem(core.PhaseFrame, AudioSystemName, system); err == nil {
-		t.Fatal("game accepted the reserved audio name")
-	}
-	for _, option := range []castrum.SystemOption{castrum.Before(AudioSystemName), castrum.After(AudioSystemName)} {
-		if err := g.AddSystem(core.PhaseFrame, "relative audio", system, option); err == nil {
-			t.Fatal("relative insertion accepted engine audio before runner construction")
-		}
+	g.Schedule().Frame.Present.System(AudioSystemName, system)
+	var duplicate schedule.DuplicateKeyError
+	if err := g.Startup(); !errors.As(err, &duplicate) || duplicate.Key != AudioSystemName {
+		t.Fatalf("Startup = %v, want duplicate key %q", err, AudioSystemName)
 	}
 }
 
@@ -311,12 +302,10 @@ func TestInvalidRunnerOptionsPanic(t *testing.T) {
 func TestUpdateAdvancesGame(t *testing.T) {
 	g := mustGame(t)
 	var frames int
-	if err := g.AddSystem(core.PhaseFrame, "frame counter", func(ctx *core.Context) error {
+	g.Schedule().Frame.Prepare.Add(func(ctx *core.Context) error {
 		frames++
 		return nil
-	}); err != nil {
-		t.Fatalf("AddSystem: %v", err)
-	}
+	})
 	r := mustRunner(t, g)
 
 	if err := r.Update(); err != nil {
