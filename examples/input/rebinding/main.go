@@ -38,9 +38,8 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 	}); err != nil {
 		return nil, nil, err
 	}
-	if err := g.AddSystem(core.PhaseFrame, "edit controls", e.update); err != nil {
-		return nil, nil, err
-	}
+	prepare := g.Schedule().Frame.Prepare
+	prepare.System("edit controls", e.update).After(input.FrameSystemName)
 	labels := make([]core.Entity, 4)
 	for line := range labels {
 		label, err := g.World().NewEntity(
@@ -52,7 +51,7 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 		}
 		labels[line] = label
 	}
-	if err := g.AddSystem(core.PhaseFrame, "show controls", func(ctx *core.Context) error {
+	prepare.System("show controls", func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
 		var keys []string
 		for _, bound := range actions.Bindings()["ping"] {
@@ -74,9 +73,7 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 			}
 		}
 		return nil
-	}); err != nil {
-		return nil, nil, err
-	}
+	}).After("edit controls")
 	return g, e, nil
 }
 

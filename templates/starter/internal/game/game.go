@@ -41,7 +41,7 @@ func New() (*castrum.Game, error) {
 		return nil, fmt.Errorf("create player: %w", err)
 	}
 
-	if err := g.AddSystem(core.PhaseFixed, "player-movement", func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
 		moveX := actions.Axis("move_x")
 		moveY := actions.Axis("move_y")
@@ -62,9 +62,7 @@ func New() (*castrum.Game, error) {
 			return fmt.Errorf("move player: %w", err)
 		}
 		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("register player movement: %w", err)
-	}
+	})
 
 	return g, nil
 }

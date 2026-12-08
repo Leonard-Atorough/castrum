@@ -1,8 +1,5 @@
 // Command oneshot demonstrates fire-and-forget effects with OneShot.
-//
-// Run from this directory:
-//
-//	go run .
+// Run with go run .
 package main
 
 import (
@@ -42,22 +39,17 @@ func run() error {
 	d := &demonstration{}
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "SPACE: fire a sting (tap it repeatedly to overlap plays)")
-	if err := g.AddSystem(core.PhaseFrame, "fire stings", d.fire); err != nil {
-		return err
-	}
+	g.Schedule().Frame.Prepare.Add(d.fire)
 	hub := g.World().MustResource[*signal.Hub]()
-	// One-shot entities are destroyed on the same update the finish is
-	// observed, so the signal is the durable record of the play.
-	if err := g.AddSystem(core.PhasePostFrame, "observe finishes", hub.Consumer(
+	// The finish signal outlives its one-shot entity.
+	g.Schedule().Frame.Present.System("observe finishes", hub.Consumer(
 		func(ctx *core.Context, event audio.Finished) error {
 			d.finished++
 			d.lastTick = event.Tick
 			panel.Status("finished", fmt.Sprintf("finished: %d   last on tick %d", d.finished, d.lastTick))
 			return nil
 		},
-	)); err != nil {
-		return err
-	}
+	)).After(audio.SystemName)
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 	return nil
 }

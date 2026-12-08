@@ -26,7 +26,7 @@ Each example has one primary teaching purpose. Supporting controls, shapes, text
 | [Primitives](2d%20rendering/primitives) | Rectangle, ellipse, and line drawables with different styles | Compare the rows and columns for outlines, rotation, scale, and alpha | Sprites and transforms |
 | [Text](2d%20rendering/text) | Multiline text, wrapping, alignment, anchors, styling, and changing content | Compare explicit line breaks with the wrapped paragraph and watch the score update | Entities and transforms |
 | [Camera](camera) | Camera movement, rotation, zoom, and bounds | Use arrows to move, A/D to rotate, and W/S to zoom; observe the bounded view | Transforms and input bindings |
-| [Tween](2d%20rendering/tween) | Caller-advanced tweening on fixed versus frame clocks | Pause, change simulation speed, or restart; compare motion with tint progression | Fixed and frame phases |
+| [Tween](2d%20rendering/tween) | Caller-advanced tweening on fixed versus frame clocks | Pause, change simulation speed, or restart; compare motion with tint progression | Tick and frame stages |
 
 ### Input and gameplay
 
@@ -38,10 +38,10 @@ Each example has one primary teaching purpose. Supporting controls, shapes, text
 | [Raycast](gameplay/raycast) | Segment queries against synchronized collider state, with layer filtering | Aim with the cursor; inspect the displayed hit or miss | Colliders and camera coordinates |
 | [Scenes](gameplay/scenes) | Builder scenes, switching and additive instances, lifecycle hooks, and entity ownership | SPACE changes location; S toggles the scanner in the field | Entities, queries, and resources |
 | [State](gameplay/state) | Queued mode changes, enter/exit hooks, restart, and lifecycle signals | SPACE cycles modes; R restarts; compare Current/Pending and the hook/signal log | Frame systems and input actions |
-| [Time control](application/time) | Simulation pause and scale while frame-phase controls keep running | Pause or change speed; compare the orbiting bodies with the live status display | Fixed and frame phases |
+| [Time control](application/time) | Simulation pause and scale while `Frame.Prepare` controls keep running | Pause or change speed; compare the orbiting bodies with the live status display | Tick and frame stages |
 | [Timer](gameplay/timer) | One-shot/repeating timers, completion state, and timer groups | R restarts the one-shot, SPACE starts the held timer, and P pauses one group | Components and fixed ticks |
-| [Signals](gameplay/signals) | Consuming engine signals, emitting game signals, and independent readers across phases | Watch the repeating charge/countdown/launch sequence and its debug messages | Timers and phase ordering |
-| [Scheduling](application/scheduling) | Explicit `Before`/`After` insertion within one user phase | Run the headless command; observe sample/apply/audit/report despite registration order | Basic systems; no window required |
+| [Signals](gameplay/signals) | Consuming engine signals, emitting game signals, and reading tick events during frame presentation | Watch the repeating charge/countdown/launch sequence and its debug messages | Timers and stage ordering |
+| [Scheduling](application/scheduling) | Declaring `Before`/`After` dependencies within `Frame.Prepare` | Run the headless command; observe sample/apply/audit/report despite registration order | Basic systems; no window required |
 | [Settings](application/settings) | Restore, validate, apply, and save typed preferences | Compare printed values across runs; writes to the OS user config directory by default, or a supplied `-directory` | Basic Go; no running game required |
 
 Collision demonstrates detection and game-owned reactions, not physical separation or collision resolution. Settings is a command-line persistence example, not a preferences screen.

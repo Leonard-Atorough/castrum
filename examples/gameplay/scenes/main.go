@@ -1,16 +1,6 @@
-// Command scenes demonstrates scene-owned entities and lifecycle hooks.
-//
-// SPACE switches between two rooms. S loads or removes a scanner alongside
-// the current room. Requests made by the controls are applied on the next
-// frame; switching removes both the old room and any loaded scanner.
-//
-// The field's entry hook spawns moving obstacles through the director, so
-// they are removed with the field. The movement system is registered once
-// and queries them in the same world as every other entity.
-//
-// Run from this directory:
-//
-//	go run .
+// Command scenes demonstrates scene lifecycle and scene-owned entities.
+// Space switches rooms; S toggles a scanner. Requests apply on the next frame.
+// Run with go run .
 package main
 
 import (
@@ -41,8 +31,7 @@ var (
 	field  = roomProps{name: "field", background: color.RGBA{R: 20, G: 35, B: 60, A: 255}}
 )
 
-// roomScene is a reusable blueprint: each call builds a node tree from props.
-// Child nodes are separate entities; their positions are world coordinates.
+// roomScene builds a room blueprint from its properties.
 var roomScene = scene.Of(func(p roomProps) scene.Node {
 	return scene.Node{
 		Key:    p.name,
@@ -110,10 +99,8 @@ func newGame() (*demo, error) {
 	d := &demo{game: g, director: g.World().MustResource[*scene.Director]()}
 	g.World().MustResource[*debug.Panel]().Status("controls", "SPACE: switch rooms   S: toggle scanner")
 
-	// Scene entities use ordinary components, so one fixed system can move
-	// field obstacles regardless of how or when they were spawned.
 	moving := core.NewQuery2[core.Transform, drift](g.World())
-	if err := g.AddSystem(core.PhaseFixed, "drift", func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		for _, comps := range moving.Execute() {
 			comps.A.Position.X += comps.B.speed * ctx.DeltaTime.Seconds()
 			if comps.A.Position.X > 1300 {
@@ -121,14 +108,9 @@ func newGame() (*demo, error) {
 			}
 		}
 		return nil
-	}); err != nil {
-		return nil, err
-	}
-	if err := g.AddSystem(core.PhaseFrame, "scene controls", d.controls); err != nil {
-		return nil, err
-	}
+	})
+	g.Schedule().Frame.Prepare.Add(d.controls)
 
-	// Load queues the first room for the scene startup system.
 	room, err := d.director.Load(roomScene, hangar,
 		scene.WithName(hangar.name), scene.WithHooks(d.roomHooks(hangar.name)))
 	if err != nil {
@@ -173,7 +155,7 @@ func (d *demo) roomHooks(name string) scene.Hooks {
 		Enter: func(ctx *core.Context, h *scene.Handle) error {
 			if name == field.name {
 				for i := range 6 {
-					// Spawn associates each obstacle with this scene instance.
+					// Tie each obstacle to this scene instance.
 					_, err := d.director.Spawn(ctx, h.ID(),
 						core.Transform{Position: geom.Vector2{X: 260 + float64(i)*130, Y: 270 + float64(i%3)*120}},
 						primitive.Rectangle{
@@ -194,8 +176,7 @@ func (d *demo) roomHooks(name string) scene.Hooks {
 			return nil
 		},
 		Exit: func(ctx *core.Context, _ *scene.Handle) error {
-			// A replacement enters before the old room exits, so do not clear
-			// the shared location status here.
+			// Keep the shared status when a replacement enters first.
 			ctx.World.MustResource[*debug.Panel]().Message("Exit " + name)
 			return nil
 		},

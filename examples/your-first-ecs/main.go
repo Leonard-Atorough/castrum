@@ -1,12 +1,7 @@
-// Command your-first-ecs is the companion program to the getting-started
-// guide "Creating your first entities, components, and systems"
-// (docs/docs/getting started/creating-your-first-ecs.md).
+// Command your-first-ecs demonstrates a basic entity, component, and system.
+// See the getting-started guide for a full walkthrough.
 //
-// Run from this directory:
-//
-//	go run .
-//
-// A window opens showing a green square rotating at 2 radians per second.
+// Run with go run .
 package main
 
 import (
@@ -20,8 +15,6 @@ import (
 	"github.com/Leonard-Atorough/castrum/sprite"
 )
 
-// transformQuery and panel are declared at package level so the Rotate
-// system can use them.
 var (
 	transformQuery *core.Query2[core.Transform, boxTag]
 )
@@ -38,7 +31,6 @@ func Rotate(ctx *core.Context) error {
 func main() {
 	g := castrum.New(castrum.WithTitle("Hello World"))
 
-	// Create the box entity with a Transform and a visible green Rectangle.
 	_, err := g.World().NewEntity(
 		core.Transform{},
 		boxTag{},
@@ -53,12 +45,9 @@ func main() {
 		panic(err)
 	}
 
-	// Build the query once and reuse it across frames.
 	transformQuery = core.NewQuery2[core.Transform, boxTag](g.World())
 
-	if err := g.AddSystem(core.PhaseFrame, "box-rotation", Rotate); err != nil {
-		panic(err)
-	}
+	g.Schedule().Frame.Prepare.Add(Rotate)
 
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
