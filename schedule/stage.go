@@ -16,6 +16,7 @@ const (
 	stageTickResolve
 	stageTickComplete
 	stageFramePresent
+	stageShutdown
 	stageCount
 )
 
@@ -27,6 +28,7 @@ var stageNames = [stageCount]string{
 	stageTickResolve:  "Tick.Resolve",
 	stageTickComplete: "Tick.Complete",
 	stageFramePresent: "Frame.Present",
+	stageShutdown:     "Shutdown",
 }
 
 // Key names a system for ordering constraints within its stage.

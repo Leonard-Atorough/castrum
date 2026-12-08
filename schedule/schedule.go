@@ -13,9 +13,10 @@ import (
 // Schedule holds the Startup stage and the stages of a fixed tick and a frame.
 // Use [New] to obtain a schedule with all stage handles initialized.
 type Schedule struct {
-	Startup *Stage
-	Tick    TickStages
-	Frame   FrameStages
+	Startup  *Stage
+	Tick     TickStages
+	Frame    FrameStages
+	Shutdown *Stage
 
 	stages [stageCount]*Stage
 	plan   *Plan
@@ -53,6 +54,7 @@ func New() *Schedule {
 		Prepare: s.stages[stageFramePrepare],
 		Present: s.stages[stageFramePresent],
 	}
+	s.Shutdown = s.stages[stageShutdown]
 	return s
 }
 

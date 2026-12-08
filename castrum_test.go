@@ -1,6 +1,7 @@
 package castrum
 
 import (
+	"errors"
 	"io"
 	"math"
 	"os/exec"
@@ -194,13 +195,81 @@ func checkAlpha(t *testing.T, g *Game, want float64) {
 }
 
 func TestQuit(t *testing.T) {
-	g := newTestGame(t)
-	if g.Quitting() {
-		t.Fatal("new game should not be quitting")
+	shutdownFailure := errors.New("shutdown failed")
+	tests := []struct {
+		name      string
+		system    func(*Game, *int) core.SystemFunc
+		quitCalls int
+		wantErr   error
+		wantRuns  int
+	}{
+		{
+			name: "repeated calls run shutdown once",
+			system: func(_ *Game, runs *int) core.SystemFunc {
+				return func(*core.Context) error {
+					*runs++
+					return nil
+				}
+			},
+			quitCalls: 2,
+			wantRuns:  1,
+		},
+		{
+			name: "reentrant call does not rerun shutdown",
+			system: func(g *Game, runs *int) core.SystemFunc {
+				return func(*core.Context) error {
+					*runs++
+					if *runs == 1 {
+						return g.Quit()
+					}
+					return nil
+				}
+			},
+			quitCalls: 1,
+			wantRuns:  1,
+		},
+		{
+			name: "returns shutdown error",
+			system: func(_ *Game, runs *int) core.SystemFunc {
+				return func(*core.Context) error {
+					*runs++
+					return shutdownFailure
+				}
+			},
+			quitCalls: 1,
+			wantErr:   shutdownFailure,
+			wantRuns:  1,
+		},
 	}
-	g.Quit()
-	if !g.Quitting() {
-		t.Error("Quitting = false after Quit")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := newTestGame(t)
+			var runs int
+			g.Schedule().Shutdown.Add(tt.system(g, &runs))
+			if _, err := g.Schedule().Compose(); err != nil {
+				t.Fatalf("Compose(): %v", err)
+			}
+
+			if g.Quitting() {
+				t.Fatal("new game should not be quitting")
+			}
+			for i := 0; i < tt.quitCalls; i++ {
+				err := g.Quit()
+				if tt.wantErr != nil {
+					if !errors.Is(err, tt.wantErr) {
+						t.Errorf("Quit() error = %v, want %v", err, tt.wantErr)
+					}
+				} else if err != nil {
+					t.Errorf("Quit() error = %v, want nil", err)
+				}
+			}
+			if !g.Quitting() {
+				t.Error("Quitting = false after Quit")
+			}
+			if runs != tt.wantRuns {
+				t.Errorf("shutdown systems ran %d times, want %d", runs, tt.wantRuns)
+			}
+		})
 	}
 }
 

@@ -30,7 +30,6 @@ type Game struct {
 
 	acc   time.Duration
 	state lifecycle
-	quit  bool
 
 	sim  *gametime.Simulation
 	real *gametime.Real
@@ -43,6 +42,7 @@ type lifecycle uint8
 const (
 	lifecycleStartupBegun lifecycle = 1 << iota
 	lifecycleRunBegun
+	lifecycleQuitRequested
 )
 
 func (l lifecycle) has(flag lifecycle) bool { return l&flag != 0 }
@@ -283,13 +283,20 @@ func (g *Game) Context() *core.Context {
 }
 
 // Quit requests termination. The active runner observes it and stops.
-func (g *Game) Quit() {
-	g.quit = true
+func (g *Game) Quit() error {
+	if g.state.has(lifecycleQuitRequested) {
+		return nil
+	}
+	g.state |= lifecycleQuitRequested
+	if err := g.schedule.Shutdown.Run(&g.ctx); err != nil {
+		return err
+	}
+	return nil
 }
 
 // Quitting reports whether [Game.Quit] was called.
 func (g *Game) Quitting() bool {
-	return g.quit
+	return g.state.has(lifecycleQuitRequested)
 }
 
 // BeginRun marks the game as started by a runner and returns an error on
