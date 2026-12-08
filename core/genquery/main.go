@@ -11,8 +11,8 @@ import (
 )
 
 func main() {
-	maxArity := flag.Int("max", 6, "maximum query arity to generate")
-	out := flag.String("out", "query_typed_gen.go", "output file path")
+	maxArity := flag.Int("max", 8, "maximum query arity to generate")
+	out := flag.String("out", "query_gen.go", "output file path")
 	flag.Parse()
 	if *maxArity < 1 || *maxArity > len(alphabet) {
 		fmt.Fprintf(os.Stderr, "genquery: -max must be between 1 and %d\n", len(alphabet))

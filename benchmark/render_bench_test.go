@@ -127,9 +127,8 @@ func BenchmarkCollectTextures(b *testing.B) {
 	}
 }
 
-// BenchmarkCollectCulled reports collection when three quarters of
-// the sprites sit outside the viewport: off-screen sprites still
-// cost collection but never reach the frame.
+// BenchmarkCollectCulled measures collection with sprites spread beyond the
+// viewport. Off-screen sprites are considered but do not reach the frame.
 func BenchmarkCollectCulled(b *testing.B) {
 	world, collector := spriteWorld(b, 1000, false, 0.25)
 	ctx := drawCtx(world)

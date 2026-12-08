@@ -183,7 +183,7 @@ func (s *Service) CreateBatch(count int, types []reflect.Type, values []any) ([]
 	start := arch.insertEntities(ids)
 	end := start + len(ids)
 	for j, t := range types {
-		col := arch.columns[t]
+		col := arch.columnFor(t)
 		v := reflect.New(t).Elem()
 		v.Set(reflect.ValueOf(values[j]))
 		src := unsafe.Pointer(uintptr(v.Addr().UnsafePointer()))
@@ -222,7 +222,7 @@ func (s *Service) Destroy(entityID EntityID) Result {
 	}
 
 	arch.key.each(func(t ComponentID) {
-		s.logRemoval(idTypes[t], entityID)
+		s.logRemoval(componentIdTypes[t], entityID)
 	})
 	movedID, moved := arch.removeEntity(loc.Index)
 	s.clearLocation(entityID)
@@ -293,12 +293,12 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 	// Ticks are snapshotted only when the archetype tracks anything, so
 	// untracked migrations allocate nothing extra.
 	var oldTicks []tickPair
-	if len(from.tracks) > 0 {
+	if from.trackedCount() > 0 {
 		oldTicks = make([]tickPair, oldKey.Len())
 	}
 	i := 0
 	oldKey.each(func(id ComponentID) {
-		t := idTypes[id]
+		t := componentIdTypes[id]
 		oldValues[i] = from.componentAny(loc.Index, t)
 		if oldTicks != nil {
 			oldTicks[i] = from.tickPairAt(t, loc.Index)
@@ -318,7 +318,7 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 	newIndex := to.insertEntity(entityID)
 	i = 0
 	oldKey.each(func(id ComponentID) {
-		t := idTypes[id]
+		t := componentIdTypes[id]
 		to.setComponent(newIndex, t, oldValues[i])
 		if oldTicks != nil {
 			to.setTicks(t, newIndex, oldTicks[i])
@@ -398,12 +398,12 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 	// archetype tracks anything.
 	oldValues := make([]any, remaining.Len())
 	var oldTicks []tickPair
-	if len(from.tracks) > 0 {
+	if from.trackedCount() > 0 {
 		oldTicks = make([]tickPair, remaining.Len())
 	}
 	i := 0
 	remaining.each(func(id ComponentID) {
-		t := idTypes[id]
+		t := componentIdTypes[id]
 		oldValues[i] = from.componentAny(loc.Index, t)
 		if oldTicks != nil {
 			oldTicks[i] = from.tickPairAt(t, loc.Index)
@@ -423,7 +423,7 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 	newIndex := to.insertEntity(entityID)
 	i = 0
 	remaining.each(func(id ComponentID) {
-		t := idTypes[id]
+		t := componentIdTypes[id]
 		to.setComponent(newIndex, t, oldValues[i])
 		if oldTicks != nil {
 			to.setTicks(t, newIndex, oldTicks[i])
@@ -457,7 +457,7 @@ func (s *Service) ComponentAs[T any](entityID EntityID) (T, bool) {
 	if !ok {
 		return zero, false
 	}
-	col := arch.columns[reflect.TypeFor[T]()]
+	col := arch.columnFor(reflect.TypeFor[T]())
 	if col == nil || loc.Index < 0 || loc.Index >= col.len {
 		return zero, false
 	}
@@ -487,6 +487,21 @@ func (s *Service) HasComponent(entityID EntityID, t reflect.Type) bool {
 	}
 
 	return arch.hasComponent(loc.Index, t)
+}
+
+// Ticks returns when entityID's component of type t was added and last
+// written. ok is false if the entity or component does not exist, or t does
+// not implement TrackChanges.
+func (s *Service) Ticks(entityID EntityID, t reflect.Type) (added, changed uint64, ok bool) {
+	loc, err := s.location(entityID)
+	if err != nil {
+		return 0, 0, false
+	}
+	arch, ok := s.store.get(loc.ArchetypeID)
+	if !ok {
+		return 0, 0, false
+	}
+	return arch.Ticks(t, loc.Index)
 }
 
 // SetComponent replaces the value of an existing component on entityID.
@@ -563,7 +578,7 @@ func (s *Service) clearLocation(entityID EntityID) {
 func keyTypes(k key) []reflect.Type {
 	out := make([]reflect.Type, 0, k.Len())
 	k.each(func(id ComponentID) {
-		out = append(out, idTypes[id])
+		out = append(out, componentIdTypes[id])
 	})
 	return out
 }

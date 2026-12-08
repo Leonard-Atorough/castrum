@@ -24,7 +24,7 @@ func markerScene() Scene {
 
 func countMarkers(world *core.World) int {
 	n := 0
-	for range core.NewQuery(world).Require(marker{}).Execute() {
+	for range core.NewQuery1[marker](world).Execute() {
 		n++
 	}
 	return n

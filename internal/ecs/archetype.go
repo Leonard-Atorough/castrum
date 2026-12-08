@@ -24,13 +24,13 @@ type EntityID uint64
 type ComponentID uint32
 
 var (
-	typeIDs         = make(map[reflect.Type]ComponentID)
-	nextComponentID ComponentID
-	idTypes         []reflect.Type
+	componentTypeIDs = make(map[reflect.Type]ComponentID)
+	nextComponentID  ComponentID
+	componentIdTypes []reflect.Type
 )
 
 func componentID(t reflect.Type) ComponentID {
-	if id, ok := typeIDs[t]; ok {
+	if id, ok := componentTypeIDs[t]; ok {
 		return id
 	}
 	id := nextComponentID
@@ -38,8 +38,8 @@ func componentID(t reflect.Type) ComponentID {
 		panic("maximum number of component types exceeded")
 	}
 	nextComponentID++
-	typeIDs[t] = id
-	idTypes = append(idTypes, t)
+	componentTypeIDs[t] = id
+	componentIdTypes = append(componentIdTypes, t)
 	return id
 }
 
@@ -116,7 +116,7 @@ func (k key) String() string {
 		for v != 0 {
 			lsb := v & -v
 			bit := bits.TrailingZeros64(lsb)
-			strs = append(strs, idTypes[i*64+bit].String())
+			strs = append(strs, componentIdTypes[i*64+bit].String())
 			v &= v - 1
 		}
 	}
@@ -160,22 +160,22 @@ type Archetype struct {
 	archetypeID
 	key            key
 	entityIDs      []EntityID
-	columns        map[reflect.Type]*column
-	tracks         map[reflect.Type]*changeTicks
+	columns        []*column
+	tracks         []*changeTicks
 	contentVersion uint64
 }
 
 func newArchetype(id archetypeID, key key) *Archetype {
-	columns := make(map[reflect.Type]*column, key.Len())
-	var tracks map[reflect.Type]*changeTicks
+	columns := make([]*column, int(nextComponentID))
+	var tracks []*changeTicks
 	key.each(func(id ComponentID) {
-		typ := idTypes[id]
-		columns[typ] = newColumnPtr(typ, initialColumnCapacity)
+		typ := componentIdTypes[id]
+		columns[id] = newColumnPtr(typ, initialColumnCapacity)
 		if isTracked(typ) {
 			if tracks == nil {
-				tracks = make(map[reflect.Type]*changeTicks, key.Len())
+				tracks = make([]*changeTicks, int(nextComponentID))
 			}
-			tracks[typ] = &changeTicks{
+			tracks[id] = &changeTicks{
 				added:   make([]uint64, 0, initialColumnCapacity),
 				changed: make([]uint64, 0, initialColumnCapacity),
 			}
@@ -188,6 +188,32 @@ func newArchetype(id archetypeID, key key) *Archetype {
 		columns:     columns,
 		tracks:      tracks,
 	}
+}
+
+func (a *Archetype) columnFor(typ reflect.Type) *column {
+	id, ok := componentTypeIDs[typ]
+	if !ok || int(id) >= len(a.columns) {
+		return nil
+	}
+	return a.columns[id]
+}
+
+func (a *Archetype) trackFor(typ reflect.Type) *changeTicks {
+	id, ok := componentTypeIDs[typ]
+	if !ok || a.tracks == nil || int(id) >= len(a.tracks) {
+		return nil
+	}
+	return a.tracks[id]
+}
+
+func (a *Archetype) trackedCount() int {
+	n := 0
+	for _, tr := range a.tracks {
+		if tr != nil {
+			n++
+		}
+	}
+	return n
 }
 
 // ID returns the archetype's identifier within its store.
@@ -221,13 +247,15 @@ func (a *Archetype) ContentVersion() uint64 {
 
 func (a *Archetype) insertEntity(entityID EntityID) int {
 	a.entityIDs = append(a.entityIDs, entityID)
-	for _, col := range a.columns {
-		col.grow(1)
-	}
-	for _, tr := range a.tracks {
-		tr.added = append(tr.added, 0)
-		tr.changed = append(tr.changed, 0)
-	}
+	a.key.each(func(id ComponentID) {
+		a.columns[id].grow(1)
+		if a.tracks != nil {
+			if tr := a.tracks[id]; tr != nil {
+				tr.added = append(tr.added, 0)
+				tr.changed = append(tr.changed, 0)
+			}
+		}
+	})
 
 	a.contentVersion++
 	return len(a.entityIDs) - 1
@@ -236,16 +264,20 @@ func (a *Archetype) insertEntity(entityID EntityID) int {
 func (a *Archetype) insertEntities(entityIDs []EntityID) int {
 	start := len(a.entityIDs)
 	a.entityIDs = append(a.entityIDs, entityIDs...)
-	for _, col := range a.columns {
-		col.grow(len(entityIDs))
-	}
-	for _, tr := range a.tracks {
-		oldLen := len(tr.added)
-		tr.added = slices.Grow(tr.added, len(entityIDs))[:oldLen+len(entityIDs)]
-		tr.changed = slices.Grow(tr.changed, len(entityIDs))[:oldLen+len(entityIDs)]
-		clear(tr.added[oldLen:])
-		clear(tr.changed[oldLen:])
-	}
+	a.key.each(func(id ComponentID) {
+		a.columns[id].grow(len(entityIDs))
+		if a.tracks != nil {
+			tr := a.tracks[id]
+			if tr == nil {
+				return
+			}
+			oldLen := len(tr.added)
+			tr.added = slices.Grow(tr.added, len(entityIDs))[:oldLen+len(entityIDs)]
+			tr.changed = slices.Grow(tr.changed, len(entityIDs))[:oldLen+len(entityIDs)]
+			clear(tr.added[oldLen:])
+			clear(tr.changed[oldLen:])
+		}
+	})
 
 	a.contentVersion++
 	return start
@@ -263,34 +295,40 @@ func (a *Archetype) removeEntity(index int) (movedID EntityID, moved bool) {
 	}
 	a.entityIDs = a.entityIDs[:lastIndex]
 
-	for _, col := range a.columns {
-		col.swapRemove(index)
-	}
-	for _, tr := range a.tracks {
-		if index != lastIndex {
-			tr.added[index] = tr.added[lastIndex]
-			tr.changed[index] = tr.changed[lastIndex]
+	a.key.each(func(id ComponentID) {
+		a.columns[id].swapRemove(index)
+		if a.tracks != nil {
+			if tr := a.tracks[id]; tr != nil {
+				if index != lastIndex {
+					tr.added[index] = tr.added[lastIndex]
+					tr.changed[index] = tr.changed[lastIndex]
+				}
+				tr.added[lastIndex] = 0
+				tr.changed[lastIndex] = 0
+				tr.added = tr.added[:lastIndex]
+				tr.changed = tr.changed[:lastIndex]
+			}
 		}
-		tr.added[lastIndex] = 0
-		tr.changed[lastIndex] = 0
-		tr.added = tr.added[:lastIndex]
-		tr.changed = tr.changed[:lastIndex]
-	}
+	})
 
 	a.contentVersion++
 	return movedID, moved
 }
 
 func (a *Archetype) stampAdded(typ reflect.Type, index int, tick uint64) {
-	if tr, ok := a.tracks[typ]; ok && index >= 0 && index < len(tr.added) {
+	tr := a.trackFor(typ)
+	if tr == nil {
+		return
+	}
+	if index >= 0 && index < len(tr.added) {
 		tr.added[index] = tick
 		tr.changed[index] = tick
 	}
 }
 
 func (a *Archetype) stampAddedRange(typ reflect.Type, start, end int, tick uint64) {
-	tr, ok := a.tracks[typ]
-	if !ok {
+	tr := a.trackFor(typ)
+	if tr == nil {
 		return
 	}
 	for i := max(start, 0); i < min(end, len(tr.added)); i++ {
@@ -301,7 +339,7 @@ func (a *Archetype) stampAddedRange(typ reflect.Type, start, end int, tick uint6
 
 // StampChanged records tick for the component at index if typ is tracked and the row exists.
 func (a *Archetype) StampChanged(typ reflect.Type, index int, tick uint64) {
-	if tr, ok := a.tracks[typ]; ok && index >= 0 && index < len(tr.changed) {
+	if tr := a.trackFor(typ); tr != nil && index >= 0 && index < len(tr.changed) {
 		tr.changed[index] = tick
 		a.contentVersion++
 	}
@@ -311,7 +349,7 @@ func (a *Archetype) StampChanged(typ reflect.Type, index int, tick uint64) {
 // The slice aliases archetype storage and must not be modified or retained
 // across structural changes.
 func (a *Archetype) AddedTicks(typ reflect.Type) []uint64 {
-	if tr, ok := a.tracks[typ]; ok {
+	if tr := a.trackFor(typ); tr != nil {
 		return tr.added
 	}
 	return nil
@@ -321,7 +359,7 @@ func (a *Archetype) AddedTicks(typ reflect.Type) []uint64 {
 // untracked. The slice aliases archetype storage and must not be modified or
 // retained across structural changes.
 func (a *Archetype) ChangedTicks(typ reflect.Type) []uint64 {
-	if tr, ok := a.tracks[typ]; ok {
+	if tr := a.trackFor(typ); tr != nil {
 		return tr.changed
 	}
 	return nil
@@ -330,8 +368,8 @@ func (a *Archetype) ChangedTicks(typ reflect.Type) []uint64 {
 // Ticks returns when a tracked component was added and last written.
 // It reports false for untracked types and out-of-range rows.
 func (a *Archetype) Ticks(typ reflect.Type, index int) (added, changed uint64, ok bool) {
-	tr, ok := a.tracks[typ]
-	if !ok || index < 0 || index >= len(tr.added) {
+	tr := a.trackFor(typ)
+	if tr == nil || index < 0 || index >= len(tr.added) {
 		return 0, 0, false
 	}
 	return tr.added[index], tr.changed[index], true
@@ -343,15 +381,15 @@ func (a *Archetype) tickPairAt(typ reflect.Type, index int) tickPair {
 }
 
 func (a *Archetype) setTicks(typ reflect.Type, index int, pair tickPair) {
-	if tr, ok := a.tracks[typ]; ok && index >= 0 && index < len(tr.added) {
+	if tr := a.trackFor(typ); tr != nil && index >= 0 && index < len(tr.added) {
 		tr.added[index] = pair.added
 		tr.changed[index] = pair.changed
 	}
 }
 
 func (a *Archetype) setComponent(index int, typ reflect.Type, value any) bool {
-	col, ok := a.columns[typ]
-	if !ok || index < 0 || index >= col.len {
+	col := a.columnFor(typ)
+	if col == nil || index < 0 || index >= col.len {
 		return false
 	}
 	v := reflect.ValueOf(value)
@@ -365,12 +403,12 @@ func (a *Archetype) setComponent(index int, typ reflect.Type, value any) bool {
 // hasComponent reports whether the row has a stored value for typ, without
 // boxing it.
 func (a *Archetype) hasComponent(index int, typ reflect.Type) bool {
-	col, ok := a.columns[typ]
-	return ok && index >= 0 && index < col.len
+	col := a.columnFor(typ)
+	return col != nil && index >= 0 && index < col.len
 }
 
 func (a *Archetype) component[T any](index int) *T {
-	col := a.columns[reflect.TypeFor[T]()]
+	col := a.columnFor(reflect.TypeFor[T]())
 	if col == nil || index < 0 || index >= col.len {
 		return nil
 	}
@@ -378,8 +416,8 @@ func (a *Archetype) component[T any](index int) *T {
 }
 
 func (a *Archetype) componentAny(index int, typ reflect.Type) any {
-	col, ok := a.columns[typ]
-	if !ok || index < 0 || index >= col.len {
+	col := a.columnFor(typ)
+	if col == nil || index < 0 || index >= col.len {
 		return nil
 	}
 	return col.slice().Index(index).Interface()
@@ -389,7 +427,7 @@ func (a *Archetype) componentAny(index int, typ reflect.Type) any {
 // archetype storage and must not be retained across structural changes. Call
 // [Archetype.StampChanged] after writing to a tracked component.
 func (a *Archetype) Column[T any]() []T {
-	col := a.columns[reflect.TypeFor[T]()]
+	col := a.columnFor(reflect.TypeFor[T]())
 	if col == nil {
 		return nil
 	}

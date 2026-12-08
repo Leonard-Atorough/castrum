@@ -10,10 +10,8 @@ type benchSignal struct{ n int }
 
 var benchSink int
 
-// BenchmarkHubEmitRead reports one fixed-tick window: n emits followed by
-// two independent readers reading all of them, then the tick rotation -
-// the per-signal cost of the buffered design (map lookup and append on
-// emit, cursor walk and handler call on drain).
+// BenchmarkHubEmitRead measures n emissions, reads by two independent readers,
+// and a tick rotation per operation.
 func BenchmarkHubEmitRead(b *testing.B) {
 	for _, n := range []int{1, 10, 100, 1000} {
 		b.Run(intName(n), func(b *testing.B) {

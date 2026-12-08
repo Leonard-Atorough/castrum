@@ -62,7 +62,7 @@ func lifeScene() Scene {
 
 func countPointEntities(world *core.World) int {
 	n := 0
-	for range core.NewQuery(world).Require(point{}).Execute() {
+	for range core.NewQuery1[point](world).Execute() {
 		n++
 	}
 	return n
