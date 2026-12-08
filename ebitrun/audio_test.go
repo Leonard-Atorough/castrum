@@ -506,14 +506,12 @@ func TestRunnerAudioCompletionReclaimsOneShot(t *testing.T) {
 	})
 	finished := world.MustResource[*signal.Hub]().NewReader[audio.Finished]()
 	var observed []audio.Finished
-	if err := game.AddSystem(core.PhasePostFrame, "record finished", func(ctx *core.Context) error {
+	game.Schedule().Frame.Present.System("record finished", func(ctx *core.Context) error {
 		for event, ok := finished.Next(); ok; event, ok = finished.Next() {
 			observed = append(observed, event)
 		}
 		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}).After(AudioSystemName)
 
 	streamSettings := audio.DefaultSettings()
 	streamSettings.Load = audio.LoadStream

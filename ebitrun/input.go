@@ -159,7 +159,7 @@ var triggerTable = map[input.PadAxis]ebiten.StandardGamepadButton{
 }
 
 // poller builds the frame's Snapshot and owns it across frames. The
-// runner polls before Advance, so PhaseFrame systems read this
+// runner polls before Advance, so Frame.Prepare systems read this
 // frame's device state.
 type poller struct {
 	snapshot input.Snapshot
