@@ -104,7 +104,8 @@ Tick.Complete:
 Frame.Present:
   flight 1: "camera" "audio"
   flight 2: "hud" "mix"
-  flight 3: "present"`
+  flight 3: "present"
+Shutdown:`
 	if got := plan.Explain(); got != want {
 		t.Errorf("Explain():\n%s\nwant:\n%s", got, want)
 	}
