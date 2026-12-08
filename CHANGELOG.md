@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **breaking:** Implement v2 scheduler (#354)
 - **breaking:** Implement multiline text (#348)
 - Implement protected resource entries (#346)
 - Add aesprite spritesheet support (#345)
