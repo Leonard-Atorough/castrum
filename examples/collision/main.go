@@ -1,13 +1,8 @@
-// Command collision demonstrates layered colliders, rotating bars, trigger
-// pickups, and contact enter events. Bar hits reduce health and speed;
-// pickups restore health.
+// Command collision demonstrates layered contacts and trigger pickups.
+// Bars damage the player; pickups restore health. Collisions report overlaps
+// but do not stop or separate objects.
 //
-// The engine registers collision detection automatically. It reports overlaps
-// but does not stop or separate objects.
-//
-// Run from this directory:
-//
-//	go run .
+// Run with go run .
 package main
 
 import (
@@ -131,8 +126,7 @@ func run() error {
 		return err
 	}
 
-	// Walls, bars, and pickups listen only to the player's layer.
-	// Walls share that layer, so they can also contact each other.
+	// These colliders listen for player contacts; walls share a layer and contact each other.
 	for _, wall := range []struct{ position, min, max geom.Vector2 }{
 		{position: geom.Vector2{X: screenW / 2, Y: 0}, min: geom.Vector2{X: -screenW / 2, Y: 0}, max: geom.Vector2{X: screenW / 2, Y: wallThickness}},
 		{position: geom.Vector2{X: screenW / 2, Y: screenH}, min: geom.Vector2{X: -screenW / 2, Y: -wallThickness}, max: geom.Vector2{X: screenW / 2, Y: 0}},
@@ -190,9 +184,8 @@ func run() error {
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Message("WASD or arrows to move; the bars hit, the pickups heal")
 
-	// Collision detection runs before user fixed systems, so these contacts
-	// reflect positions before this tick's movement.
-	if err := g.AddSystem(core.PhaseFixed, "player", func(ctx *core.Context) error {
+	tick := g.Schedule().Tick
+	tick.Update.Add(func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
 		stats, _ := player.Component[playerStats](ctx.World)
 		step := float64(stats.currentSpeed) * ctx.DeltaTime.Seconds()
@@ -200,12 +193,13 @@ func run() error {
 			X: axisValue(actions.Held("right")) - axisValue(actions.Held("left")),
 			Y: axisValue(actions.Held("down")) - axisValue(actions.Held("up")),
 		}
-		if err := player.Update(ctx.World, func(t *core.Transform) {
+		return player.Update(ctx.World, func(t *core.Transform) {
 			t.Position = t.Position.Add(delta.Mul(step))
-		}); err != nil {
-			return err
-		}
+		})
+	})
 
+	// Contacts reflect this tick's movement and collision pass.
+	tick.Complete.Add(func(ctx *core.Context) error {
 		tint := playerColor
 		if contacts, ok := player.Component[collision.Contacts](ctx.World); ok && len(contacts.Current) > 0 {
 			tint = pickupColor
@@ -218,17 +212,13 @@ func run() error {
 		}
 		return player.SetComponent(ctx.World, primitive.Ellipse{Radii: geom.Vector2{X: playerRadius, Y: playerRadius},
 			Style: sprite.Style{Color: tint}})
-	}); err != nil {
-		return err
-	}
+	})
 
 	// Apply damage on hazard contact entry, not every overlapping tick.
-	if err := g.AddSystem(core.PhaseFixed, "hazard", hazardSystem(player, panel, hazardMask)); err != nil {
-		return err
-	}
+	tick.Complete.Add(hazardSystem(player, panel, hazardMask))
 
 	var spin *core.Query2[core.Transform, rotation]
-	if err := g.AddSystem(core.PhaseFixed, "bar", func(ctx *core.Context) error {
+	tick.Update.Add(func(ctx *core.Context) error {
 		if spin == nil {
 			spin = core.NewQuery2[core.Transform, rotation](ctx.World)
 		}
@@ -236,14 +226,10 @@ func run() error {
 			comps.A.Rotation += float64(*comps.B)
 		}
 		return nil
-	}); err != nil {
-		return err
-	}
+	})
 
-	// Collect and respawn pickups when a trigger appears in Current but not Previous.
-	if err := g.AddSystem(core.PhaseFixed, "pickups", pickupSystem(player, pickups, &score, panel)); err != nil {
-		return err
-	}
+	// A new trigger contact collects and respawns a pickup.
+	tick.Complete.Add(pickupSystem(player, pickups, &score, panel))
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
 

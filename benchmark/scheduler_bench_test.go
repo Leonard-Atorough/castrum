@@ -17,10 +17,8 @@ func BenchmarkAdvanceEmptySystems(b *testing.B) {
 		b.Run(intName(n), func(b *testing.B) {
 			g := castrum.New()
 			empty := func(*core.Context) error { return nil }
-			for i := range n {
-				if err := g.AddSystem(core.PhaseFixed, "bench.empty."+intName(i), empty); err != nil {
-					b.Fatal(err)
-				}
+			for range n {
+				g.Schedule().Tick.Update.Add(empty)
 			}
 			if err := g.Startup(); err != nil {
 				b.Fatal(err)
@@ -60,9 +58,7 @@ func BenchmarkAdvanceSimpleSystem(b *testing.B) {
 				}
 				return nil
 			}
-			if err := g.AddSystem(core.PhaseFixed, "bench.move", move); err != nil {
-				b.Fatal(err)
-			}
+			g.Schedule().Tick.Update.Add(move)
 			if err := g.Startup(); err != nil {
 				b.Fatal(err)
 			}

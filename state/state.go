@@ -194,7 +194,7 @@ const SystemName = "state"
 // NewSystem returns a [core.SystemFunc] that processes a [Machine]'s initial entry
 // and queued transitions.
 //
-// Register it in [core.PhasePreStartup] and [core.PhasePreFrame] to run initial
+// Register it in Startup and Frame.Prepare to run initial
 // entry before startup scene operations and transitions before frame scene
 // operations. The first update runs the initial state's enter hooks; later
 // updates apply pending transitions or restarts. Requests accepted from hooks

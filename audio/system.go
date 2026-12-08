@@ -14,8 +14,8 @@ import (
 // a track finishing. [Player.Completed] reports when the player has no next
 // track. A [LoopTrack] play does not finish.
 //
-// The game reconciles audio after frame systems when a controller is attached.
-// Read Finished in the post-frame phase before the frame window closes, or poll
+// The game reconciles audio in Frame.Present when a controller is attached.
+// Read Finished after [SystemName] in that stage before the frame window closes, or poll
 // [Player.Completed] when the exact frame does not matter.
 type Finished struct {
 	// Entity is the entity whose play finished. A [OneShot]'s entity is

@@ -103,43 +103,37 @@ func newGame() (*castrum.Game, *demonstration, error) {
 		}
 		labels[line] = label
 	}
-	if err := g.AddSystem(core.PhaseFrame, "request mode", d.controls); err != nil {
-		return nil, nil, err
-	}
 	hub := g.World().MustResource[*signal.Hub]()
-	if err := g.AddSystem(core.PhaseFrame, "observe initial mode", hub.Consumer(
-		func(_ *core.Context, event state.Initialized[mode]) error {
-			d.record("initialized " + string(event.State))
+	g.Schedule().Frame.Prepare.Add(
+		d.controls,
+		hub.Consumer(
+			func(_ *core.Context, event state.Initialized[mode]) error {
+				d.record("initialized " + string(event.State))
+				return nil
+			},
+		),
+		hub.Consumer(
+			func(_ *core.Context, event state.Changed[mode]) error {
+				d.record(fmt.Sprintf("observed %s -> %s", event.From, event.To))
+				return nil
+			},
+		),
+		func(ctx *core.Context) error {
+			lines := strings.Split(d.readout(), "\n")
+			for i, label := range labels {
+				content := ""
+				if i < len(lines) {
+					content = lines[i]
+				}
+				if err := label.Update(ctx.World, func(x *text.Text) {
+					x.Content = content
+				}); err != nil {
+					return err
+				}
+			}
 			return nil
 		},
-	)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFrame, "observe mode changes", hub.Consumer(
-		func(_ *core.Context, event state.Changed[mode]) error {
-			d.record(fmt.Sprintf("observed %s -> %s", event.From, event.To))
-			return nil
-		},
-	)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFrame, "show mode", func(ctx *core.Context) error {
-		lines := strings.Split(d.readout(), "\n")
-		for i, label := range labels {
-			content := ""
-			if i < len(lines) {
-				content = lines[i]
-			}
-			if err := label.Update(ctx.World, func(x *text.Text) {
-				x.Content = content
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
-		return nil, nil, err
-	}
+	)
 	return g, d, nil
 }
 

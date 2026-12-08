@@ -1,4 +1,4 @@
-// Command scheduling demonstrates explicit ordering within a user phase.
+// Command scheduling demonstrates dependencies within a schedule stage.
 package main
 
 import (
@@ -12,34 +12,27 @@ import (
 
 func run(out io.Writer) error {
 	g := castrum.New()
+	stage := g.Schedule().Frame.Prepare
 	var sampled, applied int
-	if err := g.AddSystem(core.PhaseFrame, "apply", func(*core.Context) error {
+	stage.System("apply", func(*core.Context) error {
 		applied = sampled * 2
 		_, err := fmt.Fprintln(out, "apply:", applied)
 		return err
-	}); err != nil {
-		return err
-	}
-	if err := g.AddSystem(core.PhaseFrame, "report", func(*core.Context) error {
+	})
+	stage.System("report", func(*core.Context) error {
 		_, err := fmt.Fprintln(out, "report:", applied)
 		return err
-	}); err != nil {
-		return err
-	}
-	// Relative insertion targets must already exist in the same user phase.
-	if err := g.AddSystem(core.PhaseFrame, "sample", func(*core.Context) error {
+	}).After("audit")
+	// Startup composes the whole stage, including dependencies declared later.
+	stage.System("sample", func(*core.Context) error {
 		sampled = 21
 		_, err := fmt.Fprintln(out, "sample:", sampled)
 		return err
-	}, castrum.Before("apply")); err != nil {
-		return err
-	}
-	if err := g.AddSystem(core.PhaseFrame, "audit", func(*core.Context) error {
+	}).Before("apply")
+	stage.System("audit", func(*core.Context) error {
 		_, err := fmt.Fprintln(out, "audit:", applied)
 		return err
-	}, castrum.After("apply")); err != nil {
-		return err
-	}
+	}).After("apply")
 	if err := g.Startup(); err != nil {
 		return err
 	}

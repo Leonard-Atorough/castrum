@@ -8,8 +8,8 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/gametime"
-	"github.com/Leonard-Atorough/castrum/internal/runtime"
 	"github.com/Leonard-Atorough/castrum/render"
+	"github.com/Leonard-Atorough/castrum/schedule"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
@@ -20,18 +20,16 @@ import (
 // Call Game methods and access its world and context only from the thread
 // that runs its systems.
 type Game struct {
-	opts        Options
-	world       *core.World
-	ctx         core.Context
-	schedules   map[core.Phase]*runtime.Schedule
-	groupStates map[string]bool
+	opts     Options
+	world    *core.World
+	ctx      core.Context
+	schedule *schedule.Schedule
 
 	mainCamera core.Entity
 	hub        *signal.Hub
 
 	acc   time.Duration
 	state lifecycle
-	quit  bool
 
 	sim  *gametime.Simulation
 	real *gametime.Real
@@ -44,6 +42,7 @@ type lifecycle uint8
 const (
 	lifecycleStartupBegun lifecycle = 1 << iota
 	lifecycleRunBegun
+	lifecycleQuitRequested
 )
 
 func (l lifecycle) has(flag lifecycle) bool { return l&flag != 0 }
@@ -67,10 +66,9 @@ func newGame(opts ...option) (*Game, error) {
 		return nil, err
 	}
 	g := &Game{
-		opts:        options,
-		world:       core.NewWorld(),
-		schedules:   map[core.Phase]*runtime.Schedule{},
-		groupStates: make(map[string]bool),
+		opts:     options,
+		world:    core.NewWorld(),
+		schedule: schedule.New(),
 	}
 	g.ctx.World = g.world
 
@@ -128,140 +126,19 @@ func (g *Game) MainCamera() core.Entity {
 	return g.mainCamera
 }
 
-type systemOptionKind uint8
+// Schedule returns the game's system registrations. Set up stages before
+// Startup or the first Advance. To apply later edits, explicitly compose again.
+func (g *Game) Schedule() *schedule.Schedule { return g.schedule }
 
-const (
-	systemOptionBefore systemOptionKind = iota + 1
-	systemOptionAfter
-	systemOptionGroup
-)
-
-// SystemOption configures a system registration passed to [Game.AddSystem].
-// Its zero value is invalid.
-type SystemOption struct {
-	kind  systemOptionKind
-	value string
+func (g *Game) ensurePlan() error {
+	if g.schedule.Plan() != nil {
+		return nil
+	}
+	_, err := g.schedule.Compose()
+	return err
 }
 
-// Before places a system immediately before a registered user system in the same phase.
-func Before(target string) SystemOption {
-	return SystemOption{kind: systemOptionBefore, value: target}
-}
-
-// After places a system immediately after a registered user system in the same phase.
-func After(target string) SystemOption {
-	return SystemOption{kind: systemOptionAfter, value: target}
-}
-
-// InGroup assigns a system to a named group controlled by [Game.SetGroupEnabled].
-// A new group starts enabled.
-func InGroup(group string) SystemOption {
-	return SystemOption{kind: systemOptionGroup, value: group}
-}
-
-// AddSystem registers a named system in phase. By default it runs after
-// previously registered user systems. [Before] and [After] change its
-// position, and [InGroup] assigns it to a group.
-//
-// AddSystem returns an error for an invalid phase, an empty name, an empty
-// option value, an invalid option, multiple position or group options, a name
-// already registered in the phase, a target not yet registered, or a startup
-// phase once [Game.Startup] has begun.
-//
-// Systems added during a phase run are eligible on the next run of that phase.
-func (g *Game) AddSystem(phase core.Phase, name string, system core.SystemFunc, options ...SystemOption) error {
-	if phase < core.PhasePreStartup || phase > core.PhasePostFixed {
-		return fmt.Errorf("castrum: AddSystem: invalid phase %s", phase)
-	}
-	if phase <= core.PhasePostStartup && g.state.has(lifecycleStartupBegun) {
-		return fmt.Errorf("castrum: AddSystem: startup has already begun (phase %s)", phase)
-	}
-	if name == "" {
-		return fmt.Errorf("castrum: AddSystem: system name must not be empty (phase %s)", phase)
-	}
-	var position systemOptionKind
-	var target, group string
-	groupSet := false
-	for _, option := range options {
-		switch option.kind {
-		case systemOptionBefore, systemOptionAfter:
-			if position != 0 {
-				return fmt.Errorf("castrum: AddSystem: multiple position options")
-			}
-			if option.value == "" {
-				return fmt.Errorf("castrum: AddSystem: target must not be empty")
-			}
-			position, target = option.kind, option.value
-		case systemOptionGroup:
-			if groupSet {
-				return fmt.Errorf("castrum: AddSystem: multiple group options")
-			}
-			if option.value == "" {
-				return fmt.Errorf("castrum: AddSystem: group must not be empty")
-			}
-			group, groupSet = option.value, true
-		default:
-			return fmt.Errorf("castrum: AddSystem: invalid system option")
-		}
-	}
-	entry := runtime.Entry{Name: name, System: system, Group: group}
-	sched, exists := g.schedules[phase]
-	if !exists {
-		if position != 0 {
-			return fmt.Errorf("castrum: AddSystem: target system %q not found in phase %s", target, phase)
-		}
-		sched = g.schedule(phase)
-	}
-	var err error
-	switch position {
-	case systemOptionBefore:
-		err = sched.AddBefore(target, entry)
-	case systemOptionAfter:
-		err = sched.AddAfter(target, entry)
-	default:
-		err = sched.Add(entry)
-	}
-	if err != nil {
-		return fmt.Errorf("castrum: AddSystem: %w (phase %s)", err, phase)
-	}
-	return nil
-}
-
-func (g *Game) schedule(phase core.Phase) *runtime.Schedule {
-	sched, ok := g.schedules[phase]
-	if !ok {
-		sched = runtime.NewSchedule(phase, g.groupStates)
-		g.schedules[phase] = sched
-	}
-
-	return sched
-}
-
-func (g *Game) addEngineFirst(phase core.Phase, name string, system core.SystemFunc) error {
-	if err := g.schedule(phase).AddFirst(runtime.Entry{Name: name, System: system}); err != nil {
-		return fmt.Errorf("castrum: register engine system %q in phase %s: %w", name, phase, err)
-	}
-	return nil
-}
-
-// SetGroupEnabled enables or disables a registered group across all phases.
-// The state also applies to systems registered in the group later. It panics
-// for an empty group name and returns an error if the group has no
-// registered systems. A change affects subsequent systems, including later
-// systems in the current phase.
-func (g *Game) SetGroupEnabled(group string, enabled bool) error {
-	if group == "" {
-		panic(fmt.Errorf("castrum: SetGroupEnabled: group must not be empty"))
-	}
-	if _, registered := g.groupStates[group]; !registered {
-		return fmt.Errorf("castrum: SetGroupEnabled: group %q is not registered", group)
-	}
-	g.groupStates[group] = enabled
-	return nil
-}
-
-// Startup runs [core.PhasePreStartup], [core.PhaseStartup], and
-// [core.PhasePostStartup] once, after resolving eager resources. Runners call
+// Startup runs the Startup stage once, after resolving eager resources. Runners call
 // it before entering the platform loop. A second call returns an error, even
 // if the first call failed.
 func (g *Game) Startup() error {
@@ -272,32 +149,21 @@ func (g *Game) Startup() error {
 	if err := g.world.ResolveEager(); err != nil {
 		return err
 	}
-	if err := g.run(core.PhasePreStartup); err != nil {
+	if err := g.ensurePlan(); err != nil {
 		return err
 	}
-	if err := g.run(core.PhaseStartup); err != nil {
-		return err
-	}
-	return g.run(core.PhasePostStartup)
+	return g.schedule.Startup.Run(&g.ctx)
 }
 
-// Advance runs one frame followed by any fixed ticks due. Runners pass the
-// time since the previous frame.
-//
-// A frame runs [core.PhasePreFrame], [core.PhaseFrame], and [core.PhasePostFrame]
-// with DeltaTime capped by [WithMaxFrameTime]. The [gametime.Real] resource
-// records the original elapsed time. Each fixed tick runs [core.PhasePreFixed],
-// [core.PhaseFixed], and [core.PhasePostFixed]. Advance discards the remaining
-// accumulated time when it reaches the limit set by [WithMaxTicksPerFrame].
-//
-// Pause and time scale changes made during any frame phase affect the fixed
-// ticks in the same call. Changes made during fixed ticks take effect on the
-// next call.
-//
-// If the scaled elapsed time or the resulting accumulated time cannot be
-// represented as a time.Duration, Advance returns an error after the frame
-// phases without changing the accumulator.
+// Advance runs Frame.Prepare, the fixed ticks due, then Frame.Present. Frame
+// systems receive elapsed capped by [WithMaxFrameTime]; fixed systems receive
+// the tick interval. Pausing in Frame.Prepare skips ticks but not presentation.
+// Excess ticks beyond [WithMaxTicksPerFrame] are discarded. Advance composes
+// the schedule if needed but does not run Startup.
 func (g *Game) Advance(elapsed time.Duration) error {
+	if err := g.ensurePlan(); err != nil {
+		return err
+	}
 	g.real.Delta = elapsed
 	g.real.Elapsed += elapsed
 	if elapsed > g.real.MaxFrameTime {
@@ -305,18 +171,22 @@ func (g *Game) Advance(elapsed time.Duration) error {
 	}
 	g.real.Frame++
 	g.ctx.DeltaTime = elapsed
-	if err := g.run(core.PhasePreFrame); err != nil {
+	g.hub.BeginFrame()
+	defer g.hub.EndFrame()
+	if err := g.schedule.Frame.Prepare.Run(&g.ctx); err != nil {
 		return err
 	}
-	if err := g.run(core.PhaseFrame); err != nil {
-		return err
+	if !g.sim.Paused {
+		if err := g.advanceTicks(elapsed); err != nil {
+			return err
+		}
 	}
-	if err := g.run(core.PhasePostFrame); err != nil {
-		return err
-	}
-	if g.sim.Paused {
-		return nil
-	}
+	g.ctx.DeltaTime = elapsed
+	g.hub.BeginFrame()
+	return g.schedule.Frame.Present.Run(&g.ctx)
+}
+
+func (g *Game) advanceTicks(elapsed time.Duration) error {
 	contribution := elapsed
 	if g.sim.Scale != 1 {
 		scaled := float64(elapsed) * g.sim.Scale
@@ -339,15 +209,15 @@ func (g *Game) Advance(elapsed time.Duration) error {
 		// change-detection stamps are comparable with Context.Tick.
 		g.world.AdvanceTick()
 		g.ctx.DeltaTime = g.sim.Delta
-		if err := g.run(core.PhasePreFixed); err != nil {
-			return err
+		g.hub.BeginTick()
+		tick := g.schedule.Tick
+		for _, stage := range [...]*schedule.Stage{tick.Prepare, tick.Update, tick.Resolve, tick.Complete} {
+			if err := stage.Run(&g.ctx); err != nil {
+				g.hub.EndTick()
+				return err
+			}
 		}
-		if err := g.run(core.PhaseFixed); err != nil {
-			return err
-		}
-		if err := g.run(core.PhasePostFixed); err != nil {
-			return err
-		}
+		g.hub.EndTick()
 		g.acc -= g.sim.Delta
 		ticked++
 		if ticked >= g.opts.MaxTicksPerFrame {
@@ -413,13 +283,20 @@ func (g *Game) Context() *core.Context {
 }
 
 // Quit requests termination. The active runner observes it and stops.
-func (g *Game) Quit() {
-	g.quit = true
+func (g *Game) Quit() error {
+	if g.state.has(lifecycleQuitRequested) {
+		return nil
+	}
+	g.state |= lifecycleQuitRequested
+	if err := g.schedule.Shutdown.Run(&g.ctx); err != nil {
+		return err
+	}
+	return nil
 }
 
 // Quitting reports whether [Game.Quit] was called.
 func (g *Game) Quitting() bool {
-	return g.quit
+	return g.state.has(lifecycleQuitRequested)
 }
 
 // BeginRun marks the game as started by a runner and returns an error on
@@ -429,12 +306,5 @@ func (g *Game) BeginRun() error {
 		return errors.New("castrum: BeginRun called twice")
 	}
 	g.state |= lifecycleRunBegun
-	return nil
-}
-
-func (g *Game) run(s core.Phase) error {
-	if schedule, ok := g.schedules[s]; ok {
-		return schedule.Run(&g.ctx)
-	}
 	return nil
 }

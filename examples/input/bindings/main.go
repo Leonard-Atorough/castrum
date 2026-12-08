@@ -1,11 +1,5 @@
-// Command input demonstrates bindings-driven input: WASD, arrows, or
-// a stick drive a tank, the mouse aims the turret, QE or the wheel zooms. The
-// ActionMap (named bindings, axis actions) and raw snapshot polling
-// run side by side, so both input styles are visible in one program.
-//
-// Run from this directory:
-//
-//	go run .
+// Command input demonstrates named action bindings alongside raw input polling.
+// Run with go run .
 package main
 
 import (
@@ -124,30 +118,20 @@ func run() error {
 		}
 	}
 
-	if err := g.AddSystem(core.PhaseFixed, "input.tank_body", tankBodySystem(body)); err != nil {
-		return err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "input.turret", turretSystem(turret, body, camera)); err != nil {
-		return err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "input.camera", cameraSystem(camera, body)); err != nil {
-		return err
-	}
-	if err := g.AddSystem(core.PhaseFrame, "input.zoom", zoomSystem(camera, g.World().MustResource[*debug.Panel]())); err != nil {
-		return err
-	}
-
 	panel := g.World().MustResource[*debug.Panel]()
+
+	update := g.Schedule().Tick.Update
+	update.Add(tankBodySystem(body), turretSystem(turret, body, camera), cameraSystem(camera, body))
+	g.Schedule().Frame.Prepare.Add(zoomSystem(camera, panel))
+
 	panel.Status("controls", "WASD or arrows or stick to drive, mouse aims the turret, QE or wheel zooms")
-	if err := g.AddSystem(core.PhaseFrame, "input.readout", func(ctx *core.Context) error {
+	g.Schedule().Frame.Present.Add(func(ctx *core.Context) error {
 		current := ctx.World.MustResource[*input.Snapshot]()
 		cursor, wheel := current.Cursor(), current.Wheel()
 		panel.Status("cursor", fmt.Sprintf("mouse (%g, %g)   wheel delta (%g, %g)",
 			cursor.X, cursor.Y, wheel.X, wheel.Y))
 		return nil
-	}); err != nil {
-		return err
-	}
+	})
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
 

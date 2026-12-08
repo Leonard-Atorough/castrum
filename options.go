@@ -191,23 +191,27 @@ func WithInputPreferences(p input.Preferences) option {
 // additional effect.
 func WithScenes() option {
 	return optionFunc(func(o *Options) {
-		o.enableFeature("scenes", func(g *Game, _ *Options) error {
+		o.enableFeature("scenes", func(g *Game, opts *Options) error {
 			director := scene.NewDirector()
 			if err := g.world.Provide(func(*core.World) (*scene.Director, error) {
 				return director, nil
 			}); err != nil {
 				return fmt.Errorf("castrum: provide scene director: %w", err)
 			}
-			if err := g.addEngineFirst(core.PhaseStartup, scene.StartupSystemName, director.System()); err != nil {
-				return err
+			sched := g.schedule
+			startup := sched.Startup.System(scene.StartupSystemName, director.System())
+			if len(opts.states) != 0 {
+				// Initial state hooks may queue the first scene.
+				startup.After(state.SystemName)
 			}
-			return g.addEngineFirst(core.PhasePreFrame, scene.FrameSystemName, director.System())
+			sched.Frame.Prepare.System(scene.FrameSystemName, director.System())
+			return nil
 		})
 	})
 }
 
 // WithState provides machine as a world resource and enables its system in
-// [core.PhasePreStartup] and [core.PhasePreFrame]. Repeated options register
+// Startup and Frame.Prepare. Repeated options register
 // machines in order. [New] returns an error for a nil machine or duplicate
 // machine resource type.
 func WithState[S comparable](machine *state.Machine[S]) option {
@@ -239,10 +243,10 @@ func WithState[S comparable](machine *state.Machine[S]) option {
 				}
 				return nil
 			}
-			if err := g.addEngineFirst(core.PhasePreStartup, state.SystemName, states); err != nil {
-				return err
-			}
-			return g.addEngineFirst(core.PhasePreFrame, state.SystemName, states)
+			sched := g.schedule
+			sched.Startup.System(state.SystemName, states)
+			sched.Frame.Prepare.System(state.SystemName, states)
+			return nil
 		})
 	})
 }

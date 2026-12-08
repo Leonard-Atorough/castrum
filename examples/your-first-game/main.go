@@ -1,12 +1,6 @@
-// Command your-first-game is the companion program to the getting-started
-// tutorial. Drive the tank with the keyboard, aim with the mouse, and survive
-// waves of Panzers that spawn ever faster as the score rises. Destroy 100
-// enemies to win; letting one reach the tank ends the run. SPACE starts a
-// run from the menu and restarts from the result screen.
-//
-// Run from this directory:
-//
-//	go run .
+// Command your-first-game accompanies the getting-started tutorial.
+// Drive with the keyboard, aim with the mouse, and destroy 100 enemies to win.
+// Press Space to start or restart; run with go run .
 package main
 
 import (
@@ -51,7 +45,6 @@ const (
 	Speed     = 100 // world units per second
 	TurnSpeed = 3   // radians per second
 
-	// The pad marks home; the dot grid gives camera motion a reference.
 	PadSize   = 160  // world units per side
 	GridHalf  = 2400 // world units of grid in each direction from spawn
 	dotRadius = 2.5  // world units
@@ -64,8 +57,7 @@ const (
 	BulletRadius = 4   // world units
 	CullMargin   = 100 // world units past the view a bullet may fly
 
-	// Collision masks let bullets hit enemies and enemies hit bullets
-	// or the player, while excluding other pairs.
+	// Masks let bullets hit enemies and enemies hit bullets or the player.
 	bulletLayer = 1
 	enemyLayer  = 2
 	playerLayer = 3
@@ -73,7 +65,6 @@ const (
 	// The hit circle matches the visible hull, not its larger texture.
 	TankRadius = 16 // world units, the hull's hit circle
 
-	// Enemies move slower than the tank, so retreating opens distance.
 	EnemySpeed  = 60 // world units per second
 	EnemyRadius = 16 // world units
 	SpawnEvery  = 1500 * time.Millisecond
@@ -226,7 +217,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	// A stopped timer means the gun is ready to fire.
+	// A stopped cooldown means the gun is ready.
 	if err := turret.Update(g.World(), func(t *gametime.Timer) { t.Running = false }); err != nil {
 		return nil, nil, err
 	}
@@ -311,46 +302,26 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		})
 	}
 
-	if err := g.AddSystem(core.PhaseFrame, "mode.controls", controlsSystem(machine)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "player.hull.move", moveSystem(machine, hull)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "player.turret", turretSystem(machine, turret, hull, g.MainCamera())); err != nil {
-		return nil, nil, err
-	}
-	// The renderer interpolates the camera between fixed ticks, so the
-	// follow system only records the tank's position.
-	if err := g.AddSystem(core.PhaseFixed, "camera.follow", cameraSystem(g.MainCamera(), hull)); err != nil {
-		return nil, nil, err
-	}
-	// The HUD runs after camera.follow so the score sits at the updated
-	// top-left of the view.
-	if err := g.AddSystem(core.PhaseFixed, "hud", hudSystem(
+	s := g.Schedule()
+	s.Frame.Prepare.Add(controlsSystem(machine))
+	update := s.Tick.Update
+	update.System("player.move", moveSystem(machine, hull))
+	update.System("player.turret", turretSystem(machine, turret, hull, g.MainCamera())).After("player.move")
+	// The renderer interpolates camera movement between fixed ticks.
+	update.System("camera.follow", cameraSystem(g.MainCamera(), hull)).After("player.move")
+	update.System("player.fire", fireSystem(machine, turret)).After("player.turret")
+	bullets := core.NewQuery2[core.Transform, bullet](g.World())
+	update.System("bullets.move", moveBulletsSystem(machine, bullets)).After("player.fire")
+	update.System("enemy.spawn", spawnSystem(machine, spawner, hull, g.MainCamera(), stats)).After("camera.follow")
+	update.System("enemies.move", enemiesSystem(machine, hull)).After("enemy.spawn")
+	s.Tick.Resolve.System("bullets.hits", bulletHitsSystem(machine, bullets, g.MainCamera(), stats)).After(collision.SystemName)
+	s.Tick.Resolve.System("game.danger", dangerSystem(machine, hull)).After("bullets.hits")
+	// Update the HUD after movement and scoring.
+	s.Tick.Complete.Add(hudSystem(
 		machine, stats, g.MainCamera(), hull, turret, scoreHUD, banner, readout,
-	)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "player.fire", fireSystem(machine, turret)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "bullets", bulletsSystem(machine, g.MainCamera(), stats)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "enemy.spawn", spawnSystem(machine, spawner, hull, g.MainCamera(), stats)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "enemies", enemiesSystem(machine, hull)); err != nil {
-		return nil, nil, err
-	}
-	if err := g.AddSystem(core.PhaseFixed, "game.danger", dangerSystem(machine, hull)); err != nil {
-		return nil, nil, err
-	}
-	// Audio codecs are registered when the runner binds, so audio loads
-	// at startup, before the first frame but after construction. Without
-	// a runner there are no codecs and no playback, so the load waits.
-	if err := g.AddSystem(core.PhaseStartup, "load audio", func(ctx *core.Context) error {
+	))
+	// Load SFX at startup, after the runner registers audio codecs.
+	s.Startup.Add(func(ctx *core.Context) error {
 		backend, err := ctx.World.Resource[*audio.Backend]()
 		if err != nil {
 			return err
@@ -360,9 +331,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		}
 		_, err = ctx.World.MustResource[*asset.Loader]().Load[asset.AudioData](AssetSFX)
 		return err
-	}); err != nil {
-		return nil, nil, err
-	}
+	})
 	return g, machine, nil
 }
 
@@ -386,8 +355,7 @@ func clearField(world *core.World) error {
 	return destroyMatching(world, core.NewQuery1[bullet](world))
 }
 
-// destroyMatching collects the entities matched by q and destroys them after
-// the pass, since structural changes are not allowed during iteration.
+// destroyMatching destroys matches after iteration, when structural changes are safe.
 func destroyMatching[A any](world *core.World, q *core.Query1[A]) error {
 	var doomed []core.Entity
 	for ent, _ := range q.Execute() {
@@ -512,8 +480,7 @@ func hudSystem(machine *state.Machine[mode], stats, camera, hull, turret, score,
 	}
 }
 
-// viewHalf returns half the camera's visible extent in world units. It
-// reports zero before a runner registers the window resource.
+// viewHalf returns half the visible extent in world units, or zero before a window is registered.
 func viewHalf(ctx *core.Context, camera core.Entity) (geom.Vector2, error) {
 	cameraTransform, _ := camera.Component[core.Transform](ctx.World)
 	win, err := ctx.World.Resource[render.Window]()
@@ -587,20 +554,26 @@ func spawnBullet(world *core.World, at geom.Vector2, rotation float64) (core.Ent
 	)
 }
 
-// bulletsSystem moves projectiles and destroys them on impact or beyond the
-// camera view. Hits are processed from the bullet side: an enemy's contacts
-// also include the player, and scoring those would reward a ramming enemy.
-// Structural changes are collected during the pass and applied after it.
-func bulletsSystem(machine *state.Machine[mode], camera, stats core.Entity) core.SystemFunc {
-	var live *core.Query2[core.Transform, bullet]
+func moveBulletsSystem(machine *state.Machine[mode], live *core.Query2[core.Transform, bullet]) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		if live == nil {
-			live = core.NewQuery2[core.Transform, bullet](ctx.World)
-		}
 		if !machine.Is(modePlaying) {
 			return nil
 		}
-		dt := ctx.DeltaTime.Seconds()
+		step := BulletSpeed * ctx.DeltaTime.Seconds()
+		for _, row := range live.Execute() {
+			row.A.Position = row.A.Position.Add(geom.Vector2{X: 0, Y: -1}.Rotate(row.A.Rotation).Mul(step))
+		}
+		return nil
+	}
+}
+
+// Process hits from bullets to avoid scoring an enemy that rammed the player.
+// Destroy entities after iteration.
+func bulletHitsSystem(machine *state.Machine[mode], live *core.Query2[core.Transform, bullet], camera, stats core.Entity) core.SystemFunc {
+	return func(ctx *core.Context) error {
+		if !machine.Is(modePlaying) {
+			return nil
+		}
 		half, err := viewHalf(ctx, camera)
 		if err != nil {
 			return err
@@ -626,8 +599,6 @@ func bulletsSystem(machine *state.Machine[mode], camera, stats core.Entity) core
 				}
 				continue
 			}
-
-			row.A.Position = row.A.Position.Add(geom.Vector2{X: 0, Y: -1}.Rotate(row.A.Rotation).Mul(BulletSpeed * dt))
 
 			if math.Abs(row.A.Position.X-cameraTransform.Position.X) > half.X+CullMargin ||
 				math.Abs(row.A.Position.Y-cameraTransform.Position.Y) > half.Y+CullMargin {
@@ -683,8 +654,7 @@ func spawnSystem(machine *state.Machine[mode], spawner, hull, camera, stats core
 	}
 }
 
-// Each enemy is a single hull entity; a separate turret would require
-// entity hierarchies.
+// Enemies use one hull; separate turrets require entity hierarchies.
 func spawnEnemy(world *core.World, at geom.Vector2) (core.Entity, error) {
 	collider, err := newCollider(EnemyRadius, enemyLayer, bulletLayer, playerLayer)
 	if err != nil {

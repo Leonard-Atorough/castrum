@@ -46,7 +46,7 @@ type Runner struct {
 	drawErr   error
 }
 
-// AudioSystemName is the name of the game's audio reconciler.
+// AudioSystemName is the key of the audio reconciler in Frame.Present.
 const AudioSystemName = audio.SystemName
 
 // New creates a Runner with opts applied over the defaults. It panics for an
@@ -190,7 +190,7 @@ func (r *Runner) Update() error {
 	elapsed := now.Sub(r.last)
 	r.last = now
 
-	// Poll before Advance: PhaseFrame systems read this frame's
+	// Poll before Advance: Frame.Prepare systems read this frame's
 	// device state through the snapshot resource.
 	r.input.poll()
 	snapshot, err := r.g.World().Resource[*input.Snapshot]()

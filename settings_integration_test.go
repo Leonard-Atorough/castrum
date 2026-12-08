@@ -42,23 +42,15 @@ func TestGameSettingsResourcesAndConsumers(t *testing.T) {
 	}
 
 	var first, second []int
-	for _, consumer := range []struct {
-		name   string
-		values *[]int
-	}{
-		{"settings.first", &first},
-		{"settings.second", &second},
-	} {
-		if err := game.AddSystem(core.PhaseFrame, consumer.name, func(*core.Context) error {
+	for _, values := range []*[]int{&first, &second} {
+		game.Schedule().Frame.Prepare.Add(func(*core.Context) error {
 			value, err := resolved.Value()
 			if err != nil {
 				return err
 			}
-			*consumer.values = append(*consumer.values, value.TextSize)
+			*values = append(*values, value.TextSize)
 			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
+		})
 	}
 	if err := game.Startup(); err != nil {
 		t.Fatal(err)

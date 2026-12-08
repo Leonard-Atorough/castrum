@@ -9,10 +9,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/spritesheet"
 )
 
-// authorSheet regenerates the sheet document for gopher_sheet.png: a regular
-// grid of cellSize x cellSize cells named gopher_N in row-major order, plus
-// the hand-added irregular region spanning two cells. It writes only metadata;
-// the texture itself is never saved.
+// authorSheet writes the grid and hand-authored regions to a sheet document.
 func authorSheet(name string) (err error) {
 	loader, err := asset.NewLoader(files, asset.LoaderOptions{})
 	if err != nil {
@@ -26,8 +23,7 @@ func authorSheet(name string) (err error) {
 	if err != nil {
 		return err
 	}
-	// Irregular regions sit alongside grid ones: whatever the grid did
-	// not produce is authored by hand.
+	// Add the irregular region that the regular grid cannot describe.
 	sheet.Regions[wideRegion] = asset.SheetRegion{X: cellSize, Y: 0, W: 2 * cellSize, H: cellSize}
 
 	root := filepath.Dir(name)

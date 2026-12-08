@@ -1,9 +1,6 @@
 // Command mixing demonstrates mixer buses, fades, pause policies, and
 // per-player balance.
-//
-// Run from this directory:
-//
-//	go run .
+// Run with go run .
 package main
 
 import (
@@ -50,11 +47,9 @@ func run() error {
 	}
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "UP/DOWN: master   LEFT/RIGHT: music bus   Q/A: balance   F: fade music   ENTER: global pause   SPACE: effect (plays through pause)")
-	if err := g.AddSystem(core.PhaseFrame, "mixer controls", controls(
+	g.Schedule().Frame.Prepare.Add(controls(
 		g.World().MustResource[*audio.Mixer](), musicEntity,
-	)); err != nil {
-		return err
-	}
+	))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 	return nil
 }
@@ -87,8 +82,7 @@ func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
 			}
 		}
 		if current.KeyPressed(input.KeySpace) {
-			// PauseContinues plays the effect through a global pause, while
-			// the music holds because it opts for PauseHolds.
+			// Effects continue through global pause; music holds.
 			if _, err := audio.OneShot(ctx.World, audio.Track(audioassets.Hit00),
 				audio.Settings{Volume: 1, Pause: audio.PauseContinues}); err != nil {
 				return err

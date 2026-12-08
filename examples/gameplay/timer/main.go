@@ -1,27 +1,8 @@
-// Command timer demonstrates the timer component as observable
-// state. Five timers run side by side: a one-shot that fires once
-// and stays readable, a repeating timer that restarts itself, a
-// timer created paused and started by a key press, and two grouped
-// timers whose sets are paused and resumed together by the P key -
-// the combat bar freezes while the ui bar keeps counting.
-//
-// Timers advance on their own each fixed tick; a game never calls an
-// update function on them. Completions are read straight from the
-// component - [gametime.Timer.JustCompleted] against the current
-// tick is the completion edge, and [gametime.Timer.CompletedOn] keeps
-// the tick of the last fire for as long as it is useful.
-//
-// Group state lives in the gametime.Groups resource, provided by
-// the always-registered timer system. A group pause never
-// writes the timers it holds: their Running fields stay as they
-// were, and only their accumulation stops.
-//
-// Each timer is its own entity, so any number of them can run for
-// the same game: this program keeps five handles and reads them.
-//
-// Run from this directory:
-//
-//	go run .
+// Command timer demonstrates one-shot, repeating, paused, and grouped timers.
+// Completions stay readable; pausing a group stops accumulation without
+// changing the timers' Running fields.
+// Press R to restart, Space to start a paused timer, and P to pause the combat group.
+// Run with go run .
 package main
 
 import (
@@ -46,15 +27,12 @@ const (
 	barWidth  = 220
 	barHeight = 48
 
-	// rowY0 and rowDY place the five timer rows.
 	rowY0, rowDY = 160, 120
 
 	oneShotDuration = 3 * time.Second
 	pulseDuration   = 1 * time.Second
 	heldDuration    = 2 * time.Second
 
-	// The grouped timers: both repeat, so a frozen group is visible
-	// as one bar stuck mid-count while the other keeps filling.
 	combatDuration = 2 * time.Second
 	uiDuration     = 1500 * time.Millisecond
 
@@ -63,15 +41,10 @@ const (
 )
 
 var (
-	// pendingColor is a timer that is not accumulating time.
 	pendingColor = &color.RGBA{R: 120, G: 120, B: 120, A: 255}
-	// runningColor is a timer mid-countdown.
 	runningColor = &color.RGBA{R: 110, G: 170, B: 230, A: 255}
-	// firedColor is a one-shot that has completed.
-	firedColor = &color.RGBA{R: 110, G: 220, B: 120, A: 255}
-	// flashColor marks the single tick on which a repeating timer
-	// completed.
-	flashColor = &color.RGBA{R: 240, G: 220, B: 90, A: 255}
+	firedColor   = &color.RGBA{R: 110, G: 220, B: 120, A: 255}
+	flashColor   = &color.RGBA{R: 240, G: 220, B: 90, A: 255}
 )
 
 func main() {
@@ -92,8 +65,6 @@ func run() error {
 		castrum.WithBindings(bindings),
 	)
 
-	// The groups resource is engine wiring: castrum.New provides it
-	// before the loop starts, so MustResource is the right read.
 	groups := g.World().MustResource[*gametime.Groups]()
 
 	camera := g.MainCamera()
@@ -103,26 +74,18 @@ func run() error {
 		return err
 	}
 
-	// The one-shot: fires once, then stops on its entity with the
-	// completion tick recorded. It stays readable forever, or until
-	// Restart clears the stamp for a fresh run.
 	oneShot, err := spawnBar(g.World(), rowY0, oneShotDuration, false, "")
 	if err != nil {
 		return err
 	}
 
-	// The repeating timer: completes, carries any overshoot into the
-	// next interval, and starts counting again - no drift even when
-	// the duration does not divide the tick evenly.
+	// Repeating timers carry overshoot into the next interval.
 	pulse, err := spawnBar(g.World(), rowY0+rowDY, pulseDuration, true, "")
 	if err != nil {
 		return err
 	}
 
-	// The paused timer: NewTimer starts timers running, so this one
-	// is paused immediately by writing the Running field - the same
-	// write that pauses any timer mid-countdown. SPACE sets the
-	// field back and the countdown resumes from zero elapsed time.
+	// NewTimer starts timers running, so pause this one before the loop.
 	held, err := spawnBar(g.World(), rowY0+2*rowDY, heldDuration, false, "")
 	if err != nil {
 		return err
@@ -131,10 +94,7 @@ func run() error {
 		return err
 	}
 
-	// The grouped timers: membership is the Timer.Group field, set
-	// at spawn. P pauses and resumes the combat group as a set -
-	// the ui bar keeps counting through the freeze, and neither
-	// grouped timer's own Running field ever changes.
+	// Group pauses do not change the timers' Running fields.
 	combat, err := spawnBar(g.World(), rowY0+3*rowDY, combatDuration, true, combatGroup)
 	if err != nil {
 		return err
@@ -148,9 +108,7 @@ func run() error {
 
 	panel.Status("controls", "R restarts the one-shot; SPACE starts the paused timer; P pauses the combat group")
 
-	// One fixed system reads all five timers and reacts to their
-	// state; it is the only gameplay logic in the program.
-	if err := g.AddSystem(core.PhaseFixed, "gametime.reactions", func(ctx *core.Context) error {
+	g.Schedule().Tick.Prepare.Add(func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
 
 		if actions.Pressed("restart_one_shot") {
@@ -223,23 +181,15 @@ func run() error {
 			panel.Message(fmt.Sprintf("ui timer completed on tick %d", ctx.Tick))
 		}
 		return ui.SetComponent(ctx.World, barSprite(uiColor))
-	}); err != nil {
-		return err
-	}
+	})
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
 
-	// g.Run is the canonical entry: the guard against a second run
-	// lives on the game, not the runner.
 	runner.Run(g)
 	return nil
 }
 
-// spawnBar places one visible bar with its own timer entity: the
-// bar is the timer's display, and the timer advances itself. The
-// entity carries both the sprite and the timer - the bar's position
-// and color are the whole presentation. A non-empty group puts the
-// timer under that group's pause and scale state.
+// spawnBar creates a timer entity with a bar display.
 func spawnBar(world *core.World, y float64, duration time.Duration, repeating bool, group string) (core.Entity, error) {
 	timer := gametime.NewTimer(duration, repeating)
 	timer.Group = group
@@ -250,7 +200,6 @@ func spawnBar(world *core.World, y float64, duration time.Duration, repeating bo
 	)
 }
 
-// barSprite builds the bar's drawable rect in the given state color.
 func barSprite(fill *color.RGBA) primitive.Rectangle {
 	return primitive.Rectangle{Size: geom.Vector2{X: barWidth, Y: barHeight},
 		Style: sprite.Style{Color: fill}}
