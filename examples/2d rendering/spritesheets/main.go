@@ -1,21 +1,7 @@
-// Command spritesheets demonstrates sheet-backed sprites: a sprite.Sprite
-// names a sheet document by asset ID plus a region within it, and the render
-// collector resolves the document through the asset loader and draws that
-// rectangle of the texture. An empty Region draws the whole texture instead
-// (see the textures example).
+// Command spritesheets demonstrates grid-generated and hand-authored regions.
+// Run with -author <file> to regenerate the metadata.
 //
-// The shipped gopher_sheet.json was authored in Go: spritesheet.Grid slices
-// the 1152x288 texture into four 288x288 cells named gopher_0 through
-// gopher_3, and one hand-added irregular region, gopher_wide, spans two cells.
-// Run with -author <file> to regenerate the metadata without opening a window.
-//
-// Setup resolves the sheet document, checks every region against the decoded
-// texture, and confirms the regions the sprites use - a bad document fails the
-// launch instead of the first collected frame.
-//
-// Run from this directory:
-//
-//	go run .
+// Run with go run .
 package main
 
 import (
@@ -40,11 +26,11 @@ const (
 	texturePath = "gopher_sheet.png"
 	sheetPath   = "gopher_sheet.json"
 
-	// The sheet is one row of four cellSize x cellSize cells.
+	// The grid contains four square cells in one row.
 	cellSize   = 288
 	gridFrames = 4
 
-	// wideRegion spans two cells; it is authored by hand, not by the grid.
+	// wideRegion spans two cells and is authored by hand.
 	wideRegion = "gopher_wide"
 
 	screenW, screenH = 1280, 720
@@ -83,9 +69,7 @@ func newGame() (*castrum.Game, error) {
 		castrum.WithFilesystem(files),
 	)
 
-	// Setup-time validation: resolve the document, check every region
-	// against the decoded texture, and confirm the regions named below.
-	// Without this, a bad sheet surfaces as a first-frame collect error.
+	// Validate the metadata and regions before launching.
 	loader := g.World().MustResource[*asset.Loader]()
 	sheet, err := asset.FileSheet(sheetPath).Resolve(loader)
 	if err != nil {
@@ -105,8 +89,6 @@ func newGame() (*castrum.Game, error) {
 		}
 	}
 
-	// The engine camera frames the world from the screen's center, so
-	// world coordinates are screen coordinates at zoom 1.
 	camera := g.MainCamera()
 	if err := camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
@@ -114,9 +96,6 @@ func newGame() (*castrum.Game, error) {
 		return nil, err
 	}
 
-	// Top row: the four grid regions at native size, side by side.
-	// 4*288 = 1152 px centered in 1280, so the first cell's center is
-	// at 64 + 144 = 208.
 	for i, name := range gridRegions {
 		if _, err := g.World().NewEntity(
 			sprite.Sprite{Asset: sheetPath, Region: name},
@@ -126,7 +105,6 @@ func newGame() (*castrum.Game, error) {
 		}
 	}
 
-	// Below: the irregular two-cell region at half scale.
 	if _, err := g.World().NewEntity(
 		sprite.Sprite{Asset: sheetPath, Region: wideRegion},
 		core.Transform{

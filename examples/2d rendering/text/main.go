@@ -1,10 +1,6 @@
-// Command text demonstrates explicit line breaks, word wrapping, alignment,
-// anchors, styling, and a changing score. Text uses the built-in font when no
-// font is specified; the engine computes its layout before drawing.
+// Command text demonstrates text layout and styling.
 //
-// Run from this directory:
-//
-//	go run .
+// Run with go run .
 package main
 
 import (
@@ -99,14 +95,12 @@ func newGame() (*castrum.Game, error) {
 	}
 
 	elapsed := time.Duration(0)
-	if err := g.AddSystem(core.PhaseFixed, "score", func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		elapsed += ctx.DeltaTime
 		return score.Update(ctx.World, func(s *text.Text) {
 			s.Content = fmt.Sprintf("score: %d", int(elapsed.Seconds()))
 		})
-	}); err != nil {
-		return nil, err
-	}
+	})
 
 	return g, nil
 }

@@ -8,8 +8,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/spritesheet"
 )
 
-// authorSheets regenerates the .json metadata for every strip PNG into
-// dir. Each strip is a horizontal row of 96x96 frames.
+// authorSheets writes metadata for the embedded strips to dir.
 func authorSheets(dir string) (err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
