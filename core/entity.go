@@ -38,6 +38,14 @@ func (e Entity) Component[T any](w *World) (T, bool) {
 	return w.archetypes.ComponentAs[T](e.id)
 }
 
+// ChangedOn returns the world change ticks at which the entity's component of
+// type T was added and most recently written, comparable with [World.Tick].
+// ok is false if the entity does not exist, lacks T, or T does not implement
+// [TrackChanges].
+func (e Entity) ChangedOn[T any](w *World) (added, changed uint64, ok bool) {
+	return w.archetypes.Ticks(e.id, reflect.TypeFor[T]())
+}
+
 // HasComponent reports whether the entity has a component of type T. A
 // nonexistent entity reports false.
 func (e Entity) HasComponent[T any](w *World) bool {

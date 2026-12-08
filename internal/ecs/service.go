@@ -489,6 +489,21 @@ func (s *Service) HasComponent(entityID EntityID, t reflect.Type) bool {
 	return arch.hasComponent(loc.Index, t)
 }
 
+// Ticks returns when entityID's component of type t was added and last
+// written. ok is false if the entity or component does not exist, or t does
+// not implement TrackChanges.
+func (s *Service) Ticks(entityID EntityID, t reflect.Type) (added, changed uint64, ok bool) {
+	loc, err := s.location(entityID)
+	if err != nil {
+		return 0, 0, false
+	}
+	arch, ok := s.store.get(loc.ArchetypeID)
+	if !ok {
+		return 0, 0, false
+	}
+	return arch.Ticks(t, loc.Index)
+}
+
 // SetComponent replaces the value of an existing component on entityID.
 // value must be assignable to t and pass validation. It returns an error if
 // the entity or component does not exist, or if the value is invalid.

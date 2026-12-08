@@ -183,6 +183,27 @@ func TestQueryAddedAllowsMixedTrackedAndUntrackedWith(t *testing.T) {
 	}
 }
 
+func TestEntityChangedOn(t *testing.T) {
+	w := NewWorld()
+	e := mustQueryEntity(t, w, trackHealth{Amount: 1}, queryPos{})
+	w.AdvanceTick()
+	if err := e.SetComponent(w, trackHealth{Amount: 2}); err != nil {
+		t.Fatal(err)
+	}
+	w.AdvanceTick()
+
+	added, changed, ok := e.ChangedOn[trackHealth](w)
+	if !ok || added != 0 || changed != 1 {
+		t.Fatalf("ChangedOn[trackHealth] = %d/%d ok=%v, want 0/1 true", added, changed, ok)
+	}
+	if _, _, ok := e.ChangedOn[queryPos](w); ok {
+		t.Fatal("ChangedOn for an untracked type should report ok=false")
+	}
+	if _, _, ok := NewEntity(999).ChangedOn[trackHealth](w); ok {
+		t.Fatal("ChangedOn for a dead entity should report ok=false")
+	}
+}
+
 func TestWorldRemovals(t *testing.T) {
 	w := NewWorld()
 	e := mustQueryEntity(t, w, trackHealth{}, trackMana{}, queryPos{})

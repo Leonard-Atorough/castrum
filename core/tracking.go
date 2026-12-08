@@ -6,7 +6,7 @@ import (
 
 // TrackChanges opts a component type into change detection. Tracked types
 // support the Added/Changed filters of the typed queries ([Query1.Added],
-// [Query1.Changed]) and [World.Removals].
+// [Query1.Changed]), [Entity.ChangedOn], and [World.Removals].
 //
 // Implement it on the component value type; pointer components are rejected:
 //
@@ -48,7 +48,7 @@ func (w *World) AdvanceTick() {
 }
 
 // Tick returns the world's current change tick, starting at zero. It is
-// comparable with the ticks returned by [World.Removals].
+// comparable with the ticks returned by [Entity.ChangedOn] and [World.Removals].
 // When advanced by the engine, it is in step with [Context.Tick].
 func (w *World) Tick() uint64 {
 	return w.archetypes.Tick()
