@@ -24,10 +24,10 @@ type Schedule struct {
 // TickStages separates fixed-tick work into preparation (Prepare), simulation
 // changes (Update), resolution of those changes (Resolve), and Cleanup.
 type TickStages struct {
-	Prepare *Stage
-	Update  *Stage
-	Resolve *Stage
-	Cleanup *Stage
+	Prepare  *Stage
+	Update   *Stage
+	Resolve  *Stage
+	Complete *Stage
 }
 
 // FrameStages separates frame preparation (Prepare) from presentation (Present).
@@ -44,10 +44,10 @@ func New() *Schedule {
 	}
 	s.Startup = s.stages[stageStartup]
 	s.Tick = TickStages{
-		Prepare: s.stages[stageTickPrepare],
-		Update:  s.stages[stageTickUpdate],
-		Resolve: s.stages[stageTickResolve],
-		Cleanup: s.stages[stageTickCleanup],
+		Prepare:  s.stages[stageTickPrepare],
+		Update:   s.stages[stageTickUpdate],
+		Resolve:  s.stages[stageTickResolve],
+		Complete: s.stages[stageTickCleanup],
 	}
 	s.Frame = FrameStages{
 		Prepare: s.stages[stageFramePrepare],

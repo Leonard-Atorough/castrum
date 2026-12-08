@@ -204,7 +204,7 @@ func TestAdvanceDrivesStages(t *testing.T) {
 		{s.Tick.Prepare, "tick prepare"},
 		{s.Tick.Update, "update"},
 		{s.Tick.Resolve, "resolve"},
-		{s.Tick.Cleanup, "cleanup"},
+		{s.Tick.Complete, "complete"},
 		{s.Frame.Present, "present"},
 	} {
 		step.stage.Add(func(*core.Context) error {
@@ -222,8 +222,8 @@ func TestAdvanceDrivesStages(t *testing.T) {
 	}
 	check(0, "frame prepare", "present")
 	check(200*time.Millisecond, "frame prepare",
-		"tick prepare", "update", "resolve", "cleanup",
-		"tick prepare", "update", "resolve", "cleanup", "present")
+		"tick prepare", "update", "resolve", "complete",
+		"tick prepare", "update", "resolve", "complete", "present")
 	g.Pause()
 	check(200*time.Millisecond, "frame prepare", "present")
 }
@@ -336,7 +336,7 @@ func TestSignalWindowsBracketPrepareCatchUpAndPresentation(t *testing.T) {
 	type event string
 	prepare := hub.NewReader[event]()
 	tick := hub.NewReader[event]()
-	cleanup := hub.NewReader[event]()
+	complete := hub.NewReader[event]()
 	var seen []event
 	g.Schedule().Frame.Prepare.Add(func(*core.Context) error {
 		if value, ok := prepare.Next(); ok {
@@ -351,10 +351,10 @@ func TestSignalWindowsBracketPrepareCatchUpAndPresentation(t *testing.T) {
 		}
 		return nil
 	})
-	g.Schedule().Tick.Cleanup.Add(func(*core.Context) error {
-		hub.Emit(event("cleaned"))
-		if value, ok := cleanup.Next(); !ok || value != "cleaned" {
-			t.Fatalf("cleanup event = %q, %t", value, ok)
+	g.Schedule().Tick.Complete.Add(func(*core.Context) error {
+		hub.Emit(event("complete"))
+		if value, ok := complete.Next(); !ok || value != "complete" {
+			t.Fatalf("complete event = %q, %t", value, ok)
 		}
 		return nil
 	})

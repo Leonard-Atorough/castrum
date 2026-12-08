@@ -36,7 +36,7 @@ func TestTextLayoutFollowsFrameAndFixedUpdates(t *testing.T) {
 		}
 		return entity.Update(ctx.World, func(src *text.Text) { src.Content = content })
 	})
-	g.Schedule().Tick.Cleanup.System("edit-fixed-text", func(ctx *core.Context) error {
+	g.Schedule().Tick.Complete.System("edit-fixed-text", func(ctx *core.Context) error {
 		return entity.Update(ctx.World, func(src *text.Text) { src.Content = "fixed" })
 	})
 	check := func(want string) {
