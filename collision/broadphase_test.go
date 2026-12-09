@@ -31,17 +31,18 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 	if hit, ok := queries.Raycast(pointSegment(geom.Vector2{X: 1000}), RaycastFilter{Mask: math.MaxUint32}); ok {
 		t.Fatalf("raycast before first sync hit entity %d", hit.Entity)
 	}
-	if err := system(&core.Context{World: world, Tick: 1}); err == nil {
+	if err := system(tickCtx(world, 1)); err == nil {
 		t.Fatal("sync with an unindexable transform should fail")
 	}
 	if queries.Tick() != 0 {
 		t.Fatalf("failed initial sync published tick %d", queries.Tick())
 	}
 
+	validCtx := tickCtx(world, 1)
 	if err := invalid.SetComponent(world, core.Transform{Position: geom.Vector2{X: 2000}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := system(&core.Context{World: world, Tick: 1}); err != nil {
+	if err := system(validCtx); err != nil {
 		t.Fatalf("initial valid sync: %v", err)
 	}
 	if queries.Tick() != 1 {
@@ -51,13 +52,14 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 		t.Fatalf("initial raycast = %+v, %t; want target %d", hit, ok, target.ID())
 	}
 
+	nextCtx := tickCtx(world, 2)
 	if err := target.SetComponent(world, core.Transform{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := invalid.SetComponent(world, core.Transform{Position: geom.Vector2{X: math.MaxFloat64}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := system(&core.Context{World: world, Tick: 2}); err == nil {
+	if err := system(nextCtx); err == nil {
 		t.Fatal("sync with a non-finite transform should fail")
 	}
 	if queries.Tick() != 1 {
@@ -73,7 +75,7 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 	if err := invalid.SetComponent(world, core.Transform{Position: geom.Vector2{X: 2000}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := system(&core.Context{World: world, Tick: 2}); err != nil {
+	if err := system(tickCtx(world, 2)); err != nil {
 		t.Fatalf("retry sync: %v", err)
 	}
 	if queries.Tick() != 2 {
@@ -104,7 +106,7 @@ func TestBroadphaseIndexesLargeCollider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := NewSystem()(&core.Context{World: world, Tick: 1}); err != nil {
+	if err := NewSystem()(tickCtx(world, 1)); err != nil {
 		t.Fatal(err)
 	}
 	queries, err := world.Resource[*Queries]()

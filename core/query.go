@@ -26,6 +26,8 @@ type queryBase struct {
 	iterating          bool
 	tick               uint64
 	lastTick           uint64
+	prevTick           uint64
+	prevHasRun         bool
 	hasRun             bool
 	tickCols           []tickCols
 
@@ -78,7 +80,21 @@ func (b *queryBase) finishPass() {
 	if b.HasChangeFilters() {
 		b.lastContentVersion, b.passContentVersion = b.passContentVersion, b.lastContentVersion
 	}
+	b.prevTick, b.prevHasRun = b.lastTick, b.hasRun
 	b.lastTick, b.hasRun = b.tick, true
+}
+
+// rewindPass rolls the watermark back to before the most recent completed
+// pass, so the next pass re-admits the rows that pass matched. It restores
+// the pass that came before, including never having run.
+func (b *queryBase) rewindPass() {
+	if !b.hasRun {
+		return
+	}
+	b.lastTick, b.hasRun = b.prevTick, b.prevHasRun
+	if b.HasChangeFilters() {
+		b.lastContentVersion, b.passContentVersion = b.passContentVersion, b.lastContentVersion
+	}
 }
 
 func (b *queryBase) checkStructural() {

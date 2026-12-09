@@ -48,6 +48,10 @@ type Collider struct {
 	Active bool
 }
 
+// TrackChanges opts Collider into change detection so change-driven
+// consumers (for example the collision broadphase) can skip unchanged rows.
+func (Collider) TrackChanges() {}
+
 // Validate returns an error if the shape is unsupported or has invalid
 // geometry, or if the offset is non-finite. It rejects rather than normalizes
 // invalid geometry. Any layer and mask bitmasks are valid, including zero.

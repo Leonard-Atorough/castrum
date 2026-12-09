@@ -13,9 +13,29 @@ import (
 
 func tick(t *testing.T, world *core.World, sys core.SystemFunc) {
 	t.Helper()
-	if err := sys(&core.Context{World: world}); err != nil {
+	if err := sys(tickCtx(world, 0)); err != nil {
 		t.Fatalf("collision tick: %v", err)
 	}
+	// Writes made after a tick land in the next tick, where the following
+	// sync observes them: the engine runs writers after the previous tick's
+	// sync, and change stamps must be newer than the previous pass's tick.
+	world.AdvanceTick()
+}
+
+// tickCtx advances the world's change tick like the engine loop does once per
+// fixed update, then returns the context for that tick. Change-driven collision
+// sync relies on this ordering: writes stamp at the advanced tick and are
+// observed by the sync pass in the same tick, run after the writers.
+func tickCtx(world *core.World, tick uint64) *core.Context {
+	world.AdvanceTick()
+	return &core.Context{World: world, Tick: tick}
+}
+
+// advanceTick advances the world and ctx in place, without allocating, for
+// measured loops that must keep the context out of the allocation count.
+func advanceTick(world *core.World, ctx *core.Context) {
+	world.AdvanceTick()
+	ctx.Tick++
 }
 
 func contactsOf(t *testing.T, world *core.World, entity core.Entity) Contacts {

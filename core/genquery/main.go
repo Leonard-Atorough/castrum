@@ -78,6 +78,8 @@ func writeArity(b *strings.Builder, n int) {
 	fmt.Fprintf(b, "// Changed matches rows whose tracked query component was stamped as changed\n// after the previous pass's tick. Additions count as changes. It panics if no\n// query component implements [TrackChanges]. Untracked components are ignored.\n//\n// Writes at the same tick as the previous pass are not visible to this query.\n// Run change-detection systems after the systems that write their components.\nfunc (q *%s[%s]) Changed() *%s[%s] {\n\tq.base.requireTracked(\"Changed\")\n\tq.base.changed = true\n\treturn q\n}\n\n", query, args, query, args)
 	fmt.Fprintf(b, "// Where sets a per-row predicate, replacing any previous predicate. Passing\n// nil clears it. The predicate runs after the change filters. Its component\n// pointers are valid only during the query pass.\nfunc (q *%s[%s]) Where(fn func(%s) bool) *%s[%s] {\n\tq.where = fn\n\treturn q\n}\n\n", query, args, whereSig, query, args)
 
+	fmt.Fprintf(b, "// Rewind rolls this query's change watermark back to before its most recent\n// completed pass, so the next pass re-admits the rows that pass matched. Call it\n// when the pass's results were not committed, such as after a rejected batch, and\n// the same changes must be observed again. Rewinding a pass that matched nothing\n// is a no-op.\nfunc (q *%s[%s]) Rewind() {\n\tq.base.rewindPass()\n}\n\n", query, args)
+
 	fmt.Fprintf(b, `// Execute yields matching rows in stable order while the world's structure is
 // unchanged. Each completed pass records its starting [World.Tick] as the
 // change-filter watermark, even when stopped early. Unvisited matches are not
