@@ -22,17 +22,18 @@ const initialFrameCap = 16
 // Collector collects the visuals of one world into reusable frame buffers.
 // It is not safe for concurrent use.
 type Collector struct {
-	world      *core.World
-	camera     *CameraResolver
-	loader     *asset.Loader
-	cache      derivedCache
-	frame      Frame
-	images     *core.Query3[sprite.Sprite, core.Transform, core.PrevTransform]
-	rectangles *core.Query3[primitive.Rectangle, core.Transform, core.PrevTransform]
-	ellipses   *core.Query3[primitive.Ellipse, core.Transform, core.PrevTransform]
-	lines      *core.Query3[primitive.Line, core.Transform, core.PrevTransform]
-	texts      *core.Query4[text.Text, text.ComputedText, core.Transform, core.PrevTransform]
-	animators  *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
+	world        *core.World
+	userCamera   *core.Query3[Camera, core.Transform, core.PrevTransform]
+	engineCamera *core.Query4[Camera, core.Transform, core.PrevTransform, engineCamera]
+	loader       *asset.Loader
+	cache        derivedCache
+	frame        Frame
+	images       *core.Query3[sprite.Sprite, core.Transform, core.PrevTransform]
+	rectangles   *core.Query3[primitive.Rectangle, core.Transform, core.PrevTransform]
+	ellipses     *core.Query3[primitive.Ellipse, core.Transform, core.PrevTransform]
+	lines        *core.Query3[primitive.Line, core.Transform, core.PrevTransform]
+	texts        *core.Query4[text.Text, text.ComputedText, core.Transform, core.PrevTransform]
+	animators    *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
 }
 
 // NewCollector creates a collector for world.
@@ -40,9 +41,11 @@ func NewCollector(world *core.World) *Collector {
 	hidden := func(s sprite.Style) bool {
 		return s.Hidden
 	}
+	userCamera, engineCamera := primaryCameraQueries(world)
 	return &Collector{
-		world:  world,
-		camera: NewCameraResolver(world),
+		world:        world,
+		userCamera:   userCamera,
+		engineCamera: engineCamera,
 		images: visibleQuery(world, func(s sprite.Sprite) bool {
 			return !hidden(s.Style)
 		}),
@@ -94,7 +97,7 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (Frame, Camera, er
 		return Frame{}, Camera{}, fmt.Errorf("castrum: collect: resolve window: %w", err)
 	}
 	viewport := win.Viewport()
-	camera, ok, err := c.camera.fold(alpha, viewport.LogicalWidth, viewport.LogicalHeight)
+	camera, ok, err := c.foldCamera(alpha, viewport.LogicalWidth, viewport.LogicalHeight)
 	if err != nil {
 		return Frame{}, Camera{}, fmt.Errorf("castrum: collect: resolve camera: %w", err)
 	}
@@ -343,6 +346,21 @@ func (c *Collector) loadTexture(id asset.ID) (asset.TextureData, error) {
 	}
 
 	return data, nil
+}
+
+func (c *Collector) foldCamera(alpha float64, width, height int) (Camera, bool, error) {
+	entity, cam, transform, prev, ok := firstPrimary(c.userCamera, c.engineCamera)
+	if !ok {
+		return Camera{}, false, nil
+	}
+	framed, err := resolveFraming(cam, prev, transform, alpha, width, height)
+	if err != nil {
+		return Camera{}, false, err
+	}
+	if err := entity.SetComponent(c.world, framed); err != nil {
+		return Camera{}, false, err
+	}
+	return framed, true, nil
 }
 
 func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C, core.Transform, core.PrevTransform] {

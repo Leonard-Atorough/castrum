@@ -98,6 +98,7 @@ func (g *Game) wireEngine(options *Options) error {
 		return fmt.Errorf("castrum: provide collision queries: %w", err)
 	}
 	tick.Resolve.System(collision.SystemName, collision.NewSystem())
+	tick.Resolve.System(render.CameraFollowSystemName, render.CameraFollowSystem)
 
 	hub := signal.NewHub()
 	if err := g.world.InsertResource(hub); err != nil {

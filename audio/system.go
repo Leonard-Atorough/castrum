@@ -6,7 +6,6 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
-	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
@@ -110,7 +109,6 @@ type system struct {
 	players  *core.Query1[Player]
 	oneshots *core.Query2[Player, oneshot]
 	hub      *signal.Hub
-	camera   *render.CameraResolver
 }
 
 func (s *system) Update(ctx *core.Context) error {
@@ -131,10 +129,7 @@ func (s *system) Update(ctx *core.Context) error {
 		return nil
 	}
 
-	if s.camera == nil {
-		s.camera = render.NewCameraResolver(ctx.World)
-	}
-	spatial := spatialPass{ctx: ctx, camera: s.camera}
+	spatial := spatialPass{ctx: ctx}
 	var spatialErr error
 	if s.players == nil {
 		s.players = core.NewQuery1[Player](ctx.World)

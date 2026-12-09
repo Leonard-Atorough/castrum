@@ -27,6 +27,12 @@ func TestCameraValidate(t *testing.T) {
 			t.Errorf("Camera with %s should fail validation", name)
 		}
 	}
+	if err := (Camera{FollowEase: "easeOutCubic"}).Validate(); err != nil {
+		t.Errorf("registered follow ease rejected: %v", err)
+	}
+	if err := (Camera{FollowEase: "notAnEase"}).Validate(); err == nil {
+		t.Error("unregistered follow ease should fail validation")
+	}
 }
 
 func TestCameraMovePosition(t *testing.T) {
