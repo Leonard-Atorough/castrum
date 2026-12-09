@@ -46,7 +46,7 @@ func newBroadphase() (*broadphase, error) {
 	}, nil
 }
 
-// Sync stages the complete collider state before changing the index. A
+// Sync stages the changed collider state before changing the index. A
 // validation or grid-batch error leaves the published proxies and tick intact.
 func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, error) {
 	if b.world != nil && b.world != world {
@@ -54,7 +54,7 @@ func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, erro
 	}
 	if b.query == nil {
 		b.world = world
-		b.query = core.NewQuery2[Collider, core.Transform](world)
+		b.query = core.NewQuery2[Collider, core.Transform](world).Changed()
 	}
 
 	clear(b.seen)
@@ -66,53 +66,42 @@ func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, erro
 		id := e.ID()
 		collider := *row.A
 		if !collider.Active {
+			b.stageRemoval(id)
 			continue
 		}
 		transform := *row.B
-		b.seen[id] = struct{}{}
-
-		current := b.proxies[id]
-		geometryChanged := current == nil ||
-			current.position != transform.Position ||
-			current.rotation != transform.Rotation ||
-			current.collider.Shape != collider.Shape ||
-			current.collider.Offset != collider.Offset
-		if !geometryChanged && current.collider == collider {
-			continue
+		shape := transformShape(collider.Shape, collider.Offset, transform)
+		if shape.shape == nil || !shape.bounds.IsValid() {
+			b.query.Rewind()
+			return nil, fmt.Errorf("collision: entity %d has no usable collider shape", id)
 		}
 
 		next := proxy{
 			collider: collider,
 			position: transform.Position,
 			rotation: transform.Rotation,
+			shape:    shape.shape,
+			bounds:   shape.bounds,
 		}
-		if geometryChanged {
-			shape := transformShape(collider.Shape, collider.Offset, transform)
-			if shape.shape == nil || !shape.bounds.IsValid() {
-				return nil, fmt.Errorf("collision: entity %d has no usable collider shape", id)
-			}
-			next.shape, next.bounds = shape.shape, shape.bounds
-			if current == nil || current.bounds != next.bounds {
-				b.changes = append(b.changes, spatial.Change{
-					EntityID: id,
-					Bounds:   next.bounds,
-				})
-			}
-		} else {
-			next.shape, next.bounds = current.shape, current.bounds
+		if current := b.proxies[id]; current == nil || current.bounds != next.bounds {
+			b.changes = append(b.changes, spatial.Change{
+				EntityID: id,
+				Bounds:   next.bounds,
+			})
 		}
 		b.updates = append(b.updates, proxyChange{id: id, value: next})
 		b.changedIDs = append(b.changedIDs, id)
 	}
 
-	for id := range b.proxies {
-		if _, ok := b.seen[id]; ok {
-			continue
-		}
-		b.changes = append(b.changes, spatial.Change{EntityID: id, Remove: true})
+	for _, r := range world.Removals[Collider]() {
+		b.stageRemoval(r.Entity.ID())
+	}
+	for _, r := range world.Removals[core.Transform]() {
+		b.stageRemoval(r.Entity.ID())
 	}
 
 	if err := b.grid.ApplyBatch(b.changes); err != nil {
+		b.query.Rewind()
 		return nil, fmt.Errorf("collision: apply spatial index changes: %w", err)
 	}
 	for _, update := range b.updates {
@@ -130,4 +119,15 @@ func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, erro
 	}
 	b.tick = tick
 	return b.changedIDs, nil
+}
+
+func (b *broadphase) stageRemoval(id core.EntityID) {
+	if _, staged := b.seen[id]; staged {
+		return
+	}
+	if _, has := b.proxies[id]; !has {
+		return
+	}
+	b.seen[id] = struct{}{}
+	b.changes = append(b.changes, spatial.Change{EntityID: id, Remove: true})
 }

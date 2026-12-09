@@ -26,7 +26,9 @@ type queryBase struct {
 	iterating          bool
 	tick               uint64
 	lastTick           uint64
+	prevTick           uint64
 	hasRun             bool
+	prevHasRun         bool
 	tickCols           []tickCols
 
 	lastStoreGeneration   uint64
@@ -78,6 +80,7 @@ func (b *queryBase) finishPass() {
 	if b.HasChangeFilters() {
 		b.lastContentVersion, b.passContentVersion = b.passContentVersion, b.lastContentVersion
 	}
+	b.prevTick, b.prevHasRun = b.lastTick, b.hasRun
 	b.lastTick, b.hasRun = b.tick, true
 }
 
@@ -128,4 +131,14 @@ func (b *queryBase) skipUnchanged(archIndex int) bool {
 
 func byArchetypeID(a, b *ecs.Archetype) int {
 	return cmp.Compare(a.ID(), b.ID())
+}
+
+func (b *queryBase) rewind() {
+	if !b.hasRun {
+		return
+	}
+	b.lastTick, b.hasRun = b.prevTick, b.prevHasRun
+	if b.HasChangeFilters() {
+		b.lastContentVersion, b.passContentVersion = b.passContentVersion, b.lastContentVersion
+	}
 }

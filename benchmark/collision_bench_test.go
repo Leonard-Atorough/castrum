@@ -131,6 +131,7 @@ func collisionTicks(b *testing.B, world *core.World, moving []core.Entity, detec
 	ctx := drawCtx(world)
 	// Settle attachment, the index, and both contact history buffers.
 	for range 3 {
+		world.AdvanceTick()
 		ctx.Tick++
 		if err := system(ctx); err != nil {
 			b.Fatal(err)
@@ -139,9 +140,8 @@ func collisionTicks(b *testing.B, world *core.World, moving []core.Entity, detec
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		if detectorOnly {
-			b.StopTimer()
-		}
+		world.AdvanceTick()
+		ctx.Tick++
 		for _, e := range moving {
 			if err := e.Update(world, func(t *core.Transform) {
 				t.Position.X += 0.5
@@ -155,6 +155,9 @@ func collisionTicks(b *testing.B, world *core.World, moving []core.Entity, detec
 		ctx.Tick++
 		if err := system(ctx); err != nil {
 			b.Fatal(err)
+		}
+		if detectorOnly {
+			b.StopTimer()
 		}
 	}
 }

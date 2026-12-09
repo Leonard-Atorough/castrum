@@ -9,14 +9,13 @@ import (
 )
 
 func TestSystem_EnteredSignals(t *testing.T) {
-	world := newCollisionWorld(t)
-	sys := NewSystem()
-	player, wall := playerAndWall(t, world)
-	hub := world.MustResource[*signal.Hub]()
+	h := newCollisionHarness(t)
+	player, wall := playerAndWall(t, h.world)
+	hub := h.world.MustResource[*signal.Hub]()
 	entered := hub.NewReader[Entered]()
 	exited := hub.NewReader[Exited]()
 
-	if err := sys(&core.Context{World: world, Tick: 1}); err != nil {
+	if err := h.step(nil); err != nil {
 		t.Fatalf("collision tick: %v", err)
 	}
 
@@ -40,7 +39,7 @@ func TestSystem_EnteredSignals(t *testing.T) {
 		t.Fatalf("wall's entered signal = %v, want %v", got, wantWall)
 	}
 
-	if err := sys(&core.Context{World: world, Tick: 2}); err != nil {
+	if err := h.step(nil); err != nil {
 		t.Fatalf("collision tick: %v", err)
 	}
 	got = nil
@@ -60,8 +59,7 @@ func TestSystem_EnteredSignals(t *testing.T) {
 }
 
 func TestSystem_ContainedCircleContactSignals(t *testing.T) {
-	world := newCollisionWorld(t)
-	sys := NewSystem()
+	h := newCollisionHarness(t)
 	circle, err := NewCollider(Circle{Radius: 0.5})
 	if err != nil {
 		t.Fatal(err)
@@ -70,17 +68,17 @@ func TestSystem_ContainedCircleContactSignals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: 1}}, circle)
+	a, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 1}}, circle)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := world.NewEntity(core.Transform{}, box)
+	b, err := h.world.NewEntity(core.Transform{}, box)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reader := world.MustResource[*signal.Hub]().NewReader[Entered]()
-	tick(t, world, sys)
-	ca, cb := contactsOf(t, world, a), contactsOf(t, world, b)
+	reader := h.world.MustResource[*signal.Hub]().NewReader[Entered]()
+	tick(t, h, nil)
+	ca, cb := contactsOf(t, h.world, a), contactsOf(t, h.world, b)
 	if len(ca.Current) != 1 || len(cb.Current) != 1 {
 		t.Fatalf("want symmetric contacts, got %v / %v", ca, cb)
 	}
@@ -93,26 +91,26 @@ func TestSystem_ContainedCircleContactSignals(t *testing.T) {
 	for event, ok := reader.Next(); ok; event, ok = reader.Next() {
 		got[event.Entity] = event
 	}
-	if len(got) != 2 || got[a] != enteredSignal(a.ID(), hit, 0) || got[b] != enteredSignal(b.ID(), mirrored, 0) {
+	if len(got) != 2 || got[a] != enteredSignal(a.ID(), hit, 1) || got[b] != enteredSignal(b.ID(), mirrored, 1) {
 		t.Fatalf("entered signals do not match contact geometry: %v", got)
 	}
 }
 
 func TestSystem_ExitedSignals(t *testing.T) {
-	world := newCollisionWorld(t)
-	sys := NewSystem()
-	player, wall := playerAndWall(t, world)
-	hub := world.MustResource[*signal.Hub]()
+	h := newCollisionHarness(t)
+	player, wall := playerAndWall(t, h.world)
+	hub := h.world.MustResource[*signal.Hub]()
 	entered := hub.NewReader[Entered]()
 	exited := hub.NewReader[Exited]()
 
-	if err := sys(&core.Context{World: world, Tick: 1}); err != nil {
+	if err := h.step(nil); err != nil {
 		t.Fatalf("collision tick: %v", err)
 	}
-	if err := player.Update(world, func(tr *core.Transform) { tr.Position = geom.Vector2{X: -50} }); err != nil {
-		t.Fatalf("move player: %v", err)
-	}
-	if err := sys(&core.Context{World: world, Tick: 2}); err != nil {
+	if err := h.step(func() {
+		if err := player.Update(h.world, func(tr *core.Transform) { tr.Position = geom.Vector2{X: -50} }); err != nil {
+			t.Fatalf("move player: %v", err)
+		}
+	}); err != nil {
 		t.Fatalf("collision tick: %v", err)
 	}
 
