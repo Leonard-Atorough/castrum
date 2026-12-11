@@ -326,6 +326,10 @@ func (a *Archetype) stampAdded(typ reflect.Type, index int, tick uint64) {
 	}
 }
 
+func (a *Archetype) stampAddedT[T any](index int, tick uint64) {
+	a.stampAdded(reflect.TypeFor[T](), index, tick)
+}
+
 func (a *Archetype) stampAddedRange(typ reflect.Type, start, end int, tick uint64) {
 	tr := a.trackFor(typ)
 	if tr == nil {
@@ -343,6 +347,11 @@ func (a *Archetype) StampChanged(typ reflect.Type, index int, tick uint64) {
 		tr.changed[index] = tick
 		a.contentVersion++
 	}
+}
+
+// StampChangedT records tick for type T.
+func (a *Archetype) StampChangedT[T any](index int, tick uint64) {
+	a.StampChanged(reflect.TypeFor[T](), index, tick)
 }
 
 // AddedTicks returns the added-tick column for typ, or nil if typ is untracked.
@@ -400,10 +409,19 @@ func (a *Archetype) setComponent(index int, typ reflect.Type, value any) bool {
 	return true
 }
 
+func (a *Archetype) setComponentT[T any](index int, value T) bool {
+	col := a.columnFor(reflect.TypeFor[T]())
+	if col == nil || index < 0 || index >= col.len {
+		return false
+	}
+	*col.at[T](index) = value
+	return true
+}
+
 // hasComponent reports whether the row has a stored value for typ, without
 // boxing it.
-func (a *Archetype) hasComponent(index int, typ reflect.Type) bool {
-	col := a.columnFor(typ)
+func (a *Archetype) hasComponent[T any](index int) bool {
+	col := a.columnFor(reflect.TypeFor[T]())
 	return col != nil && index >= 0 && index < col.len
 }
 

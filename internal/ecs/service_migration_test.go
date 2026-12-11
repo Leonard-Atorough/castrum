@@ -88,7 +88,7 @@ func TestServiceRemoveComponents(t *testing.T) {
 		t.Errorf("Migration should report the target entity: %+v", result)
 	}
 
-	if svc.HasComponent(1, reflect.TypeFor[Velocity]()) {
+	if svc.HasComponent[Velocity](1) {
 		t.Error("Velocity should be removed")
 	}
 	pos, _ := svc.Component(1, reflect.TypeFor[Position]())
@@ -112,7 +112,7 @@ func TestServiceRemoveComponents(t *testing.T) {
 	if result.Error != nil {
 		t.Fatalf("RemoveComponents failed: %v", result.Error)
 	}
-	if svc.HasComponent(1, reflect.TypeFor[Position]()) {
+	if svc.HasComponent[Position](1) {
 		t.Error("Position should be removed")
 	}
 	if _, ok := svc.Component(1, reflect.TypeFor[Position]()); ok {
@@ -176,9 +176,6 @@ func TestServiceRemoveComponentsPreservesValues(t *testing.T) {
 					if ok != wantPresent || (wantPresent && !reflect.DeepEqual(got, row[j])) {
 						t.Errorf("entity %d component %v = %v, %v; want %v, present=%v",
 							id, typ, got, ok, row[j], wantPresent)
-					}
-					if got := svc.HasComponent(id, typ); got != wantPresent {
-						t.Errorf("entity %d HasComponent(%v) = %v, want %v", id, typ, got, wantPresent)
 					}
 				}
 			}

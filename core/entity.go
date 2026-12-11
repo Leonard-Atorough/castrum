@@ -47,7 +47,7 @@ func (e Entity) ChangedOn[T any](w *World) (added, changed uint64, ok bool) {
 
 // HasComponent reports whether the entity exists and has a component of type T.
 func (e Entity) HasComponent[T any](w *World) bool {
-	return w.archetypes.HasComponent(e.id, reflect.TypeFor[T]())
+	return w.archetypes.HasComponent[T](e.id)
 }
 
 // SetComponent replaces the entity's component of type T, which must already
@@ -57,7 +57,7 @@ func (e Entity) SetComponent[T any](w *World, value T) error {
 	if err := validateComponentPointer(value); err != nil {
 		return fmt.Errorf("castrum: SetComponent: %w", err)
 	}
-	return w.archetypes.SetComponent(e.id, reflect.TypeFor[T](), value)
+	return w.archetypes.SetComponent[T](e.id, value)
 }
 
 // Update passes a copy of the entity's component of type T to fn, then writes

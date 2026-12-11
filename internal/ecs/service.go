@@ -475,8 +475,8 @@ func (s *Service) Component(entityID EntityID, t reflect.Type) (any, bool) {
 	return val, true
 }
 
-// HasComponent reports whether entityID exists and has a component of type t.
-func (s *Service) HasComponent(entityID EntityID, t reflect.Type) bool {
+// HasComponent reports whether entityID exists and has a component of type T.
+func (s *Service) HasComponent[T any](entityID EntityID) bool {
 	if !s.HasEntity(entityID) {
 		return false
 	}
@@ -486,7 +486,7 @@ func (s *Service) HasComponent(entityID EntityID, t reflect.Type) bool {
 		return false
 	}
 
-	return arch.hasComponent(loc.Index, t)
+	return arch.hasComponent[T](loc.Index)
 }
 
 // Ticks returns when entityID's component of type t was added and last
@@ -504,10 +504,10 @@ func (s *Service) Ticks(entityID EntityID, t reflect.Type) (added, changed uint6
 	return arch.Ticks(t, loc.Index)
 }
 
-// SetComponent replaces the value of an existing component on entityID.
-// value must be assignable to t and pass validation. It returns an error if
+// SetComponent replaces the value of an existing component of type T on entityID.
+// value must pass validation. It returns an error if
 // the entity or component does not exist, or if the value is invalid.
-func (s *Service) SetComponent(entityID EntityID, t reflect.Type, value any) error {
+func (s *Service) SetComponent[T any](entityID EntityID, value T) error {
 	loc, err := s.location(entityID)
 	if err != nil {
 		return err
@@ -521,15 +521,15 @@ func (s *Service) SetComponent(entityID EntityID, t reflect.Type, value any) err
 	if err := validateComponent(value); err != nil {
 		return err
 	}
-	if !arch.hasComponent(loc.Index, t) {
-		return fmt.Errorf("component of type %v not found for entity with ID %d", t, entityID)
+	if !arch.hasComponent[T](loc.Index) {
+		return fmt.Errorf("component of type %v not found for entity with ID %d", reflect.TypeFor[T](), entityID)
 	}
 
-	success := arch.setComponent(loc.Index, t, value)
+	success := arch.setComponentT[T](loc.Index, value)
 	if !success {
-		return fmt.Errorf("failed to set component of type %v for entity with ID %d", t, entityID)
+		return fmt.Errorf("failed to set component of type %v for entity with ID %d", reflect.TypeFor[T](), entityID)
 	}
-	arch.StampChanged(t, loc.Index, s.tick)
+	arch.StampChangedT[T](loc.Index, s.tick)
 	return nil
 }
 

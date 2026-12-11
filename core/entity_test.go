@@ -71,6 +71,20 @@ func TestSetComponent(t *testing.T) {
 	}
 }
 
+func TestNewEntityValidatesComponents(t *testing.T) {
+	w := NewWorld()
+	if _, err := w.NewEntity(rating{n: 99}); err == nil {
+		t.Fatal("NewEntity accepted an invalid component")
+	}
+	e, err := w.NewEntity(rating{n: 5})
+	if err != nil {
+		t.Fatalf("NewEntity rejected a valid component: %v", err)
+	}
+	if e.ID() != 1 {
+		t.Fatalf("failed spawn consumed entity ID: got %d, want 1", e.ID())
+	}
+}
+
 func TestComponentWritesRejectPointers(t *testing.T) {
 	w := NewWorld()
 	entity, err := w.NewEntity(position{x: 1})
