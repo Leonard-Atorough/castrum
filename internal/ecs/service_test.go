@@ -42,13 +42,13 @@ func TestServiceCreateAndComponent(t *testing.T) {
 		t.Errorf("Got wrong position: %+v", pos)
 	}
 
-	if !svc.HasComponent(1, reflect.TypeFor[Position]()) {
+	if !svc.HasComponent[Position](1) {
 		t.Error("HasComponent should return true for existing component")
 	}
-	if svc.HasComponent(1, reflect.TypeFor[Health]()) {
+	if svc.HasComponent[Health](1) {
 		t.Error("HasComponent should return false for non-existent component")
 	}
-	if svc.HasComponent(999, reflect.TypeFor[Position]()) {
+	if svc.HasComponent[Position](999) {
 		t.Error("HasComponent should return false for non-existent entity")
 	}
 }
@@ -274,7 +274,7 @@ func TestServiceSetComponent(t *testing.T) {
 		reflect.TypeFor[Position](),
 	}, []any{Position{X: 10, Y: 20}})
 
-	err := svc.SetComponent(1, reflect.TypeFor[Position](), Position{X: 30, Y: 40})
+	err := svc.SetComponent(1, Position{X: 30, Y: 40})
 	if err != nil {
 		t.Fatalf("SetComponent failed: %v", err)
 	}
@@ -284,7 +284,7 @@ func TestServiceSetComponent(t *testing.T) {
 		t.Errorf("SetComponent didn't update: %+v", pos)
 	}
 
-	err = svc.SetComponent(1, reflect.TypeFor[Velocity](), Velocity{X: 1, Y: 1})
+	err = svc.SetComponent(1, Velocity{X: 1, Y: 1})
 	if err == nil {
 		t.Error("SetComponent should fail for non-existent component type")
 	}

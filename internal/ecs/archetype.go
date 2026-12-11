@@ -345,6 +345,11 @@ func (a *Archetype) StampChanged(typ reflect.Type, index int, tick uint64) {
 	}
 }
 
+// StampChangedT records tick for type T.
+func (a *Archetype) StampChangedT[T any](index int, tick uint64) {
+	a.StampChanged(reflect.TypeFor[T](), index, tick)
+}
+
 // AddedTicks returns the added-tick column for typ, or nil if typ is untracked.
 // The slice aliases archetype storage and must not be modified or retained
 // across structural changes.
@@ -402,8 +407,8 @@ func (a *Archetype) setComponent(index int, typ reflect.Type, value any) bool {
 
 // hasComponent reports whether the row has a stored value for typ, without
 // boxing it.
-func (a *Archetype) hasComponent(index int, typ reflect.Type) bool {
-	col := a.columnFor(typ)
+func (a *Archetype) hasComponent[T any](index int) bool {
+	col := a.columnFor(reflect.TypeFor[T]())
 	return col != nil && index >= 0 && index < col.len
 }
 

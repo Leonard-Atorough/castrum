@@ -475,8 +475,8 @@ func (s *Service) Component(entityID EntityID, t reflect.Type) (any, bool) {
 	return val, true
 }
 
-// HasComponent reports whether entityID exists and has a component of type t.
-func (s *Service) HasComponent(entityID EntityID, t reflect.Type) bool {
+// HasComponent reports whether entityID exists and has a component of type T.
+func (s *Service) HasComponent[T any](entityID EntityID) bool {
 	if !s.HasEntity(entityID) {
 		return false
 	}
@@ -486,7 +486,7 @@ func (s *Service) HasComponent(entityID EntityID, t reflect.Type) bool {
 		return false
 	}
 
-	return arch.hasComponent(loc.Index, t)
+	return arch.hasComponent[T](loc.Index)
 }
 
 // Ticks returns when entityID's component of type t was added and last
@@ -504,10 +504,15 @@ func (s *Service) Ticks(entityID EntityID, t reflect.Type) (added, changed uint6
 	return arch.Ticks(t, loc.Index)
 }
 
-// SetComponent replaces the value of an existing component on entityID.
-// value must be assignable to t and pass validation. It returns an error if
-// the entity or component does not exist, or if the value is invalid.
-func (s *Service) SetComponent(entityID EntityID, t reflect.Type, value any) error {
+// SetComponent replaces the value of an existing component of type T on
+// entityID. value must pass validation. It returns an error if the entity or
+// component does not exist, or if the value is invalid; an invalid value
+// leaves the stored component unchanged.
+//
+// The write path is allocation-free: value lands in the typed column
+// directly, and validation reads the stored component through a pointer so
+// the component is never boxed into an interface.
+func (s *Service) SetComponent[T any](entityID EntityID, value T) error {
 	loc, err := s.location(entityID)
 	if err != nil {
 		return err
@@ -518,18 +523,66 @@ func (s *Service) SetComponent(entityID EntityID, t reflect.Type, value any) err
 		return fmt.Errorf("archetype with ID %d not found", loc.ArchetypeID)
 	}
 
-	if err := validateComponent(value); err != nil {
+	ptr := arch.component[T](loc.Index)
+	if ptr == nil {
+		return fmt.Errorf("component of type %v not found for entity with ID %d", reflect.TypeFor[T](), entityID)
+	}
+	old := *ptr
+	*ptr = value
+	if err := validateComponentRef(ptr); err != nil {
+		*ptr = old
 		return err
 	}
-	if !arch.hasComponent(loc.Index, t) {
-		return fmt.Errorf("component of type %v not found for entity with ID %d", t, entityID)
+	arch.StampChangedT[T](loc.Index, s.tick)
+	return nil
+}
+
+// UpdateT applies fn to the entity's stored component of type T in place,
+// then validates and stamps it. It returns an error if the entity or component
+// does not exist, or if the component fn leaves behind fails validation; a
+// validation failure restores the component's previous value.
+//
+// fn mutates the component directly. Validation runs after fn returns; a
+// validation failure restores the previous value, but a panicking fn leaves
+// its mutations behind. The pointer is only valid for fn's duration, like a
+// typed query row. The path is allocation-free; the component is never boxed
+// into an interface.
+func (s *Service) UpdateT[T any](entityID EntityID, fn func(*T)) error {
+	loc, err := s.location(entityID)
+	if err != nil {
+		return err
 	}
 
-	success := arch.setComponent(loc.Index, t, value)
-	if !success {
-		return fmt.Errorf("failed to set component of type %v for entity with ID %d", t, entityID)
+	arch, ok := s.store.get(loc.ArchetypeID)
+	if !ok {
+		return fmt.Errorf("archetype with ID %d not found", loc.ArchetypeID)
 	}
-	arch.StampChanged(t, loc.Index, s.tick)
+
+	ptr := arch.component[T](loc.Index)
+	if ptr == nil {
+		return fmt.Errorf("component of type %v not found for entity with ID %d", reflect.TypeFor[T](), entityID)
+	}
+	old := *ptr
+	fn(ptr)
+	if err := validateComponentRef(ptr); err != nil {
+		*ptr = old
+		return err
+	}
+	arch.StampChangedT[T](loc.Index, s.tick)
+	return nil
+}
+
+// validateComponentRef validates the component value that ptr points to. The
+// assert stores only the pointer in the interface, so the component is never
+// copied to the heap.
+func validateComponentRef[T any](ptr *T) error {
+	if v, ok := any(ptr).(interface {
+		Validate() error
+	}); ok {
+		if err := v.Validate(); err != nil {
+			return fmt.Errorf("component %v: %w", reflect.TypeFor[T](), err)
+		}
+	}
 	return nil
 }
 

@@ -83,7 +83,7 @@ func TestServiceSetComponentStampsChangedOnly(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	svc.AdvanceTick()
-	if err := svc.SetComponent(1, reflect.TypeFor[TrackedHealth](), TrackedHealth{Value: 2}); err != nil {
+	if err := svc.SetComponent(1, TrackedHealth{Value: 2}); err != nil {
 		t.Fatalf("SetComponent: %v", err)
 	}
 
