@@ -60,11 +60,11 @@ func TestSystem_EnteredSignals(t *testing.T) {
 
 func TestSystem_ContainedCircleContactSignals(t *testing.T) {
 	h := newCollisionHarness(t)
-	circle, err := NewCollider(Circle{Radius: 0.5})
+	circle, err := NewCircleCollider(geom.Circle{Radius: 0.5})
 	if err != nil {
 		t.Fatal(err)
 	}
-	box, err := NewCollider(Box{Min: geom.Vector2{X: -2, Y: -2}, Max: geom.Vector2{X: 2, Y: 2}})
+	box, err := NewRectangleCollider(geom.Rect{Min: geom.Vector2{X: -2, Y: -2}, Max: geom.Vector2{X: 2, Y: 2}})
 	if err != nil {
 		t.Fatal(err)
 	}

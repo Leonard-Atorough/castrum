@@ -7,6 +7,22 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
+// ShapeKind identifies a collider's geometric shape.
+type ShapeKind uint8
+
+const (
+	ShapeInvalid ShapeKind = iota
+	ShapeRectangle
+	ShapeCircle
+)
+
+type shape struct {
+	kind        ShapeKind
+	center      geom.Vector2
+	radius      float64
+	halfExtents geom.Vector2
+}
+
 // Collider defines an entity's collision shape and interaction
 // filter. An entity must also have a Transform to participate in
 // detection. Each fixed tick, the collision system applies the
@@ -14,13 +30,12 @@ import (
 // in the entity's [Contacts].
 //
 // The zero value has no shape and is not valid for spawning. Use
-// [NewCollider] or provide a valid shape, then configure its filter
-// and activation as needed.
+// [NewRectangleCollider] or [NewCircleCollider], then configure its
+// filter and activation as needed. [Collider.Shape] reports the
+// geometry kind, and [Collider.SetRectangle] or [Collider.SetCircle]
+// replaces it.
 type Collider struct {
-	// Shape is the collider's geometry in local space, before the
-	// entity's position and rotation are applied. Supported shapes are
-	// [Box] and [Circle].
-	Shape ColliderShape
+	shape shape
 	// Offset shifts the shape from the entity's local origin, for
 	// hitboxes that are not centered on it.
 	//
@@ -32,14 +47,14 @@ type Collider struct {
 	// 32 layers. The zero value belongs to no layer, so it collides
 	// with nothing.
 	//
-	// [NewCollider] places it on layer 0, and [Layers] builds the
+	// The constructors place it on layer 0, and [Layers] builds the
 	// bitmask from layer numbers.
 	Layers uint32
 	// Mask is the bitmask of layers this collider interacts with:
 	// bit i is layer i. The zero value is an empty mask, which
 	// collides with nothing.
 	//
-	// [NewCollider] opens it to every layer, and [Mask] builds the
+	// The constructors open it to every layer, and [Mask] builds the
 	// bitmask from layer numbers.
 	Mask uint32
 	// Trigger marks contacts involving this collider as triggers.
@@ -51,30 +66,18 @@ type Collider struct {
 // TrackChanges opts Collider into ECS change detection.
 func (c Collider) TrackChanges() {}
 
+// Shape reports the collider's shape, or [ShapeInvalid] for an
+// invalid collider.
+func (c Collider) Shape() ShapeKind {
+	return c.shape.kind
+}
+
 // Validate returns an error if the shape is unsupported or has invalid
 // geometry, or if the offset is non-finite. It rejects rather than normalizes
 // invalid geometry. Any layer and mask bitmasks are valid, including zero.
 func (c Collider) Validate() error {
-	switch shape := c.Shape.(type) {
-	case nil:
-		return fmt.Errorf("collider shape is nil")
-	case Box:
-		rect := geom.Rect{Min: shape.Min, Max: shape.Max}
-		if !rect.IsValid() {
-			return fmt.Errorf("rect shape must have finite, canonical bounds")
-		}
-		if rect.Width() <= 0 || rect.Height() <= 0 {
-			return fmt.Errorf("rect shape must have positive width and height")
-		}
-	case Circle:
-		if !isFinite(shape.Center.X) || !isFinite(shape.Center.Y) {
-			return fmt.Errorf("circle shape must have a finite center")
-		}
-		if !isFinite(shape.Radius) || shape.Radius <= 0 {
-			return fmt.Errorf("circle shape must have a positive radius")
-		}
-	default:
-		return fmt.Errorf("unknown collider shape %T", c.Shape)
+	if err := validateShape(c.shape); err != nil {
+		return err
 	}
 	if !isFinite(c.Offset.X) || !isFinite(c.Offset.Y) {
 		return fmt.Errorf("collider offset must be finite")
@@ -82,13 +85,57 @@ func (c Collider) Validate() error {
 	return nil
 }
 
-// NewCollider returns an active collider on layer 0 that listens to every
+// SetRectangle replaces the collider's shape with a local-space rectangle.
+// On error, the collider is unchanged. When the collider is stored in a
+// world, write it back with the entity's Update or SetComponent API so ECS
+// change detection observes the update.
+func (c *Collider) SetRectangle(rect geom.Rect) error {
+	if c == nil {
+		return fmt.Errorf("collision: cannot set shape on a nil Collider")
+	}
+	next := rectangleShape(rect)
+	if err := validateShape(next); err != nil {
+		return err
+	}
+	c.shape = next
+	return nil
+}
+
+// SetCircle replaces the collider's shape with a local-space circle.
+// On error, the collider is unchanged. When the collider is stored in a
+// world, write it back with the entity's Update or SetComponent API so ECS
+// change detection observes the update.
+func (c *Collider) SetCircle(circle geom.Circle) error {
+	if c == nil {
+		return fmt.Errorf("collision: cannot set shape on a nil Collider")
+	}
+	next := circleShape(circle)
+	if err := validateShape(next); err != nil {
+		return err
+	}
+	c.shape = next
+	return nil
+}
+
+// NewRectangleCollider creates an active rectangle collider on layer 0
+// that listens to every layer. The rectangle is specified in local space.
+func NewRectangleCollider(rect geom.Rect) (Collider, error) {
+	return newCollider(rectangleShape(rect))
+}
+
+// NewCircleCollider creates an active circle collider on layer 0 that
+// listens to every layer. The center is specified in local space.
+func NewCircleCollider(circle geom.Circle) (Collider, error) {
+	return newCollider(circleShape(circle))
+}
+
+// newCollider returns an active collider on layer 0 that listens to every
 // layer. It validates shape before returning; invalid shapes produce an
 // error. Set the fields to customize its filter, offset, trigger behavior,
 // or activation. [Layers] and [Mask] convert layer indexes to bitmasks.
-func NewCollider(shape ColliderShape) (Collider, error) {
+func newCollider(shape shape) (Collider, error) {
 	collider := Collider{
-		Shape:  shape,
+		shape:  shape,
 		Layers: 1,
 		Mask:   math.MaxUint32,
 		Active: true,
@@ -97,6 +144,34 @@ func NewCollider(shape ColliderShape) (Collider, error) {
 		return Collider{}, err
 	}
 	return collider, nil
+}
+
+func validateShape(shape shape) error {
+	switch shape.kind {
+	case ShapeRectangle:
+		if !isFinite(shape.center.X) || !isFinite(shape.center.Y) {
+			return fmt.Errorf("rectangle center must be finite")
+		}
+		if shape.halfExtents.X <= 0 || shape.halfExtents.Y <= 0 {
+			return fmt.Errorf("invalid rectangle")
+		}
+		if !isFinite(shape.halfExtents.X) || !isFinite(shape.halfExtents.Y) {
+			return fmt.Errorf("rectangle halfExtents must be finite")
+		}
+	case ShapeCircle:
+		if !isFinite(shape.center.X) || !isFinite(shape.center.Y) {
+			return fmt.Errorf("circle center must be finite")
+		}
+		if shape.radius <= 0 {
+			return fmt.Errorf("invalid circle")
+		}
+		if !isFinite(shape.radius) {
+			return fmt.Errorf("circle radius must be finite")
+		}
+	default:
+		return fmt.Errorf("unknown collider shape kind %d", shape.kind)
+	}
+	return nil
 }
 
 // CanCollideWith reports whether the layer/mask configuration allows
@@ -135,34 +210,21 @@ func layersToMask(name string, layers []int) (uint32, error) {
 	return mask, nil
 }
 
-// ColliderShape is local-space geometry accepted by a [Collider]. The package
-// provides [Box] and [Circle]; the interface is sealed to these built-in
-// shapes.
-type ColliderShape interface {
-	isColliderShape()
+func rectangleShape(rect geom.Rect) shape {
+	return shape{
+		kind:        ShapeRectangle,
+		center:      rect.Center(),
+		halfExtents: rect.Extents(),
+	}
 }
 
-// Box is an axis-aligned rectangle in collider-local space. Both corners must
-// be finite, and Min must be strictly below Max on both axes.
-// [Collider.Validate] rejects invalid bounds rather than normalizing them.
-type Box struct {
-	// Min is the rectangle's minimum local-space corner.
-	Min geom.Vector2
-	// Max is the rectangle's maximum local-space corner.
-	Max geom.Vector2
+func circleShape(circle geom.Circle) shape {
+	return shape{
+		kind:   ShapeCircle,
+		center: circle.Center,
+		radius: circle.Radius,
+	}
 }
-
-// Circle is a circle in collider-local space. Its center must be finite and
-// its radius finite and positive; [Collider.Validate] rejects invalid values.
-type Circle struct {
-	// Center is the circle's center in collider-local space.
-	Center geom.Vector2
-	// Radius is the circle's radius.
-	Radius float64
-}
-
-func (Box) isColliderShape()    {}
-func (Circle) isColliderShape() {}
 
 func isFinite(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0)

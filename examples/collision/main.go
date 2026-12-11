@@ -109,8 +109,8 @@ func run() error {
 		return err
 	}
 
-	// NewCollider defaults to layer 0 and listens to every layer.
-	playerCollider, err := collision.NewCollider(collision.Circle{Radius: playerRadius})
+	// Collider constructors default to layer 0 and listen to every layer.
+	playerCollider, err := collision.NewCircleCollider(geom.Circle{Radius: playerRadius})
 	if err != nil {
 		return err
 	}
@@ -156,7 +156,7 @@ func run() error {
 	// Pickups use triggers to distinguish their contacts from solid contacts.
 	pickups := make([]core.Entity, pickupCount)
 	for i := range pickups {
-		collider, err := collision.NewCollider(collision.Circle{Radius: pickupRadius})
+		collider, err := collision.NewCircleCollider(geom.Circle{Radius: pickupRadius})
 		if err != nil {
 			return err
 		}
@@ -297,7 +297,7 @@ func pickupSystem(player core.Entity, pickups []core.Entity, score *int, panel *
 }
 
 func spawnRect(world *core.World, position, min, max geom.Vector2, fill *color.RGBA, layer int, extra ...any) (core.Entity, error) {
-	collider, err := collision.NewCollider(collision.Box{Min: min, Max: max})
+	collider, err := collision.NewRectangleCollider(geom.RectFromMinMax(min, max))
 	if err != nil {
 		return core.Entity{}, err
 	}

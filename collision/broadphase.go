@@ -70,7 +70,7 @@ func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, erro
 			continue
 		}
 		transform := *row.B
-		shape := transformShape(collider.Shape, collider.Offset, transform)
+		shape := transformShape(collider.shape, collider.Offset, transform)
 		if shape.shape == nil || !shape.bounds.IsValid() {
 			b.query.Rewind()
 			return nil, fmt.Errorf("collision: entity %d has no usable collider shape", id)

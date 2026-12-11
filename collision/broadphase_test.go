@@ -10,7 +10,7 @@ import (
 
 func TestBroadphaseSyncIsTransactional(t *testing.T) {
 	h := newCollisionHarness(t)
-	collider, err := NewCollider(Circle{Radius: 1})
+	collider, err := NewCircleCollider(geom.Circle{Radius: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func pointSegment(point geom.Vector2) geom.Segment {
 
 func TestBroadphaseIndexesLargeCollider(t *testing.T) {
 	h := newCollisionHarness(t)
-	collider, err := NewCollider(Box{
+	collider, err := NewRectangleCollider(geom.Rect{
 		Min: geom.Vector2{X: -5e5, Y: -5e5},
 		Max: geom.Vector2{X: 5e5, Y: 5e5},
 	})

@@ -34,40 +34,40 @@ type transformedShape struct {
 
 // transformShape applies the collider's local-space offset, then the
 // transform's rotation and position. Scale is intentionally ignored.
-func transformShape(shape ColliderShape, offset geom.Vector2, transform core.Transform) transformedShape {
-	switch local := shape.(type) {
-	case Box:
-		ox, oy := offset.X, offset.Y
+func transformShape(shape shape, offset geom.Vector2, transform core.Transform) transformedShape {
+	switch shape.kind {
+	case ShapeRectangle:
+		center := shape.center.Add(offset)
+		worldCenter := transformPoint(center, transform)
+		half := shape.halfExtents
+
 		corners := [4]geom.Vector2{
-			{X: local.Min.X + ox, Y: local.Min.Y + oy},
-			{X: local.Max.X + ox, Y: local.Min.Y + oy},
-			{X: local.Max.X + ox, Y: local.Max.Y + oy},
-			{X: local.Min.X + ox, Y: local.Max.Y + oy},
+			{X: center.X - half.X, Y: center.Y - half.Y},
+			{X: center.X + half.X, Y: center.Y - half.Y},
+			{X: center.X + half.X, Y: center.Y + half.Y},
+			{X: center.X - half.X, Y: center.Y + half.Y},
 		}
 		world := transformCorners(corners, transform)
-		center := transformPoint(geom.Vector2{
-			X: (local.Min.X+local.Max.X)/2 + ox,
-			Y: (local.Min.Y+local.Max.Y)/2 + oy,
-		}, transform)
+
+		sin, cos := math.Sincos(transform.Rotation)
 		return transformedShape{
 			shape: orientedRect{
-				center:      center,
-				halfExtents: geom.Vector2{X: math.Abs(local.Max.X-local.Min.X) / 2, Y: math.Abs(local.Max.Y-local.Min.Y) / 2},
+				center:      worldCenter,
+				halfExtents: half,
 				axes: [2]geom.Vector2{
-					{X: math.Cos(transform.Rotation), Y: math.Sin(transform.Rotation)},
-					{X: -math.Sin(transform.Rotation), Y: math.Cos(transform.Rotation)},
+					{X: cos, Y: sin},
+					{X: -sin, Y: cos},
 				},
 			},
 			bounds: boundsOf(world[:]),
 		}
-	case Circle:
-		center := transformPoint(geom.Vector2{
-			X: local.Center.X + offset.X,
-			Y: local.Center.Y + offset.Y,
-		}, transform)
+	case ShapeCircle:
+		center := shape.center.Add(offset)
+		worldCenter := transformPoint(center, transform)
+		diameter := shape.radius * 2
 		return transformedShape{
-			shape:  worldCircle{center: center, radius: local.Radius},
-			bounds: geom.RectFromCenterSize(center, geom.Vector2{X: local.Radius * 2, Y: local.Radius * 2}),
+			shape:  worldCircle{center: worldCenter, radius: shape.radius},
+			bounds: geom.RectFromCenterSize(worldCenter, geom.Vector2{X: diameter, Y: diameter}),
 		}
 	default:
 		return transformedShape{}

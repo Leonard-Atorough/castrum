@@ -527,7 +527,7 @@ func fireSystem(machine *state.Machine[mode], turret core.Entity) core.SystemFun
 }
 
 func newCollider(radius float64, layer int, mask ...int) (collision.Collider, error) {
-	collider, err := collision.NewCollider(collision.Circle{Radius: radius})
+	collider, err := collision.NewCircleCollider(geom.Circle{Radius: radius})
 	if err != nil {
 		return collision.Collider{}, err
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 func TestTransformShape_RectRotationBuildsConservativeBounds(t *testing.T) {
-	shape := Box{Min: geom.Vector2{X: -2, Y: -1}, Max: geom.Vector2{X: 2, Y: 1}}
+	shape := rectangleShape(geom.Rect{Min: geom.Vector2{X: -2, Y: -1}, Max: geom.Vector2{X: 2, Y: 1}})
 
 	rotated90 := transformShape(shape, geom.Vector2{}, core.Transform{Rotation: math.Pi / 2})
 	if got := rotated90.bounds.Width(); math.Abs(got-2) > 1e-9 {
@@ -31,7 +31,7 @@ func TestTransformShape_RectRotationBuildsConservativeBounds(t *testing.T) {
 }
 
 func TestTransformShape_PreservesLocalOffsetThroughRotation(t *testing.T) {
-	shape := Circle{Center: geom.Vector2{X: 2, Y: 0}, Radius: 1}
+	shape := circleShape(geom.Circle{Center: geom.Vector2{X: 2, Y: 0}, Radius: 1})
 	transformed := transformShape(shape, geom.Vector2{}, core.Transform{
 		Position: geom.Vector2{X: 10, Y: 5},
 		Rotation: math.Pi / 2,
@@ -47,7 +47,7 @@ func TestTransformShape_PreservesLocalOffsetThroughRotation(t *testing.T) {
 }
 
 func TestTransformShape_AppliesColliderOffsetBeforeRotation(t *testing.T) {
-	transformed := transformShape(Circle{Radius: 1}, geom.Vector2{X: 3, Y: 0}, core.Transform{
+	transformed := transformShape(circleShape(geom.Circle{Radius: 1}), geom.Vector2{X: 3, Y: 0}, core.Transform{
 		Position: geom.Vector2{X: 1, Y: 1},
 		Rotation: math.Pi / 2,
 	})
@@ -59,10 +59,15 @@ func TestTransformShape_AppliesColliderOffsetBeforeRotation(t *testing.T) {
 	if math.Abs(circle.center.X-1) > 1e-9 || math.Abs(circle.center.Y-4) > 1e-9 {
 		t.Errorf("offset circle center = %v, want (1, 4)", circle.center)
 	}
+	wantBounds := geom.RectFromCenterSize(geom.Vector2{X: 1, Y: 4}, geom.Vector2{X: 2, Y: 2})
+	if transformed.bounds.Min.Distance(wantBounds.Min) > 1e-9 ||
+		transformed.bounds.Max.Distance(wantBounds.Max) > 1e-9 {
+		t.Errorf("offset circle bounds = %v, want %v", transformed.bounds, wantBounds)
+	}
 }
 
 func TestTransformShape_CircleIgnoresScale(t *testing.T) {
-	transformed := transformShape(Circle{Radius: 2}, geom.Vector2{}, core.Transform{
+	transformed := transformShape(circleShape(geom.Circle{Radius: 2}), geom.Vector2{}, core.Transform{
 		Scale: geom.Vector2{X: 2, Y: 3},
 	})
 
@@ -235,7 +240,7 @@ func TestSegmentRectHit(t *testing.T) {
 			},
 			rect: func() orientedRect {
 				shape := transformShape(
-					Box{Min: geom.Vector2{X: -2, Y: -1}, Max: geom.Vector2{X: 2, Y: 1}},
+					rectangleShape(geom.Rect{Min: geom.Vector2{X: -2, Y: -1}, Max: geom.Vector2{X: 2, Y: 1}}),
 					geom.Vector2{},
 					core.Transform{Rotation: math.Pi / 2},
 				)
@@ -271,7 +276,7 @@ func TestSegmentRectHit(t *testing.T) {
 }
 
 func TestContactBetween_RotatedRectanglesUseOrientedGeometry(t *testing.T) {
-	shape := Box{Min: geom.Vector2{X: -2, Y: -0.5}, Max: geom.Vector2{X: 2, Y: 0.5}}
+	shape := rectangleShape(geom.Rect{Min: geom.Vector2{X: -2, Y: -0.5}, Max: geom.Vector2{X: 2, Y: 0.5}})
 	verticalA := transformShape(shape, geom.Vector2{}, core.Transform{Rotation: math.Pi / 2})
 	verticalB := transformShape(shape, geom.Vector2{}, core.Transform{
 		Position: geom.Vector2{Y: 3.5},
@@ -284,8 +289,8 @@ func TestContactBetween_RotatedRectanglesUseOrientedGeometry(t *testing.T) {
 }
 
 func TestContactBetween_CircleCircleNormalPointsFirstToSecond(t *testing.T) {
-	a := transformShape(Circle{Radius: 2}, geom.Vector2{}, core.Transform{})
-	b := transformShape(Circle{Radius: 2}, geom.Vector2{}, core.Transform{Position: geom.Vector2{X: 3, Y: 0}})
+	a := transformShape(circleShape(geom.Circle{Radius: 2}), geom.Vector2{}, core.Transform{})
+	b := transformShape(circleShape(geom.Circle{Radius: 2}), geom.Vector2{}, core.Transform{Position: geom.Vector2{X: 3, Y: 0}})
 
 	hit := contactBetween(a.shape, b.shape)
 	if !hit.collided {
@@ -306,8 +311,8 @@ func TestContactBetween_CircleCircleNormalPointsFirstToSecond(t *testing.T) {
 }
 
 func TestContactBetween_CircleRectNormalPointsFirstToSecond(t *testing.T) {
-	circle := transformShape(Circle{Center: geom.Vector2{X: 5, Y: 0}, Radius: 1}, geom.Vector2{}, core.Transform{})
-	rect := transformShape(Box{Min: geom.Vector2{X: 2, Y: -1}, Max: geom.Vector2{X: 4, Y: 1}}, geom.Vector2{}, core.Transform{})
+	circle := transformShape(circleShape(geom.Circle{Center: geom.Vector2{X: 5, Y: 0}, Radius: 1}), geom.Vector2{}, core.Transform{})
+	rect := transformShape(rectangleShape(geom.Rect{Min: geom.Vector2{X: 2, Y: -1}, Max: geom.Vector2{X: 4, Y: 1}}), geom.Vector2{}, core.Transform{})
 
 	// The circle touches the rect's edge: distance from (5,0) to the
 	// rect equals the radius, and touching counts.
@@ -335,11 +340,11 @@ func TestContactBetween_CircleRectNormalPointsFirstToSecond(t *testing.T) {
 // A circle contained in a rect reports the full depth to separate -
 // boundary distance plus the radius - with separation toward the nearest face.
 func TestContactBetween_ContainedCircleDepth(t *testing.T) {
-	rect := transformShape(Box{Min: geom.Vector2{X: -2, Y: -2}, Max: geom.Vector2{X: 2, Y: 2}}, geom.Vector2{}, core.Transform{})
+	rect := transformShape(rectangleShape(geom.Rect{Min: geom.Vector2{X: -2, Y: -2}, Max: geom.Vector2{X: 2, Y: 2}}), geom.Vector2{}, core.Transform{})
 
 	// Center one unit right of the rect's center: the nearest face is
 	// the right wall, one unit away.
-	contained := transformShape(Circle{Center: geom.Vector2{X: 1, Y: 0}, Radius: 0.5}, geom.Vector2{}, core.Transform{})
+	contained := transformShape(circleShape(geom.Circle{Center: geom.Vector2{X: 1, Y: 0}, Radius: 0.5}), geom.Vector2{}, core.Transform{})
 	hit := contactBetween(contained.shape, rect.shape)
 	if !hit.collided {
 		t.Fatal("contained circle should collide")
@@ -356,7 +361,7 @@ func TestContactBetween_ContainedCircleDepth(t *testing.T) {
 
 	// A center exactly on the boundary is the depth-zero case of the
 	// same rule: the penetration is the radius alone.
-	onEdge := transformShape(Circle{Center: geom.Vector2{X: 2, Y: 0}, Radius: 0.5}, geom.Vector2{}, core.Transform{})
+	onEdge := transformShape(circleShape(geom.Circle{Center: geom.Vector2{X: 2, Y: 0}, Radius: 0.5}), geom.Vector2{}, core.Transform{})
 	hit = contactBetween(onEdge.shape, rect.shape)
 	if !hit.collided {
 		t.Fatal("circle centered on the rect's edge should collide")
@@ -372,7 +377,7 @@ func TestContactBetween_CircleBoxFaceInvariants(t *testing.T) {
 			for _, offset := range []float64{0.01, 0, -0.01} {
 				t.Run(fmt.Sprintf("rotation=%g/face=%v/offset=%g", rotation, face, offset), func(t *testing.T) {
 					rect := transformShape(
-						Box{Min: geom.Vector2{X: -2, Y: -2}, Max: geom.Vector2{X: 2, Y: 2}},
+						rectangleShape(geom.Rect{Min: geom.Vector2{X: -2, Y: -2}, Max: geom.Vector2{X: 2, Y: 2}}),
 						geom.Vector2{}, core.Transform{Rotation: rotation},
 					).shape.(orientedRect)
 					outward := face.Rotate(rotation)
