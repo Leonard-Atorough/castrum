@@ -60,7 +60,7 @@ func (e Entity) SetComponent[T any](w *World, value T) error {
 	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
 		return fmt.Errorf("castrum: SetComponent: component %v is a pointer", reflect.TypeFor[T]())
 	}
-	return w.archetypes.SetComponent[T](e.id, value)
+	return w.archetypes.SetComponent(e.id, value)
 }
 
 // Update applies fn to the entity's stored component of type T in place, then
@@ -75,7 +75,7 @@ func (e Entity) Update[T any](w *World, fn func(*T)) error {
 	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
 		return fmt.Errorf("castrum: Update: component %v is a pointer", reflect.TypeFor[T]())
 	}
-	if err := w.archetypes.UpdateT[T](e.id, fn); err != nil {
+	if err := w.archetypes.UpdateT(e.id, fn); err != nil {
 		return fmt.Errorf("castrum: entity %d: %w", e.id, err)
 	}
 	return nil

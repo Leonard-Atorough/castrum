@@ -529,7 +529,7 @@ func (s *Service) SetComponent[T any](entityID EntityID, value T) error {
 	}
 	old := *ptr
 	*ptr = value
-	if err := validateComponentRef[T](ptr); err != nil {
+	if err := validateComponentRef(ptr); err != nil {
 		*ptr = old
 		return err
 	}
@@ -542,10 +542,11 @@ func (s *Service) SetComponent[T any](entityID EntityID, value T) error {
 // does not exist, or if the component fn leaves behind fails validation; a
 // validation failure restores the component's previous value.
 //
-// fn mutates the component directly: the engine never observes a partially
-// applied fn, but a panicking fn leaves its mutations behind. The pointer is
-// only valid for fn's duration, like a typed query row. The path is
-// allocation-free; the component is never boxed into an interface.
+// fn mutates the component directly. Validation runs after fn returns; a
+// validation failure restores the previous value, but a panicking fn leaves
+// its mutations behind. The pointer is only valid for fn's duration, like a
+// typed query row. The path is allocation-free; the component is never boxed
+// into an interface.
 func (s *Service) UpdateT[T any](entityID EntityID, fn func(*T)) error {
 	loc, err := s.location(entityID)
 	if err != nil {
@@ -563,7 +564,7 @@ func (s *Service) UpdateT[T any](entityID EntityID, fn func(*T)) error {
 	}
 	old := *ptr
 	fn(ptr)
-	if err := validateComponentRef[T](ptr); err != nil {
+	if err := validateComponentRef(ptr); err != nil {
 		*ptr = old
 		return err
 	}
