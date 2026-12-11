@@ -318,9 +318,7 @@ func TestSystem_GeometryAndFilterChanges(t *testing.T) {
 		{name: "layers", change: func(c *Collider, _ *core.Transform) error { c.Layers = 0; return nil }},
 		{name: "trigger", hit: true, change: func(c *Collider, _ *core.Transform) error { c.Trigger = true; return nil }},
 		{
-			name:        "ignored scale and transform offset",
-			hit:         true,
-			sameContact: true,
+			name: "scale and transform offset apply",
 			change: func(_ *Collider, tr *core.Transform) error {
 				tr.Scale = geom.Vector2{X: 10, Y: 0.1}
 				tr.Offset.X = 100

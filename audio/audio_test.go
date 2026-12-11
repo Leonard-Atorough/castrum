@@ -53,9 +53,10 @@ type harness struct {
 	mixer      *Mixer
 	listener   *Listener
 	controller *fakeController
-	ctx        *core.Context
-	system     core.SystemFunc
-	syncStart  int
+	ctx          *core.Context
+	system       core.SystemFunc
+	globalSystem core.SystemFunc
+	syncStart    int
 }
 
 func newAudioHarness(t *testing.T) *harness {
@@ -87,8 +88,9 @@ func newAudioHarnessWithWorld(t *testing.T, world *core.World) *harness {
 		hub:        hub,
 		mixer:      mixer,
 		controller: controller,
-		ctx:        &core.Context{World: world},
-		system:     NewAudioSystem(controller),
+		ctx:          &core.Context{World: world},
+		system:       NewAudioSystem(controller),
+		globalSystem: core.UpdateGlobalTransformSystem(),
 	}
 }
 
@@ -108,6 +110,9 @@ func (h *harness) spawn(source Source, settings Settings) core.Entity {
 func (h *harness) step() error {
 	h.t.Helper()
 	h.syncStart = len(h.controller.syncs)
+	if err := h.globalSystem(h.ctx); err != nil {
+		return err
+	}
 	return h.system(h.ctx)
 }
 

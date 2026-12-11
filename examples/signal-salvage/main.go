@@ -219,6 +219,7 @@ func addRoundSystems(
 			t.Position = t.Position.Add(direction.Mul(playerSpeed * ctx.DeltaTime.Seconds()))
 			t.Position.X = math.Max(42, math.Min(screenWidth-42, t.Position.X))
 			t.Position.Y = math.Max(104, math.Min(screenHeight-42, t.Position.Y))
+			row.MarkChanged()
 		}
 		return nil
 	}).InGroup(roundGroup)
@@ -229,6 +230,7 @@ func addRoundSystems(
 				X: screenWidth/2 + math.Cos(row.B.phase)*235,
 				Y: 275 + math.Sin(row.B.phase*1.7)*115,
 			}
+			row.MarkChanged()
 		}
 		return nil
 	}).InGroup(roundGroup)

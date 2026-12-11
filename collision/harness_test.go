@@ -11,17 +11,18 @@ type collisionharness struct {
 	world           *core.World
 	ctx             *core.Context
 	collisionSystem core.SystemFunc
+	globalSystem    core.SystemFunc
 }
 
 func newCollisionHarness(t *testing.T) *collisionharness {
 	t.Helper()
 	world := newCollisionWorld(t)
 	ctx := &core.Context{World: world, Tick: 0}
-	system := NewSystem()
 	return &collisionharness{
 		world:           world,
 		ctx:             ctx,
-		collisionSystem: system,
+		collisionSystem: NewSystem(),
+		globalSystem:    core.UpdateGlobalTransformSystem(),
 	}
 }
 
@@ -30,6 +31,9 @@ func (h *collisionharness) step(beforeResolve func()) error {
 	h.ctx.Tick++
 	if beforeResolve != nil {
 		beforeResolve()
+	}
+	if err := h.globalSystem(h.ctx); err != nil {
+		return err
 	}
 	return h.collisionSystem(h.ctx)
 }

@@ -106,6 +106,7 @@ func newGame() (*demo, error) {
 			if comps.A.Position.X > 1300 {
 				comps.A.Position.X = -120
 			}
+			comps.MarkChanged()
 		}
 		return nil
 	})

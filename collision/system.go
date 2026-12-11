@@ -47,8 +47,8 @@ func canonicalPair(x, y core.EntityID) pairKey {
 // provide [Queries] and a [signal.Hub] to the world.
 //
 // The system attaches [Contacts] to entities with both a [Collider] and a
-// [core.Transform], applies position and rotation but not scale, and retains
-// existing pairs long enough to report when a contact ends.
+// [core.WorldTransform], applies the full world transform including scale, and
+// retains existing pairs long enough to report when a contact ends.
 func NewSystem() core.SystemFunc {
 	return newSystem().Update
 }
@@ -65,7 +65,7 @@ func newSystem() *system {
 // system owns contact detection state. The [Queries] resource owns the
 // broadphase shared with on-demand spatial queries.
 type system struct {
-	ensure         *core.Query2[Collider, core.Transform]
+	ensure         *core.Query2[Collider, core.WorldTransform]
 	orphanNoTransf *core.Query2[Contacts, Collider]
 	orphanNoColl   *core.Query1[Contacts]
 
@@ -84,8 +84,8 @@ type system struct {
 // and write each entity's Contacts.
 func (s *system) Update(ctx *core.Context) error {
 	if s.ensure == nil {
-		s.ensure = core.NewQuery2[Collider, core.Transform](ctx.World).Exclude[Contacts]()
-		s.orphanNoTransf = core.NewQuery2[Contacts, Collider](ctx.World).Exclude[core.Transform]()
+		s.ensure = core.NewQuery2[Collider, core.WorldTransform](ctx.World).Exclude[Contacts]()
+		s.orphanNoTransf = core.NewQuery2[Contacts, Collider](ctx.World).Exclude[core.WorldTransform]()
 		s.orphanNoColl = core.NewQuery1[Contacts](ctx.World).Exclude[Collider]()
 	}
 	if s.hub == nil {

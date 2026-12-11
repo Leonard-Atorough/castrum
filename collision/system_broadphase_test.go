@@ -126,7 +126,7 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 				}
 			}
 			if allocs := testing.AllocsPerRun(20, func() {
-				if err := h.step(nil); err != nil {
+				if err := h.collisionSystem(h.ctx); err != nil {
 					t.Fatal(err)
 				}
 			}); allocs != 0 {
@@ -200,14 +200,14 @@ func TestSystem_MatchesFullPairDetection(t *testing.T) {
 		})
 		for _, a := range entities {
 			ac, _ := a.Component[Collider](h.world)
-			at, _ := a.Component[core.Transform](h.world)
+			at, _ := a.Component[core.WorldTransform](h.world)
 			var want []Contact
 			for _, b := range entities {
 				bc, _ := b.Component[Collider](h.world)
 				if a == b || !ac.Active || !bc.Active || !ac.CanCollideWith(bc) {
 					continue
 				}
-				bt, _ := b.Component[core.Transform](h.world)
+				bt, _ := b.Component[core.WorldTransform](h.world)
 				ashape, _ := transformShape(ac.shape, ac.Offset, at)
 				bshape, _ := transformShape(bc.shape, bc.Offset, bt)
 				var hit contact

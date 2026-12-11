@@ -115,7 +115,7 @@ type Settings struct {
 	// from -1 to 1.
 	Balance float64 `json:"balance"`
 	// Spatial enables listener-relative volume and balance. It requires a
-	// [Listener] resource; an enabled listener also requires a [core.Transform]
+	// [Listener] resource; an enabled listener also requires a [core.WorldTransform]
 	// on the player entity.
 	Spatial bool `json:"spatial"`
 	// Attenuation names the geom ease that maps normalized distance to
