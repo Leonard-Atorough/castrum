@@ -125,7 +125,7 @@ func TestRendererTextureSources(t *testing.T) {
 	for _, rect := range []image.Rectangle{{}, image.Rect(0, 0, 2, 2)} {
 		item := render.TextureItem{
 			Texture: "tex.png", Rect: rect, Opacity: 1,
-			Transform: render.ItemTransform{Scale: geom.Vector2{X: 1, Y: 1}},
+			Transformation: geom.NewTransformation2D(geom.Vector2{}, 0, geom.Vector2{X: 1, Y: 1}),
 		}
 		if err := renderer.drawTexture(target, geom.Identity(), item); err != nil {
 			t.Fatalf("draw rect %v: %v", rect, err)

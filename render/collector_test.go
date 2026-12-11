@@ -426,8 +426,8 @@ func TestCollectInterpolation(t *testing.T) {
 		core.Transform{Position: geom.Vector2{X: 10, Y: 6}, Scale: geom.Vector2{X: 3, Y: 2}, Rotation: 1},
 		core.PrevTransform{Position: geom.Vector2{X: -10, Y: 2}, Scale: geom.Vector2{X: 1, Y: 4}, Rotation: -1})
 	frame, _ := s.collect(0.5)
-	want := ItemTransform{Pos: geom.Vector2{Y: 4}, Scale: geom.Vector2{X: 2, Y: 3}}
-	if len(frame.Textures) != 1 || frame.Textures[0].Transform != want || frame.Order[0].WorldY != 4 {
+	want := geom.NewTransformation2D(geom.Vector2{Y: 4}, 0, geom.Vector2{X: 2, Y: 3})
+	if len(frame.Textures) != 1 || frame.Textures[0].Transformation != want || frame.Order[0].WorldY != 4 {
 		t.Fatalf("interpolated frame = %+v, want transform %+v", frame, want)
 	}
 }

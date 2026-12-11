@@ -33,6 +33,19 @@ func RectFromMinMax(min, max Vector2) Rect {
 	}
 }
 
+func RectFromPoints(points ...Vector2) Rect {
+	if len(points) == 0 {
+		return Rect{}
+	}
+	min := points[0]
+	max := points[0]
+	for _, p := range points[1:] {
+		min = min.Min(p)
+		max = max.Max(p)
+	}
+	return Rect{Min: min, Max: max}
+}
+
 // Center returns the midpoint between the rectangle's corners.
 func (r Rect) Center() Vector2 {
 	return Vector2{

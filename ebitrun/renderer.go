@@ -56,17 +56,17 @@ func (r *EngineRenderer) Render(frame *render.Frame, camera render.Camera, targe
 			err = r.drawText(screen.Image, view, frame.Texts[key.Index])
 		case render.BucketRectangle:
 			item := frame.Rectangles[key.Index]
-			transform := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale).Concat(view)
+			transform := item.Transformation.Concat(view)
 			path := rectangleScreenPath(item.Size, transform)
 			fillOrStroke(screen.Image, &path, item.Style.Color, item.Style.Outline, item.Style.StrokeWidth*zoom)
 		case render.BucketEllipse:
 			item := frame.Ellipses[key.Index]
-			transform := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale).Concat(view)
+			transform := item.Transformation.Concat(view)
 			path := ellipseScreenPath(item.Radii, transform)
 			fillOrStroke(screen.Image, &path, item.Style.Color, item.Style.Outline, item.Style.StrokeWidth*zoom)
 		case render.BucketLine:
 			item := frame.Lines[key.Index]
-			transform := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale).Concat(view)
+			transform := item.Transformation.Concat(view)
 			from, to := transform.MapPoint(item.From), transform.MapPoint(item.To)
 			vector.StrokeLine(screen.Image, float32(from.X), float32(from.Y),
 				float32(to.X), float32(to.Y), float32(item.Style.StrokeWidth*zoom), item.Style.Color, true)
@@ -108,7 +108,7 @@ func (r *EngineRenderer) drawTexture(target *ebiten.Image, view geom.Transformat
 	}
 
 	// model: image-local → world. Flips mirror the axes around the center.
-	model := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale)
+	model := item.Transformation
 	if item.FlipH {
 		model.A = model.A.Neg()
 	}
@@ -130,7 +130,7 @@ func (r *EngineRenderer) drawText(target *ebiten.Image, view geom.Transformation
 		return err
 	}
 
-	model := geom.NewTransformation2D(item.Transform.Pos, item.Transform.Rot, item.Transform.Scale)
+	model := item.Transformation
 	for _, line := range item.Lines {
 		screen := pureTranslation(line.Offset).Concat(model).Concat(view)
 		op := &text.DrawOptions{GeoM: GeoM(screen)}

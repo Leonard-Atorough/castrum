@@ -138,17 +138,17 @@ func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
 			return fmt.Errorf("castrum: render: Collector.collectImage: collect: texture %q: %w", spr.Asset, err)
 		}
 
-		if !visible(t, geom.Vector2{X: size.X * t.Scale.X, Y: size.Y * t.Scale.Y}, cull) {
+		if !visible(t, size, cull) {
 			continue
 		}
 
 		idx := len(c.frame.Textures)
 		c.frame.Textures = append(c.frame.Textures, TextureItem{
-			Transform: t, Tint: textureTint(spr.Style.Color), Opacity: 1, Texture: id, Rect: rect,
+			Transformation: t, Tint: textureTint(spr.Style.Color), Opacity: 1, Texture: id, Rect: rect,
 			FlipH: spr.Style.FlipH, FlipV: spr.Style.FlipV,
 		})
 		c.frame.Order = append(c.frame.Order, OrderKey{
-			Layer: spr.Style.Layer, SortOrder: spr.Style.SortOrder, WorldY: t.Pos.Y,
+			Layer: spr.Style.Layer, SortOrder: spr.Style.SortOrder, WorldY: t.T.Y,
 			Bucket: BucketTexture, Index: uint32(idx),
 		})
 	}
@@ -163,19 +163,17 @@ func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 		}
 
 		t := interpolated(prev, tr, alpha)
-		size := layout.Bounds.Size().MulV(t.Scale)
-		offset := layout.Bounds.Center().MulV(t.Scale)
-		if !visibleShape(t, size, offset, 0, cull) {
+		if !visibleShape(t, layout.Bounds.Size(), layout.Bounds.Center(), 0, cull) {
 			continue
 		}
 
 		idx := len(c.frame.Texts)
 		c.frame.Texts = append(c.frame.Texts, TextItem{
-			Transform: t, Lines: slices.Clone(layout.Lines), Color: styleTint(src.Style.Color, color.White),
+			Transformation: t, Lines: slices.Clone(layout.Lines), Color: styleTint(src.Style.Color, color.White),
 			Bounds: layout.Bounds, Size: src.Size, Font: src.ResolvedFont(),
 		})
 		c.frame.Order = append(c.frame.Order, OrderKey{
-			Layer: src.Style.Layer, SortOrder: src.Style.SortOrder, WorldY: t.Pos.Y,
+			Layer: src.Style.Layer, SortOrder: src.Style.SortOrder, WorldY: t.T.Y,
 			Bucket: BucketText, Index: uint32(idx),
 		})
 	}
@@ -186,42 +184,38 @@ func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 	for _, row := range c.rectangles.Execute() {
 		rect := *row.A
 		t := interpolated(*row.C, *row.B, alpha)
-		size := geom.Vector2{X: rect.Size.X * t.Scale.X, Y: rect.Size.Y * t.Scale.Y}
-		if !visibleShape(t, size, geom.Vector2{}, shapeExpand(rect.Style, false), cull) {
+		if !visibleShape(t, rect.Size, geom.Vector2{}, shapeExpand(rect.Style, false), cull) {
 			continue
 		}
 		idx := len(c.frame.Rectangles)
 		c.frame.Rectangles = append(c.frame.Rectangles, RectangleItem{
-			Transform: t, Size: rect.Size, Style: snapshotShapeStyle(rect.Style),
+			Transformation: t, Size: rect.Size, Style: snapshotShapeStyle(rect.Style),
 		})
 		c.frame.Order = append(c.frame.Order, shapeOrder(rect.Style, t, BucketRectangle, idx))
 	}
 	for _, row := range c.ellipses.Execute() {
 		ellipse := *row.A
 		t := interpolated(*row.C, *row.B, alpha)
-		size := geom.Vector2{X: 2 * ellipse.Radii.X * t.Scale.X, Y: 2 * ellipse.Radii.Y * t.Scale.Y}
+		size := geom.Vector2{X: 2 * ellipse.Radii.X, Y: 2 * ellipse.Radii.Y}
 		if !visibleShape(t, size, geom.Vector2{}, shapeExpand(ellipse.Style, false), cull) {
 			continue
 		}
 		idx := len(c.frame.Ellipses)
 		c.frame.Ellipses = append(c.frame.Ellipses, EllipseItem{
-			Transform: t, Radii: ellipse.Radii, Style: snapshotShapeStyle(ellipse.Style),
+			Transformation: t, Radii: ellipse.Radii, Style: snapshotShapeStyle(ellipse.Style),
 		})
 		c.frame.Order = append(c.frame.Order, shapeOrder(ellipse.Style, t, BucketEllipse, idx))
 	}
 	for _, row := range c.lines.Execute() {
 		line := *row.A
 		t := interpolated(*row.C, *row.B, alpha)
-		bounds := geom.Segment{
-			Start: geom.Vector2{X: line.From.X * t.Scale.X, Y: line.From.Y * t.Scale.Y},
-			End:   geom.Vector2{X: line.To.X * t.Scale.X, Y: line.To.Y * t.Scale.Y},
-		}.BoundingBox()
+		bounds := geom.Segment{Start: line.From, End: line.To}.BoundingBox()
 		if !visibleShape(t, bounds.Size(), bounds.Center(), shapeExpand(line.Style, true), cull) {
 			continue
 		}
 		idx := len(c.frame.Lines)
 		c.frame.Lines = append(c.frame.Lines, LineItem{
-			Transform: t, From: line.From, To: line.To, Style: snapshotShapeStyle(line.Style),
+			Transformation: t, From: line.From, To: line.To, Style: snapshotShapeStyle(line.Style),
 		})
 		c.frame.Order = append(c.frame.Order, shapeOrder(line.Style, t, BucketLine, idx))
 	}
@@ -252,17 +246,16 @@ func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha flo
 				return fmt.Errorf("castrum: render: Collector.collectAnimator: collect: animator: entity %d: %w", e.ID(), err)
 			}
 
-			if !visible(t, geom.Vector2{X: size.X * t.Scale.X, Y: size.Y * t.Scale.Y}, cull) {
+			if !visible(t, size, cull) {
 				continue
 			}
-
 			idx := len(c.frame.Textures)
 			c.frame.Textures = append(c.frame.Textures, TextureItem{
-				Transform: t, Tint: textureTint(style.Color), Opacity: f.Weight, Texture: id, Rect: rect,
+				Transformation: t, Tint: textureTint(style.Color), Opacity: f.Weight, Texture: id, Rect: rect,
 				FlipH: style.FlipH, FlipV: style.FlipV,
 			})
 			c.frame.Order = append(c.frame.Order, OrderKey{
-				Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.Pos.Y,
+				Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.T.Y,
 				Bucket: BucketTexture, Index: uint32(idx),
 			})
 		}
@@ -389,46 +382,31 @@ func snapshotShapeStyle(style sprite.Style) ShapeStyle {
 	return ShapeStyle{Color: clr, Outline: style.Outline, StrokeWidth: style.StrokeWidth}
 }
 
-func shapeOrder(style sprite.Style, t ItemTransform, bucket uint8, index int) OrderKey {
-	return OrderKey{Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.Pos.Y, Bucket: bucket, Index: uint32(index)}
+func shapeOrder(style sprite.Style, t geom.Transformation2D, bucket uint8, index int) OrderKey {
+	return OrderKey{Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.T.Y, Bucket: bucket, Index: uint32(index)}
 }
 
-func interpolated(prev core.PrevTransform, tr core.WorldTransform, alpha float64) ItemTransform {
+func interpolated(prev core.PrevTransform, tr core.WorldTransform, alpha float64) geom.Transformation2D {
 	position, rotation, scale := geom.Transformation2D(tr).FromMatrix()
-	return ItemTransform{
-		Pos:   prev.Position.Lerp(position, alpha),
-		Scale: prev.Scale.Lerp(scale, alpha),
-		Rot:   prev.Rotation + (rotation-prev.Rotation)*alpha,
-	}
+	return geom.NewTransformation2D(
+		prev.Position.Lerp(position, alpha),
+		prev.Rotation+(rotation-prev.Rotation)*alpha,
+		prev.Scale.Lerp(scale, alpha),
+	)
 }
 
-func visible(t ItemTransform, size geom.Vector2, cull geom.Rect) bool {
-	half := geom.Vector2{X: math.Abs(size.X) / 2, Y: math.Abs(size.Y) / 2}
-	sin, cos := math.Sincos(t.Rot)
-	extent := geom.Vector2{
-		X: math.Abs(cos)*half.X + math.Abs(sin)*half.Y,
-		Y: math.Abs(sin)*half.X + math.Abs(cos)*half.Y,
-	}
-	bounds := geom.RectFromCenterSize(t.Pos, extent.Mul(2))
-	return cull.OverlapsOrTouches(bounds)
+func visible(t geom.Transformation2D, size geom.Vector2, cull geom.Rect) bool {
+	return mappedBounds(t, geom.RectFromCenterSize(geom.Vector2{}, size)).
+		OverlapsOrTouches(cull)
 }
 
-func visibleShape(t ItemTransform, size, offset geom.Vector2, expand float64, cull geom.Rect) bool {
-	sin, cos := math.Sincos(t.Rot)
-	center := t.Pos.Add(geom.Vector2{
-		X: offset.X*cos - offset.Y*sin,
-		Y: offset.X*sin + offset.Y*cos,
-	})
+func visibleShape(t geom.Transformation2D, size, offset geom.Vector2, expand float64, cull geom.Rect) bool {
 	half := geom.Vector2{
 		X: math.Abs(size.X)/2 + expand,
 		Y: math.Abs(size.Y)/2 + expand,
 	}
-	extent := geom.Vector2{
-		X: math.Abs(cos)*half.X + math.Abs(sin)*half.Y,
-		Y: math.Abs(sin)*half.X + math.Abs(cos)*half.Y,
-	}
-	bounds := geom.RectFromCenterSize(center, extent.Mul(2))
-	return cull.OverlapsOrTouches(bounds)
+	return mappedBounds(t, geom.RectFromCenterSize(offset, half.Mul(2))).
+		OverlapsOrTouches(cull)
 }
 
 func compareOrderKeys(a, b OrderKey) int {
@@ -484,4 +462,14 @@ func (dc *derivedCache) sync(loader *asset.Loader) {
 	}
 	dc.loader = loader
 	dc.cacheable = loader.CachePolicy() != asset.CacheBypass
+}
+
+func mappedBounds(t geom.Transformation2D, r geom.Rect) geom.Rect {
+	corners := [4]geom.Vector2{
+		t.MapPoint(r.Min),
+		t.MapPoint(geom.Vector2{X: r.Max.X, Y: r.Min.Y}),
+		t.MapPoint(r.Max),
+		t.MapPoint(geom.Vector2{X: r.Min.X, Y: r.Max.Y}),
+	}
+	return geom.RectFromPoints(corners[:]...)
 }

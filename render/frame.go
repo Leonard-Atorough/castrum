@@ -9,20 +9,10 @@ import (
 	"github.com/Leonard-Atorough/castrum/text"
 )
 
-// ItemTransform is a drawable's interpolated world transform.
-type ItemTransform struct {
-	// Pos is the world position.
-	Pos geom.Vector2
-	// Scale is the world scale.
-	Scale geom.Vector2
-	// Rot is the world rotation in radians.
-	Rot float64
-}
-
 // TextureItem describes a texture or sheet region to draw.
 type TextureItem struct {
-	// Transform is the world transform.
-	Transform ItemTransform
+	// Transformation is the world transform.
+	Transformation geom.Transformation2D
 	// Tint is the texture tint; nil means no tint.
 	Tint color.Color
 	// Opacity multiplies the tint's opacity in [0, 1]; 0 is transparent.
@@ -39,8 +29,8 @@ type TextureItem struct {
 
 // TextItem describes measured text to draw.
 type TextItem struct {
-	// Transform is the world transform.
-	Transform ItemTransform
+	// Transformation is the interpolated world transform.
+	Transformation geom.Transformation2D
 	// Color is the text color.
 	Color color.Color
 	// Lines contains positioned lines in anchor-relative local pixels.
@@ -66,8 +56,8 @@ type ShapeStyle struct {
 
 // RectangleItem describes a rectangle to draw.
 type RectangleItem struct {
-	// Transform is the world transform.
-	Transform ItemTransform
+	// Transformation is the interpolated world transform.
+	Transformation geom.Transformation2D
 	// Size is the width and height in local space.
 	Size geom.Vector2
 	// Style is the shape's color and stroke.
@@ -76,8 +66,8 @@ type RectangleItem struct {
 
 // EllipseItem describes an ellipse to draw.
 type EllipseItem struct {
-	// Transform is the world transform.
-	Transform ItemTransform
+	// Transformation is the interpolated world transform.
+	Transformation geom.Transformation2D
 	// Radii are the horizontal and vertical radii in local space.
 	Radii geom.Vector2
 	// Style is the shape's color and stroke.
@@ -86,8 +76,8 @@ type EllipseItem struct {
 
 // LineItem describes a line to draw.
 type LineItem struct {
-	// Transform is the world transform.
-	Transform ItemTransform
+	// Transformation is the interpolated world transform.
+	Transformation geom.Transformation2D
 	// From is the start point in local space.
 	From geom.Vector2
 	// To is the end point in local space.
