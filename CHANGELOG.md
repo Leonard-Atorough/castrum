@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **breaking:** Castrum renderer v2 (#343)
 
 ### Changed
+- Replace Transform with Transformation in rendering logic and tests (#364)
 - Refactor error messages to new standard format (#363)
 - Replace reflect.Type usage with type parameters in entity and archetype methods (#362)
 - Reduce allocations in collsion resolution path by implementing monomorphic worldShape (#360)
