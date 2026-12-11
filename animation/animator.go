@@ -71,7 +71,7 @@ func (a Animator) Validate() error {
 	if a.State == "" {
 		return fmt.Errorf("animation: animator state cannot be empty")
 	}
-	if !isFinite(a.Speed) || a.Speed < 0 {
+	if !geom.IsFinite(a.Speed) || a.Speed < 0 {
 		return fmt.Errorf("animation: animator speed must be finite and non-negative, got %v", a.Speed)
 	}
 	if err := a.Style.Validate(); err != nil {
@@ -90,7 +90,7 @@ func (a Animator) Validate() error {
 		if a.blend.from == "" || a.blend.to == "" {
 			return fmt.Errorf("animation: blend needs both states")
 		}
-		if !isFinite(a.blend.elapsed) || a.blend.elapsed < 0 || a.blend.elapsed > a.blend.duration {
+		if !geom.IsFinite(a.blend.elapsed) || a.blend.elapsed < 0 || a.blend.elapsed > a.blend.duration {
 			return fmt.Errorf("animation: blend elapsed %v outside [0, %v]", a.blend.elapsed, a.blend.duration)
 		}
 	} else if !a.blend.zero() {

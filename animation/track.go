@@ -2,10 +2,10 @@ package animation
 
 import (
 	"fmt"
-	"math"
 	"slices"
 
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/geom"
 )
 
 // Track is one layer of a [State]: a named sequence of sheet regions at a
@@ -43,7 +43,7 @@ func (t Track) Validate() error {
 			return fmt.Errorf("animation: track %q frame %d must have a name", t.Name, i)
 		}
 	}
-	if !isFinite(t.FPS) || t.FPS <= 0 {
+	if !geom.IsFinite(t.FPS) || t.FPS <= 0 {
 		return fmt.Errorf("animation: track %q fps must be finite and positive, got %v", t.Name, t.FPS)
 	}
 	if t.FPS > 60 {
@@ -56,8 +56,4 @@ func (t Track) clone() Track {
 	out := t
 	out.Frames = slices.Clone(t.Frames)
 	return out
-}
-
-func isFinite(value float64) bool {
-	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }

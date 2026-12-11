@@ -79,7 +79,7 @@ func (c Collider) Validate() error {
 	if err := validateShape(c.shape); err != nil {
 		return err
 	}
-	if !isFinite(c.Offset.X) || !isFinite(c.Offset.Y) {
+	if !geom.IsFinite(c.Offset.X) || !geom.IsFinite(c.Offset.Y) {
 		return fmt.Errorf("collider offset must be finite")
 	}
 	return nil
@@ -149,23 +149,23 @@ func newCollider(shape shape) (Collider, error) {
 func validateShape(shape shape) error {
 	switch shape.kind {
 	case ShapeRectangle:
-		if !isFinite(shape.center.X) || !isFinite(shape.center.Y) {
+		if !geom.IsFinite(shape.center.X) || !geom.IsFinite(shape.center.Y) {
 			return fmt.Errorf("rectangle center must be finite")
 		}
 		if shape.halfExtents.X <= 0 || shape.halfExtents.Y <= 0 {
 			return fmt.Errorf("invalid rectangle")
 		}
-		if !isFinite(shape.halfExtents.X) || !isFinite(shape.halfExtents.Y) {
+		if !geom.IsFinite(shape.halfExtents.X) || !geom.IsFinite(shape.halfExtents.Y) {
 			return fmt.Errorf("rectangle halfExtents must be finite")
 		}
 	case ShapeCircle:
-		if !isFinite(shape.center.X) || !isFinite(shape.center.Y) {
+		if !geom.IsFinite(shape.center.X) || !geom.IsFinite(shape.center.Y) {
 			return fmt.Errorf("circle center must be finite")
 		}
 		if shape.radius <= 0 {
 			return fmt.Errorf("invalid circle")
 		}
-		if !isFinite(shape.radius) {
+		if !geom.IsFinite(shape.radius) {
 			return fmt.Errorf("circle radius must be finite")
 		}
 	default:
@@ -224,8 +224,4 @@ func circleShape(circle geom.Circle) shape {
 		center: circle.Center,
 		radius: circle.Radius,
 	}
-}
-
-func isFinite(value float64) bool {
-	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }

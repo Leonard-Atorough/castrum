@@ -65,11 +65,11 @@ func (q *Queries) Tick() uint64 {
 // before the first sync, it returns no hit.
 func (q *Queries) Raycast(segment geom.Segment, filter RaycastFilter) (RaycastHit, bool) {
 	if q == nil || q.broadphase == nil || q.broadphase.grid == nil ||
-		!segment.BoundingBox().IsValid() || !isFinite(segment.Length()) {
+		!segment.BoundingBox().IsValid() || !geom.IsFinite(segment.Length()) {
 		return RaycastHit{}, false
 	}
 	direction := segment.End.Sub(segment.Start)
-	if !isFinite(direction.X) || !isFinite(direction.Y) {
+	if !geom.IsFinite(direction.X) || !geom.IsFinite(direction.Y) {
 		return RaycastHit{}, false
 	}
 

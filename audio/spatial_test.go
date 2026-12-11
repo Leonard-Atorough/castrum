@@ -322,7 +322,10 @@ func TestSpatialErrors(t *testing.T) {
 			*h.listener = *tc.listener
 			entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
 			if tc.transform != nil {
-				if err := entity.AddComponent(h.world, *tc.transform); err != nil {
+				if err := entity.AddComponent(h.world, core.Transform{}); err != nil {
+					t.Fatal(err)
+				}
+				if err := entity.SetComponent(h.world, *tc.transform); err != nil {
 					t.Fatal(err)
 				}
 			}

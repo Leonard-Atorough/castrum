@@ -1,10 +1,46 @@
 package core
 
 import (
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/geom"
 )
+
+func TestWorldTransformValidation(t *testing.T) {
+	for _, rotation := range []float64{0.1, 0.37, math.Pi / 4, 2.3} {
+		transform := Transform{
+			Position: geom.Vector2{X: 5, Y: -3},
+			Rotation: rotation,
+			Scale:    geom.Vector2{X: 2, Y: 3},
+		}
+		if _, err := NewWorld().NewEntity(transform); err != nil {
+			t.Errorf("NewEntity with rotation %v: %v", rotation, err)
+		}
+	}
+
+	tinyScale := Transform{Scale: geom.Vector2{X: 1e-200, Y: 1e-200}}
+	if _, err := NewWorld().NewEntity(tinyScale); err != nil {
+		t.Errorf("NewEntity with nonzero tiny scale: %v", err)
+	}
+
+	sheared := WorldTransform(geom.Transformation2D{
+		A: geom.Vector2{X: 1},
+		B: geom.Vector2{X: 0.2, Y: 1},
+	})
+	if err := sheared.Validate(); err == nil || !strings.Contains(err.Error(), "shear") {
+		t.Errorf("Validate() error = %v, want clear shear error", err)
+	}
+
+	rounding := WorldTransform(geom.Transformation2D{
+		A: geom.Vector2{X: 1e6},
+		B: geom.Vector2{X: 1e-7, Y: 1e6},
+	})
+	if err := rounding.Validate(); err != nil {
+		t.Errorf("Validate() rejected near-orthogonal axes: %v", err)
+	}
+}
 
 func runCapture(t *testing.T, capture SystemFunc, w *World) {
 	t.Helper()
@@ -27,15 +63,10 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("spawn: %v", err)
 	}
-	capture := NewPrevTransformCapture()
+	capture := UpdatePrevTransformSystem()
 
-	// Tick 1: the pair exists by construction; the capture snapshots it.
 	runCapture(t, capture, w)
 
-	// Gameplay moves the entity, then tick 2's capture runs FIRST:
-	// prev must hold the tick-start state (10, 0.25, (2, 2)), curr the
-	// moved one. The zero Y scale reads as unscaled: the snapshot
-	// normalizes it to 1, or interpolation would lerp from 0.
 	if err := entity.SetComponent(w, Transform{
 		Position: geom.Vector2{X: 20, Y: 0},
 		Rotation: 0.5,
@@ -43,6 +74,7 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("move: %v", err)
 	}
+	runCapture(t, UpdateGlobalTransformSystem(), w)
 	runCapture(t, capture, w)
 
 	prev, ok := entity.Component[PrevTransform](w)
@@ -67,6 +99,7 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("move: %v", err)
 	}
+	runCapture(t, UpdateGlobalTransformSystem(), w)
 	curr, _ := entity.Component[Transform](w)
 	prev, _ = entity.Component[PrevTransform](w)
 	if prev.Position.X != 20 || curr.Position.X != 30 {
@@ -87,9 +120,6 @@ func TestAddComponentTransformCompletesPair(t *testing.T) {
 		t.Fatalf("spawn: %v", err)
 	}
 
-	// A mid-game Transform attach also attaches the pair's prev, at
-	// the attach state: the entity interpolates from where it gained
-	// its Transform, on its first rendered frame.
 	pos := geom.Vector2{X: 7, Y: 9}
 	attach := Transform{Position: pos, Rotation: 0.25, Scale: geom.Vector2{X: 2, Y: 3}}
 	if err := entity.AddComponent(w, attach); err != nil {
@@ -106,12 +136,12 @@ func TestAddComponentTransformCompletesPair(t *testing.T) {
 		t.Fatalf("prev rotation/scale = %v/%v, want the attach state 0.25/(2, 3)", prev.Rotation, prev.Scale)
 	}
 
-	// The capture then snapshots like any other entity.
-	runCapture(t, NewPrevTransformCapture(), w)
+	runCapture(t, UpdatePrevTransformSystem(), w)
 	if err := entity.SetComponent(w, Transform{Position: geom.Vector2{X: 20, Y: 0}, Scale: geom.Vector2{X: 1, Y: 1}}); err != nil {
 		t.Fatalf("move: %v", err)
 	}
-	runCapture(t, NewPrevTransformCapture(), w)
+	runCapture(t, UpdateGlobalTransformSystem(), w)
+	runCapture(t, UpdatePrevTransformSystem(), w)
 	prev, _ = entity.Component[PrevTransform](w)
 	if prev.Position.X != 20 {
 		t.Fatalf("prev after second capture = %v, want the tick-start position", prev.Position)
@@ -120,8 +150,6 @@ func TestAddComponentTransformCompletesPair(t *testing.T) {
 
 func TestAddComponentTransformKeepsExistingPrev(t *testing.T) {
 	w := NewWorld()
-	// An explicit prev is authoritative: a later Transform attach
-	// must not overwrite it.
 	entity, err := w.NewEntity(PrevTransform{Position: geom.Vector2{X: 1, Y: 2}})
 	if err != nil {
 		t.Fatalf("spawn: %v", err)
@@ -140,6 +168,6 @@ func TestPrevCaptureSkipsEntitiesWithoutTransform(t *testing.T) {
 	if _, err := w.NewEntity(depTag{}); err != nil {
 		t.Fatalf("spawn: %v", err)
 	}
-	capture := NewPrevTransformCapture()
+	capture := UpdatePrevTransformSystem()
 	runCapture(t, capture, w) // must not error or add PrevTransform to it
 }

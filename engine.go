@@ -79,7 +79,11 @@ func (g *Game) wireEngine(options *Options) error {
 	}
 
 	tick, frame := g.schedule.Tick, g.schedule.Frame
-	tick.Prepare.System(core.PrevTransformSystemName, core.NewPrevTransformCapture())
+	tick.Prepare.System(core.PrevTransformSystemName, core.UpdatePrevTransformSystem())
+	tick.Resolve.System(
+		core.GlobalTransformSystemName,
+		core.UpdateGlobalTransformSystem(),
+	).After(collision.SystemName, render.CameraFollowSystemName)
 
 	scheduler := gametime.NewScheduler(g.world)
 	if err := g.world.InsertResource(scheduler); err != nil {

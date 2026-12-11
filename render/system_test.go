@@ -154,9 +154,12 @@ func TestCameraFollowIgnoresCamerasWithoutTarget(t *testing.T) {
 }
 
 func TestCameraFollowRejectsNonFiniteResult(t *testing.T) {
-	w, camera, _ := followScene(t,
+	w, camera, target := followScene(t,
 		Camera{Primary: true},
-		geom.Vector2{X: 0, Y: 0}, geom.Vector2{X: math.Inf(1), Y: 0})
+		geom.Vector2{X: 0, Y: 0}, geom.Vector2{X: 100, Y: 0})
+	if err := target.SetComponent(w, core.Transform{Position: geom.Vector2{X: math.Inf(1), Y: 0}}); err != nil {
+		t.Fatal(err)
+	}
 	ctx := &core.Context{World: w, DeltaTime: 16 * time.Millisecond}
 	if err := CameraFollowSystem(ctx); err != nil {
 		t.Fatal(err)

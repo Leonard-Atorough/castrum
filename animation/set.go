@@ -164,7 +164,7 @@ func (e State) Validate() error {
 	if e.Loop != LoopOnce && e.Loop != Loop && e.Loop != LoopPingPong {
 		return fmt.Errorf("invalid loop mode")
 	}
-	if !isFinite(e.EnterBlend) || e.EnterBlend < 0 {
+	if !geom.IsFinite(e.EnterBlend) || e.EnterBlend < 0 {
 		return fmt.Errorf("invalid enter blend value")
 	}
 	if e.BlendEase != "" {

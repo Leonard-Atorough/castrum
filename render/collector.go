@@ -23,20 +23,20 @@ const initialFrameCap = 16
 // It is not safe for concurrent use.
 type Collector struct {
 	world        *core.World
-	userCamera   *core.Query3[Camera, core.Transform, core.PrevTransform]
-	engineCamera *core.Query4[Camera, core.Transform, core.PrevTransform, engineCamera]
+	userCamera   *core.Query3[Camera, core.WorldTransform, core.PrevTransform]
+	engineCamera *core.Query4[Camera, core.WorldTransform, core.PrevTransform, engineCamera]
 	loader       *asset.Loader
 	cache        derivedCache
 	frame        Frame
-	images       *core.Query3[sprite.Sprite, core.Transform, core.PrevTransform]
-	rectangles   *core.Query3[primitive.Rectangle, core.Transform, core.PrevTransform]
-	ellipses     *core.Query3[primitive.Ellipse, core.Transform, core.PrevTransform]
-	lines        *core.Query3[primitive.Line, core.Transform, core.PrevTransform]
-	texts        *core.Query4[text.Text, text.ComputedText, core.Transform, core.PrevTransform]
-	animators    *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
+	images       *core.Query3[sprite.Sprite, core.WorldTransform, core.PrevTransform]
+	rectangles   *core.Query3[primitive.Rectangle, core.WorldTransform, core.PrevTransform]
+	ellipses     *core.Query3[primitive.Ellipse, core.WorldTransform, core.PrevTransform]
+	lines        *core.Query3[primitive.Line, core.WorldTransform, core.PrevTransform]
+	texts        *core.Query4[text.Text, text.ComputedText, core.WorldTransform, core.PrevTransform]
+	animators    *core.Query3[animation.Animator, core.WorldTransform, core.PrevTransform]
 }
 
-// NewCollector creates a collector for world.
+// NewCollector creates a collector bound to world.
 func NewCollector(world *core.World) *Collector {
 	hidden := func(s sprite.Style) bool {
 		return s.Hidden
@@ -58,8 +58,8 @@ func NewCollector(world *core.World) *Collector {
 		lines: visibleQuery(world, func(p primitive.Line) bool {
 			return !hidden(p.Style)
 		}),
-		texts: core.NewQuery4[text.Text, text.ComputedText, core.Transform, core.PrevTransform](world).
-			Where(func(_ core.Entity, x *text.Text, _ *text.ComputedText, _ *core.Transform, _ *core.PrevTransform) bool {
+		texts: core.NewQuery4[text.Text, text.ComputedText, core.WorldTransform, core.PrevTransform](world).
+			Where(func(_ core.Entity, x *text.Text, _ *text.ComputedText, _ *core.WorldTransform, _ *core.PrevTransform) bool {
 				return !hidden(x.Style)
 			}),
 		animators: visibleQuery(world, func(a animation.Animator) bool {
@@ -70,22 +70,26 @@ func NewCollector(world *core.World) *Collector {
 	}
 }
 
-// Collect resolves the world's visible visuals using alpha to interpolate
-// transforms. Alpha is expected to be in [0, 1] and is not validated; 1 selects
-// current transforms. The context must belong to the world passed to
-// [NewCollector].
+// Collect builds a frame of the world's visible visuals, interpolating
+// transforms by alpha. Alpha is expected to be in [0, 1] and is not validated;
+// 1 selects current transforms. The context must belong to the world passed
+// to [NewCollector].
 //
 // The returned slices are borrowed until the next Collect call, including a
-// call that returns an error. Colors and the returned camera are snapshots.
-// Text requires a current [text.ComputedText], produced by running
-// [text.TextLayoutSystem] after text edits and before collection. Text without
-// a computed layout is omitted. Collected text lines are copies of the layout.
-// A missing primary camera returns an empty frame and an unframed camera; assets
-// require a loader only when needed.
-// Items are ordered by layer, sort order, and world Y. Ties preserve class
-// order: sprites, rectangles, ellipses, lines, text, then animators.
+// call that returns an error. Colors and the camera are snapshots.
+//
+// Text is included only when it has a [text.ComputedText] layout. Run
+// [text.TextLayoutSystem] after text edits and before collection. Collected
+// text lines are copies of the layout. A missing primary camera returns an
+// empty frame and an unframed camera. Asset loading requires a loader only
+// when the frame needs an asset.
+//
+// Items are sorted by ascending layer, sort order, and world Y. Equal keys
+// preserve collection order: sprites, rectangles, ellipses, lines, text, then
+// animators.
+//
 // Collect returns an error if camera, resource, asset, or animation resolution
-// fails; in that case, the returned frame and camera are zero values.
+// fails. On error, the returned frame and camera are zero values.
 func (c *Collector) Collect(ctx *core.Context, alpha float64) (Frame, Camera, error) {
 	c.frame.Reset()
 	c.loader = nil
@@ -363,9 +367,9 @@ func (c *Collector) foldCamera(alpha float64, width, height int) (Camera, bool, 
 	return framed, true, nil
 }
 
-func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C, core.Transform, core.PrevTransform] {
-	return core.NewQuery3[C, core.Transform, core.PrevTransform](world).
-		Where(func(_ core.Entity, c *C, _ *core.Transform, _ *core.PrevTransform) bool {
+func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C, core.WorldTransform, core.PrevTransform] {
+	return core.NewQuery3[C, core.WorldTransform, core.PrevTransform](world).
+		Where(func(_ core.Entity, c *C, _ *core.WorldTransform, _ *core.PrevTransform) bool {
 			return visible(*c)
 		})
 }
@@ -389,17 +393,12 @@ func shapeOrder(style sprite.Style, t ItemTransform, bucket uint8, index int) Or
 	return OrderKey{Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.Pos.Y, Bucket: bucket, Index: uint32(index)}
 }
 
-func interpolated(prev core.PrevTransform, tr core.Transform, alpha float64) ItemTransform {
-	if tr.Scale.X == 0 {
-		tr.Scale.X = 1
-	}
-	if tr.Scale.Y == 0 {
-		tr.Scale.Y = 1
-	}
+func interpolated(prev core.PrevTransform, tr core.WorldTransform, alpha float64) ItemTransform {
+	position, rotation, scale := geom.Transformation2D(tr).FromMatrix()
 	return ItemTransform{
-		Pos:   prev.Position.Lerp(tr.Position, alpha),
-		Scale: prev.Scale.Lerp(tr.Scale, alpha),
-		Rot:   prev.Rotation + (tr.Rotation-prev.Rotation)*alpha,
+		Pos:   prev.Position.Lerp(position, alpha),
+		Scale: prev.Scale.Lerp(scale, alpha),
+		Rot:   prev.Rotation + (rotation-prev.Rotation)*alpha,
 	}
 }
 

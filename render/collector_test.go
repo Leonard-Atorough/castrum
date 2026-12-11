@@ -441,6 +441,9 @@ func TestCollectCameraSnapshot(t *testing.T) {
 	if err := cameraEntity.SetComponent(s.world, core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}}); err != nil {
 		t.Fatal(err)
 	}
+	if err := core.UpdateGlobalTransformSystem()(s.ctx); err != nil {
+		t.Fatal(err)
+	}
 	s.add(sprite.Sprite{Asset: "tex.png"}, testTransform(56, 0))
 	frame, camera := s.collect(0.5)
 	if !camera.Framed() || len(frame.Textures) != 1 {

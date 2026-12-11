@@ -33,6 +33,23 @@ func Identity() Transformation2D {
 	}
 }
 
+// FromMatrix extracts position from t's translation and rotation from the
+// angle of basis vector A. It uses the magnitudes of A and B for the scales,
+// negating scale.Y when the determinant is negative. It cannot represent
+// shear, so the reconstructed transform may differ from t. A singular
+// input can still have two nonzero scale components when its basis vectors
+// are parallel.
+func (t Transformation2D) FromMatrix() (position Vector2, rotation float64, scale Vector2) {
+	scale.X = math.Hypot(t.A.X, t.A.Y)
+	scale.Y = math.Hypot(t.B.X, t.B.Y)
+	rotation = math.Atan2(t.A.Y, t.A.X)
+	if t.Determinant() < 0 {
+		scale.Y = -scale.Y
+	}
+	position = t.T
+	return
+}
+
 // MapPoint transforms v by t's basis vectors and translation.
 func (t Transformation2D) MapPoint(v Vector2) Vector2 {
 	return t.A.Mul(v.X).Add(t.B.Mul(v.Y)).Add(t.T)
