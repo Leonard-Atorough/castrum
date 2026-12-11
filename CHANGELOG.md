@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **breaking:** Castrum renderer v2 (#343)
 
 ### Changed
+- Refactor error messages to new standard format (#363)
 - Replace reflect.Type usage with type parameters in entity and archetype methods (#362)
 - Reduce allocations in collsion resolution path by implementing monomorphic worldShape (#360)
 - **breaking:** Refactor collision to use collider constructors and monomorphic collider shape design (#358)
