@@ -10,8 +10,6 @@ import (
 
 type proxy struct {
 	collider Collider
-	position geom.Vector2
-	rotation float64
 	shape    worldShape
 	bounds   geom.Rect
 }
@@ -70,18 +68,16 @@ func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, erro
 			continue
 		}
 		transform := *row.B
-		shape := transformShape(collider.shape, collider.Offset, transform)
-		if shape.shape == nil || !shape.bounds.IsValid() {
+		shape, ok := transformShape(collider.shape, collider.Offset, transform)
+		if !ok {
 			b.query.Rewind()
 			return nil, fmt.Errorf("collision: entity %d has no usable collider shape", id)
 		}
 
 		next := proxy{
 			collider: collider,
-			position: transform.Position,
-			rotation: transform.Rotation,
-			shape:    shape.shape,
-			bounds:   shape.bounds,
+			shape:    shape,
+			bounds:   shape.bounds(),
 		}
 		if current := b.proxies[id]; current == nil || current.bounds != next.bounds {
 			b.changes = append(b.changes, spatial.Change{

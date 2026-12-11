@@ -7,95 +7,34 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
-type worldShape interface {
-	isWorldShape()
+type worldShape struct {
+	kind           ShapeKind
+	transformation geom.Transformation2D
+	halfExtents    geom.Vector2
+	radius         float64
 }
 
-type orientedRect struct {
-	center      geom.Vector2
-	halfExtents geom.Vector2
-	axes        [2]geom.Vector2
+func (w worldShape) bounds() geom.Rect {
+	if w.kind == ShapeCircle {
+		return geom.RectFromCenterSize(w.transformation.T, geom.Vector2{X: w.radius * 2, Y: w.radius * 2})
+	}
+	sin, cos := math.Sincos(w.transformation.Rotation())
+	ex := math.Abs(cos)*w.halfExtents.X + math.Abs(sin)*w.halfExtents.Y
+	ey := math.Abs(sin)*w.halfExtents.X + math.Abs(cos)*w.halfExtents.Y
+	return geom.RectFromCenterSize(w.transformation.T, geom.Vector2{X: ex * 2, Y: ey * 2})
 }
 
-func (orientedRect) isWorldShape() {}
-
-type worldCircle struct {
-	center geom.Vector2
-	radius float64
-}
-
-func (worldCircle) isWorldShape() {}
-
-// bounds must enclose shape so broad-phase queries cannot miss overlaps.
-type transformedShape struct {
-	shape  worldShape
-	bounds geom.Rect
-}
-
-// transformShape applies the collider's local-space offset, then the
-// transform's rotation and position. Scale is intentionally ignored.
-func transformShape(shape shape, offset geom.Vector2, transform core.Transform) transformedShape {
+func transformShape(shape shape, offset geom.Vector2, transform core.Transform) (worldShape, bool) {
+	pose := geom.Identity().Translate(shape.center.Add(offset)).
+		Concat(geom.NewTransformation2D(transform.Position, transform.Rotation, geom.Vector2{X: 1, Y: 1}))
 	switch shape.kind {
 	case ShapeRectangle:
-		center := shape.center.Add(offset)
-		worldCenter := transformPoint(center, transform)
-		half := shape.halfExtents
-
-		corners := [4]geom.Vector2{
-			{X: center.X - half.X, Y: center.Y - half.Y},
-			{X: center.X + half.X, Y: center.Y - half.Y},
-			{X: center.X + half.X, Y: center.Y + half.Y},
-			{X: center.X - half.X, Y: center.Y + half.Y},
-		}
-		world := transformCorners(corners, transform)
-
-		sin, cos := math.Sincos(transform.Rotation)
-		return transformedShape{
-			shape: orientedRect{
-				center:      worldCenter,
-				halfExtents: half,
-				axes: [2]geom.Vector2{
-					{X: cos, Y: sin},
-					{X: -sin, Y: cos},
-				},
-			},
-			bounds: boundsOf(world[:]),
-		}
+		return worldShape{kind: ShapeRectangle, transformation: pose, halfExtents: shape.halfExtents}, true
 	case ShapeCircle:
-		center := shape.center.Add(offset)
-		worldCenter := transformPoint(center, transform)
-		diameter := shape.radius * 2
-		return transformedShape{
-			shape:  worldCircle{center: worldCenter, radius: shape.radius},
-			bounds: geom.RectFromCenterSize(worldCenter, geom.Vector2{X: diameter, Y: diameter}),
-		}
+		return worldShape{kind: ShapeCircle, transformation: pose, radius: shape.radius}, true
 	default:
-		return transformedShape{}
+		return worldShape{}, false
 	}
-}
-
-func transformPoint(point geom.Vector2, transform core.Transform) geom.Vector2 {
-	return point.Rotate(transform.Rotation).Add(transform.Position)
-}
-
-func transformCorners(points [4]geom.Vector2, transform core.Transform) [4]geom.Vector2 {
-	var transformed [4]geom.Vector2
-	for i, point := range points {
-		transformed[i] = transformPoint(point, transform)
-	}
-	return transformed
-}
-
-func boundsOf(points []geom.Vector2) geom.Rect {
-	min := points[0]
-	max := points[0]
-	for _, point := range points[1:] {
-		min.X = math.Min(min.X, point.X)
-		min.Y = math.Min(min.Y, point.Y)
-		max.X = math.Max(max.X, point.X)
-		max.Y = math.Max(max.Y, point.Y)
-	}
-	return geom.Rect{Min: min, Max: max}
 }
 
 type contact struct {
@@ -105,36 +44,23 @@ type contact struct {
 	penetration float64
 }
 
-// contactBetween runs the exact narrow-phase test for a shape pair.
-// Touching counts: a pair sharing only a boundary point collides.
-// Normal always points from the first shape toward the second.
 func contactBetween(a, b worldShape) contact {
-	switch a := a.(type) {
-	case orientedRect:
-		switch b := b.(type) {
-		case orientedRect:
-			return rectRectContact(a, b)
-		case worldCircle:
-			// When the circle is the second shape and the rectangle is the first,
-			// we compute the contact normally and then invert the normal to point
-			// from the rectangle to the circle.
-			hit := circleRectContact(b, a)
-			hit.normal = hit.normal.Mul(-1)
-			return hit
-		}
-	case worldCircle:
-		switch b := b.(type) {
-		case orientedRect:
-			return circleRectContact(a, b)
-		case worldCircle:
-			return circleCircleContact(a, b)
-		}
+	switch {
+	case a.kind == ShapeCircle && b.kind == ShapeCircle:
+		return circleCircleContact(a, b)
+	case a.kind == ShapeRectangle && b.kind == ShapeRectangle:
+		return rectRectContact(a, b)
+	case a.kind == ShapeCircle:
+		return circleRectContact(a, b)
+	default:
+		hit := circleRectContact(b, a)
+		hit.normal = hit.normal.Mul(-1)
+		return hit
 	}
-	return contact{}
 }
 
-func circleCircleContact(a, b worldCircle) contact {
-	delta := b.center.Sub(a.center)
+func circleCircleContact(a, b worldShape) contact {
+	delta := b.transformation.T.Sub(a.transformation.T)
 	dist := delta.Length()
 	minDist := a.radius + b.radius
 	if dist > minDist {
@@ -142,86 +68,67 @@ func circleCircleContact(a, b worldCircle) contact {
 	}
 
 	if dist == 0 {
-		return contact{
-			collided:    true,
-			penetration: minDist,
-			normal:      geom.Vector2{X: 1, Y: 0},
-			point:       a.center,
+		return contact{collided: true, penetration: minDist,
+			normal: geom.Vector2{X: 1, Y: 0}, point: a.transformation.T,
 		}
 	}
 
 	normal := delta.Div(dist)
-	return contact{
-		collided:    true,
-		penetration: minDist - dist,
-		normal:      normal,
-		point:       a.center.Add(normal.Mul(a.radius)),
+	return contact{collided: true, penetration: minDist - dist,
+		normal: normal,
+		point:  a.transformation.T.Add(normal.Mul(a.radius)),
 	}
 }
 
-func circleRectContact(circle worldCircle, rect orientedRect) contact {
-	local := circle.center.Sub(rect.center)
-	projectionX := local.Dot(rect.axes[0])
-	projectionY := local.Dot(rect.axes[1])
+func circleRectContact(circle, rect worldShape) contact {
+	inv, _ := rect.transformation.Inverse()
+	local := inv.MapPoint(circle.transformation.T)
+
 	closestLocal := geom.Vector2{
-		X: math.Max(-rect.halfExtents.X, math.Min(projectionX, rect.halfExtents.X)),
-		Y: math.Max(-rect.halfExtents.Y, math.Min(projectionY, rect.halfExtents.Y)),
+		X: math.Max(-rect.halfExtents.X, math.Min(local.X, rect.halfExtents.X)),
+		Y: math.Max(-rect.halfExtents.Y, math.Min(local.Y, rect.halfExtents.Y)),
 	}
-	closest := rect.center.
-		Add(rect.axes[0].Mul(closestLocal.X)).
-		Add(rect.axes[1].Mul(closestLocal.Y))
 
-	// Test containment in box space; reconstructing closest in world space
-	// can introduce a nonzero distance for a contained circle in a rotated box.
-	if closestLocal.X == projectionX && closestLocal.Y == projectionY {
-		depthX := rect.halfExtents.X - math.Abs(projectionX)
-		depthY := rect.halfExtents.Y - math.Abs(projectionY)
-		var normal, depth = geom.Vector2{}, 0.0
-		if depthX <= depthY {
-			depth, normal = depthX, rect.axes[0].Mul(math.Copysign(1, projectionX))
-		} else {
-			depth, normal = depthY, rect.axes[1].Mul(math.Copysign(1, projectionY))
-		}
-		return contact{
-			collided:    true,
-			penetration: depth + circle.radius,
-			normal:      normal.Mul(-1),
-			point:       circle.center.Add(normal.Mul(depth)),
+	if closestLocal == local {
+		normal, depth := shallowestWall(local, rect.halfExtents)
+		worldNormal := rect.transformation.A.Mul(normal.X).Add(rect.transformation.B.Mul(normal.Y))
+		return contact{collided: true, penetration: depth + circle.radius,
+			normal: worldNormal.Mul(-1),
+			point:  rect.transformation.MapPoint(
+				local.Add(normal.Mul(depth)),
+			),
 		}
 	}
 
-	delta := circle.center.Sub(closest)
+	closest := rect.transformation.MapPoint(closestLocal)
+	delta := circle.transformation.T.Sub(closest)
 	dist := delta.Length()
 	if dist > circle.radius {
 		return contact{}
 	}
 
-	normal := closest.Sub(circle.center).Div(dist)
-	return contact{
-		collided:    true,
-		penetration: circle.radius - dist,
-		normal:      normal,
-		point:       closest,
+	normal := closest.Sub(circle.transformation.T).Div(dist)
+	return contact{collided: true, penetration: circle.radius - dist,
+		normal: normal, point: closest,
 	}
 }
 
-func rectRectContact(a, b orientedRect) contact {
-	axes := [4]geom.Vector2{a.axes[0], a.axes[1], b.axes[0], b.axes[1]}
+func rectRectContact(a, b worldShape) contact {
+	axes := [4]geom.Vector2{a.transformation.A, a.transformation.B, b.transformation.A, b.transformation.B}
 	minimumOverlap := math.Inf(1)
 	minimumAxis := geom.Vector2{}
-	centerDelta := b.center.Sub(a.center)
+	centerDelta := b.transformation.T.Sub(a.transformation.T)
 
 	for _, axis := range axes {
 		centerDistance := math.Abs(centerDelta.Dot(axis))
-		radiusA := a.halfExtents.X*math.Abs(a.axes[0].Dot(axis)) +
-			a.halfExtents.Y*math.Abs(a.axes[1].Dot(axis))
-		radiusB := b.halfExtents.X*math.Abs(b.axes[0].Dot(axis)) +
-			b.halfExtents.Y*math.Abs(b.axes[1].Dot(axis))
-		overlap := radiusA + radiusB - centerDistance
-		if overlap < 0 {
+		radiusA := a.halfExtents.X*math.Abs(a.transformation.A.Dot(axis)) +
+			a.halfExtents.Y*math.Abs(a.transformation.B.Dot(axis))
+		radiusB := b.halfExtents.X*math.Abs(b.transformation.A.Dot(axis)) +
+			b.halfExtents.Y*math.Abs(b.transformation.B.Dot(axis))
+
+		if overlap := radiusA + radiusB - centerDistance; overlap < 0 {
 			return contact{}
-		}
-		if overlap < minimumOverlap {
+		} else if overlap < minimumOverlap {
 			minimumOverlap = overlap
 			minimumAxis = axis
 		}
@@ -230,14 +137,13 @@ func rectRectContact(a, b orientedRect) contact {
 	if centerDelta.Dot(minimumAxis) < 0 {
 		minimumAxis = minimumAxis.Mul(-1)
 	}
-	point := a.center.
-		Add(a.axes[0].Mul(a.halfExtents.X * math.Copysign(1, minimumAxis.Dot(a.axes[0])))).
-		Add(a.axes[1].Mul(a.halfExtents.Y * math.Copysign(1, minimumAxis.Dot(a.axes[1]))))
-	return contact{
-		collided:    true,
-		penetration: minimumOverlap,
-		normal:      minimumAxis,
-		point:       point,
+	point := a.transformation.T.
+		Add(a.transformation.A.Mul(a.halfExtents.X * math.Copysign(1,
+			minimumAxis.Dot(a.transformation.A)))).
+		Add(a.transformation.B.Mul(a.halfExtents.Y * math.Copysign(1,
+			minimumAxis.Dot(a.transformation.B))))
+	return contact{collided: true, penetration: minimumOverlap,
+		normal: minimumAxis, point: point,
 	}
 }
 
@@ -249,11 +155,11 @@ type segmentHit struct {
 }
 
 func segmentShapeHit(segment geom.Segment, shape worldShape) segmentHit {
-	switch s := shape.(type) {
-	case worldCircle:
-		return segmentCircleHit(segment, s)
-	case orientedRect:
-		return segmentRectHit(segment, s)
+	switch shape.kind {
+	case ShapeCircle:
+		return segmentCircleHit(segment, shape)
+	case ShapeRectangle:
+		return segmentRectHit(segment, shape)
 	}
 	return segmentHit{}
 }
@@ -265,9 +171,9 @@ func radialNormal(offset geom.Vector2) geom.Vector2 {
 	return offset.Normalize()
 }
 
-func segmentCircleHit(segment geom.Segment, circle worldCircle) segmentHit {
+func segmentCircleHit(segment geom.Segment, circle worldShape) segmentHit {
 	direction := segment.End.Sub(segment.Start)
-	offset := segment.Start.Sub(circle.center)
+	offset := segment.Start.Sub(circle.transformation.T)
 	if offset.Length() <= circle.radius {
 		return segmentHit{hit: true, point: segment.Start, normal: radialNormal(offset)}
 	}
@@ -299,18 +205,17 @@ func segmentCircleHit(segment geom.Segment, circle worldCircle) segmentHit {
 	}
 }
 
-func segmentRectHit(segment geom.Segment, rect orientedRect) segmentHit {
-	localStart := segment.Start.Sub(rect.center)
-	localEnd := segment.End.Sub(rect.center)
-	origins := [2]float64{localStart.Dot(rect.axes[0]), localStart.Dot(rect.axes[1])}
-	directions := [2]float64{
-		localEnd.Dot(rect.axes[0]) - origins[0],
-		localEnd.Dot(rect.axes[1]) - origins[1],
-	}
+func segmentRectHit(segment geom.Segment, rect worldShape) segmentHit {
+	inv, _ := rect.transformation.Inverse() // rigid: det is 1 by construction
+	localStart := inv.MapPoint(segment.Start)
+	localEnd := inv.MapPoint(segment.End)
+
+	origins := [2]float64{localStart.X, localStart.Y}
+	directions := [2]float64{localEnd.X - localStart.X, localEnd.Y - localStart.Y}
 	extents := [2]float64{rect.halfExtents.X, rect.halfExtents.Y}
 
 	tEnter, tExit := math.Inf(-1), math.Inf(1)
-	var normal geom.Vector2
+	normal := geom.Vector2{}
 	for axis := range origins {
 		if directions[axis] == 0 {
 			if math.Abs(origins[axis]) > extents[axis] {
@@ -318,7 +223,6 @@ func segmentRectHit(segment geom.Segment, rect orientedRect) segmentHit {
 			}
 			continue
 		}
-
 		t1 := (-extents[axis] - origins[axis]) / directions[axis]
 		t2 := (extents[axis] - origins[axis]) / directions[axis]
 		if t1 > t2 {
@@ -326,7 +230,12 @@ func segmentRectHit(segment geom.Segment, rect orientedRect) segmentHit {
 		}
 		if t1 > tEnter {
 			tEnter = t1
-			normal = rect.axes[axis]
+			// Local-space wall normal: axis unit vector, flipped to face
+			// back along the ray (surface toward the shooter).
+			normal = geom.Vector2{X: 1, Y: 0}
+			if axis == 1 {
+				normal = geom.Vector2{X: 0, Y: 1}
+			}
 			if directions[axis] > 0 {
 				normal = normal.Mul(-1)
 			}
@@ -343,22 +252,26 @@ func segmentRectHit(segment geom.Segment, rect orientedRect) segmentHit {
 
 	t := tEnter
 	if t < 0 {
+		// Segment starts inside: report the entry... i.e. the shallowest wall.
 		t = 0
-		projectionX, projectionY := origins[0], origins[1]
-		depthX := rect.halfExtents.X - math.Abs(projectionX)
-		depthY := rect.halfExtents.Y - math.Abs(projectionY)
-		if depthX <= depthY {
-			normal = rect.axes[0].Mul(math.Copysign(1, projectionX))
-		} else {
-			normal = rect.axes[1].Mul(math.Copysign(1, projectionY))
-		}
+		normal, _ = shallowestWall(geom.Vector2{X: origins[0], Y: origins[1]}, rect.halfExtents)
+
 	}
 
-	direction := segment.End.Sub(segment.Start)
 	return segmentHit{
-		hit:    true,
-		t:      t,
-		point:  segment.Start.Add(direction.Mul(t)),
-		normal: normal,
+		hit:   true,
+		t:     t,
+		point: segment.Start.Add(segment.End.Sub(segment.Start).Mul(t)),
+		normal: rect.transformation.A.Mul(normal.X).
+			Add(rect.transformation.B.Mul(normal.Y)), // local → world, once
 	}
+}
+
+func shallowestWall(local, halfExtents geom.Vector2) (normal geom.Vector2, depth float64) {
+	dx := halfExtents.X - math.Abs(local.X)
+	dy := halfExtents.Y - math.Abs(local.Y)
+	if dx <= dy {
+		return geom.Vector2{X: math.Copysign(1, local.X), Y: 0}, dx
+	}
+	return geom.Vector2{X: 0, Y: math.Copysign(1, local.Y)}, dy
 }
