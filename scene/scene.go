@@ -21,7 +21,7 @@ func Of[P any](build func(P) Node) Scene {
 	return func(props any) (Node, error) {
 		p, ok := props.(P)
 		if !ok {
-			return Node{}, fmt.Errorf("scene: props type %T, want %v", props, reflect.TypeFor[P]())
+			return Node{}, fmt.Errorf("castrum: scene: Of: props type %T, want %v", props, reflect.TypeFor[P]())
 		}
 		return build(p), nil
 	}
@@ -68,21 +68,21 @@ type Node struct {
 
 func validateNode(path string, n Node, seen map[string]bool) error {
 	if n.Key == "" {
-		return fmt.Errorf("scene: node at %q has an empty key", path)
+		return fmt.Errorf("castrum: scene: validateNode: node at %q has an empty key", path)
 	}
 	if strings.Contains(n.Key, "/") {
-		return fmt.Errorf("scene: node key %q must not contain '/'", n.Key)
+		return fmt.Errorf("castrum: scene: validateNode: node key %q must not contain '/'", n.Key)
 	}
 	if seen[n.Key] {
-		return fmt.Errorf("scene: duplicate sibling key %q", n.Key)
+		return fmt.Errorf("castrum: scene: validateNode: duplicate sibling key %q", n.Key)
 	}
 	seen[n.Key] = true
 	for i, c := range n.Components {
 		if c == nil {
-			return fmt.Errorf("scene: node %q: component at index %d is nil", n.Key, i)
+			return fmt.Errorf("castrum: scene: validateNode: node %q: component at index %d is nil", n.Key, i)
 		}
 		if reflect.TypeOf(c).Kind() == reflect.Pointer {
-			return fmt.Errorf("scene: node %q: component at index %d (%T) is a pointer", n.Key, i, c)
+			return fmt.Errorf("castrum: scene: validateNode: node %q: component at index %d (%T) is a pointer", n.Key, i, c)
 		}
 	}
 	childSeen := make(map[string]bool, len(n.Children))
@@ -135,7 +135,7 @@ func enter(world *core.World, loader *asset.Loader, inst *instance, tree Node) e
 func spawnTree(world *core.World, entities []core.Entity, path string, n Node) ([]core.Entity, error) {
 	entity, err := world.NewEntity(n.Components...)
 	if err != nil {
-		return entities, fmt.Errorf("scene: spawn node %q: %w", join(path, n.Key), err)
+		return entities, fmt.Errorf("castrum: scene: spawnTree: spawn node %q: %w", join(path, n.Key), err)
 	}
 	entities = append(entities, entity)
 	nodePath := join(path, n.Key)
@@ -159,7 +159,7 @@ func destroy(world *core.World, entities []core.Entity) error {
 	var errs []error
 	for _, ent := range entities {
 		if err := world.DestroyEntity(ent); err != nil {
-			errs = append(errs, fmt.Errorf("scene: destroy entity %d: %w", ent.ID(), err))
+			errs = append(errs, fmt.Errorf("castrum: scene: destroy: destroy entity %d: %w", ent.ID(), err))
 		}
 	}
 	return errors.Join(errs...)
@@ -178,7 +178,7 @@ var ErrAssetLoadFailed = errors.New("scene: asset load failed")
 func preload(loader *asset.Loader, tree Node) error {
 	return walkAssets(tree, func(p Preload) error {
 		if err := p.warm(loader); err != nil {
-			return fmt.Errorf("%w: %s: %w", ErrAssetLoadFailed, p.id(), err)
+			return fmt.Errorf("castrum: scene: preload: %w: %s: %w", ErrAssetLoadFailed, p.id(), err)
 		}
 		return nil
 	})

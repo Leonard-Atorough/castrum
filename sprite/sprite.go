@@ -55,16 +55,16 @@ type Style struct {
 // negative or non-finite, or Outline is set without a positive StrokeWidth.
 func (st Style) Validate() error {
 	if st.Layer > 31 {
-		return fmt.Errorf("layer must be 0-31")
+		return fmt.Errorf("castrum: sprite: Style.Validate: layer must be 0-31")
 	}
 	if !geom.IsFinite(st.StrokeWidth) {
-		return fmt.Errorf("stroke width must be finite")
+		return fmt.Errorf("castrum: sprite: Style.Validate: stroke width must be finite")
 	}
 	if st.Outline && st.StrokeWidth <= 0 {
-		return fmt.Errorf("outline requires a positive stroke width")
+		return fmt.Errorf("castrum: sprite: Style.Validate: outline requires a positive stroke width")
 	}
 	if st.StrokeWidth < 0 {
-		return fmt.Errorf("stroke width must not be negative")
+		return fmt.Errorf("castrum: sprite: Style.Validate: stroke width must not be negative")
 	}
 	return nil
 }
@@ -89,7 +89,7 @@ type Sprite struct {
 // requirement in addition to validation; runtime components may omit Asset.
 func (s Sprite) Authored() error {
 	if s.Asset == "" {
-		return fmt.Errorf("authored sprite requires an asset")
+		return fmt.Errorf("castrum: sprite: Sprite.Authored: authored sprite requires an asset")
 	}
 	return nil
 }
@@ -100,13 +100,13 @@ func (s Sprite) Authored() error {
 // nothing.
 func (s Sprite) Validate() error {
 	if err := s.Style.Validate(); err != nil {
-		return fmt.Errorf("style: %w", err)
+		return fmt.Errorf("castrum: sprite: Sprite.Validate: style: %w", err)
 	}
 	if s.Asset == "" {
 		if s.Region != "" {
 			// A region names something in a sheet; without an asset it is
 			// configuration nonsense, not a drawable.
-			return fmt.Errorf("region %q without an asset", s.Region)
+			return fmt.Errorf("castrum: sprite: Sprite.Validate: region %q without an asset", s.Region)
 		}
 		// Style without a picture: legal, not drawn.
 		return nil
@@ -115,7 +115,7 @@ func (s Sprite) Validate() error {
 		return nil
 	}
 	if err := asset.FileSheet(s.Asset).Validate(); err != nil {
-		return fmt.Errorf("sheet source: %w", err)
+		return fmt.Errorf("castrum: sprite: Sprite.Validate: sheet source: %w", err)
 	}
 	return nil
 }

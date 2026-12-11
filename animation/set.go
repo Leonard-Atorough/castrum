@@ -16,14 +16,14 @@ type Sets struct {
 // set or a set whose name does not match its key.
 func (ss Sets) Validate() error {
 	if len(ss.sets) == 0 {
-		return fmt.Errorf("animation: sets must have at least one set")
+		return fmt.Errorf("castrum: animation: Sets.Validate: sets must have at least one set")
 	}
 	for name, set := range ss.sets {
 		if set.Name != name {
-			return fmt.Errorf("animation: set key %q has mismatched name %q", name, set.Name)
+			return fmt.Errorf("castrum: animation: Sets.Validate: set key %q has mismatched name %q", name, set.Name)
 		}
 		if err := set.Validate(); err != nil {
-			return fmt.Errorf("animation: set %q: %w", name, err)
+			return fmt.Errorf("castrum: animation: Sets.Validate: set %q: %w", name, err)
 		}
 	}
 	return nil
@@ -35,10 +35,10 @@ func NewSets(sets map[string]Set) (Sets, error) {
 	out := Sets{sets: make(map[string]Set, len(sets))}
 	for name, set := range sets {
 		if set.Name != name {
-			return Sets{}, fmt.Errorf("animation: set key %q has mismatched name %q", name, set.Name)
+			return Sets{}, fmt.Errorf("castrum: animation: NewSets: set key %q has mismatched name %q", name, set.Name)
 		}
 		if err := set.Validate(); err != nil {
-			return Sets{}, fmt.Errorf("animation: set %q: %w", name, err)
+			return Sets{}, fmt.Errorf("castrum: animation: NewSets: set %q: %w", name, err)
 		}
 		out.sets[name] = set.clone()
 	}
@@ -96,21 +96,21 @@ func NewSet() Set {
 // Validate returns an error if the set, its states, or their transitions are invalid.
 func (s Set) Validate() error {
 	if s.Name == "" {
-		return fmt.Errorf("set name cannot be empty")
+		return fmt.Errorf("castrum: animation: Set.Validate: set name cannot be empty")
 	}
 	if len(s.States) == 0 {
-		return fmt.Errorf("set %q must have at least one state", s.Name)
+		return fmt.Errorf("castrum: animation: Set.Validate: set %q must have at least one state", s.Name)
 	}
 	for name, entry := range s.States {
 		if entry.Name != name {
-			return fmt.Errorf("state key %q has mismatched name %q", name, entry.Name)
+			return fmt.Errorf("castrum: animation: Set.Validate: state key %q has mismatched name %q", name, entry.Name)
 		}
 		if err := entry.Validate(); err != nil {
-			return fmt.Errorf("state %q: %w", name, err)
+			return fmt.Errorf("castrum: animation: Set.Validate: state %q: %w", name, err)
 		}
 		if entry.Next != "" {
 			if _, ok := s.States[entry.Next]; !ok {
-				return fmt.Errorf("state %q transitions to unknown state %q", name, entry.Next)
+				return fmt.Errorf("castrum: animation: Set.Validate: state %q transitions to unknown state %q", name, entry.Next)
 			}
 		}
 	}
@@ -146,30 +146,30 @@ type State struct {
 // Validate returns an error if the state or its tracks are invalid.
 func (e State) Validate() error {
 	if e.Name == "" {
-		return fmt.Errorf("entry name cannot be empty")
+		return fmt.Errorf("castrum: animation: State.Validate: entry name cannot be empty")
 	}
 	if len(e.Tracks) == 0 {
-		return fmt.Errorf("entry must have at least one track")
+		return fmt.Errorf("castrum: animation: State.Validate: entry must have at least one track")
 	}
 	seen := make(map[string]bool, len(e.Tracks))
 	for _, track := range e.Tracks {
 		if seen[track.Name] {
-			return fmt.Errorf("duplicate track name %q", track.Name)
+			return fmt.Errorf("castrum: animation: State.Validate: duplicate track name %q", track.Name)
 		}
 		seen[track.Name] = true
 		if err := track.Validate(); err != nil {
-			return fmt.Errorf("track %q: %w", track.Name, err)
+			return fmt.Errorf("castrum: animation: State.Validate: track %q: %w", track.Name, err)
 		}
 	}
 	if e.Loop != LoopOnce && e.Loop != Loop && e.Loop != LoopPingPong {
-		return fmt.Errorf("invalid loop mode")
+		return fmt.Errorf("castrum: animation: State.Validate: invalid loop mode")
 	}
 	if !geom.IsFinite(e.EnterBlend) || e.EnterBlend < 0 {
-		return fmt.Errorf("invalid enter blend value")
+		return fmt.Errorf("castrum: animation: State.Validate: invalid enter blend value")
 	}
 	if e.BlendEase != "" {
 		if _, ok := geom.EaseByName(e.BlendEase); !ok {
-			return fmt.Errorf("unknown blend ease %q", e.BlendEase)
+			return fmt.Errorf("castrum: animation: State.Validate: unknown blend ease %q", e.BlendEase)
 		}
 	}
 	return nil

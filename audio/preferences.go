@@ -29,11 +29,11 @@ func NewPreferences() (*settings.Group[Preferences], error) {
 // Validate reports an error if a mixer level is not finite or outside [0, 1].
 func (value Preferences) Validate() error {
 	if math.IsNaN(value.Master) || math.IsInf(value.Master, 0) || value.Master < 0 || value.Master > 1 {
-		return fmt.Errorf("audio: master volume must be finite and in [0, 1], got %v", value.Master)
+		return fmt.Errorf("castrum: audio: Preferences.Validate: master volume must be finite and in [0, 1], got %v", value.Master)
 	}
 	for name, busValue := range value.Buses {
 		if math.IsNaN(busValue) || math.IsInf(busValue, 0) || busValue < 0 || busValue > 1 {
-			return fmt.Errorf("audio: bus %s volume must be finite and in [0, 1], got %v", name, busValue)
+			return fmt.Errorf("castrum: audio: Preferences.Validate: bus %s volume must be finite and in [0, 1], got %v", name, busValue)
 		}
 	}
 	return nil

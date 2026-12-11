@@ -58,14 +58,14 @@ func (p *FontProvider) Face(font asset.ID, size float64) (*text.GoTextFace, erro
 				if p.loader.Epoch() != epoch {
 					continue
 				}
-				return nil, fmt.Errorf("font %q: %w", font, err)
+				return nil, fmt.Errorf("castrum: ebitrun: FontProvider.Face: font %q: %w", font, err)
 			}
 			source, err = text.NewGoTextFaceSource(bytes.NewReader(data.Raw))
 			if err != nil {
 				if p.loader.Epoch() != epoch {
 					continue
 				}
-				return nil, fmt.Errorf("font %q: %w", font, err)
+				return nil, fmt.Errorf("castrum: ebitrun: FontProvider.Face: font %q: %w", font, err)
 			}
 		}
 

@@ -124,7 +124,7 @@ func (s *Service) Create(types []reflect.Type, values []any) (EntityID, error) {
 		}
 	}
 	if s.nextID == 0 {
-		return 0, fmt.Errorf("entity IDs exhausted")
+		return 0, fmt.Errorf("castrum: ecs: Service.Create: entity IDs exhausted")
 	}
 	id := s.nextID
 	if err := s.createWithID(id, types, values); err != nil {
@@ -136,7 +136,7 @@ func (s *Service) Create(types []reflect.Type, values []any) (EntityID, error) {
 
 func (s *Service) createWithID(entityID EntityID, types []reflect.Type, values []any) error {
 	if s.HasEntity(entityID) {
-		return fmt.Errorf("entity with ID %d already exists", entityID)
+		return fmt.Errorf("castrum: ecs: Service.createWithID: entity with ID %d already exists", entityID)
 	}
 
 	arch := s.store.getOrCreate(types...)
@@ -159,7 +159,7 @@ func (s *Service) createWithID(entityID EntityID, types []reflect.Type, values [
 // validation fails. On error no entities are created.
 func (s *Service) CreateBatch(count int, types []reflect.Type, values []any) ([]EntityID, error) {
 	if count <= 0 {
-		return nil, fmt.Errorf("count must be positive")
+		return nil, fmt.Errorf("castrum: ecs: Service.CreateBatch: count must be positive")
 	}
 	if err := validateComponentInput(types, values); err != nil {
 		return nil, err
@@ -170,7 +170,7 @@ func (s *Service) CreateBatch(count int, types []reflect.Type, values []any) ([]
 		}
 	}
 	if s.nextID == 0 || uint64(count-1) > ^uint64(0)-uint64(s.nextID) {
-		return nil, fmt.Errorf("entity IDs exhausted")
+		return nil, fmt.Errorf("castrum: ecs: Service.CreateBatch: entity IDs exhausted")
 	}
 
 	ids := make([]EntityID, count)
@@ -217,7 +217,7 @@ func (s *Service) Destroy(entityID EntityID) Result {
 	arch, ok := s.store.get(loc.ArchetypeID)
 	if !ok {
 		return Result{
-			Error: fmt.Errorf("archetype with ID %d not found", loc.ArchetypeID),
+			Error: fmt.Errorf("castrum: ecs: Service.Destroy: archetype with ID %d not found", loc.ArchetypeID),
 		}
 	}
 
@@ -276,7 +276,7 @@ func (s *Service) AddComponents(entityID EntityID, types []reflect.Type, values 
 	from, ok := s.store.get(loc.ArchetypeID)
 	if !ok {
 		return Result{
-			Error: fmt.Errorf("archetype with ID %d not found", loc.ArchetypeID),
+			Error: fmt.Errorf("castrum: ecs: Service.AddComponents: archetype with ID %d not found", loc.ArchetypeID),
 		}
 	}
 
@@ -373,7 +373,7 @@ func (s *Service) RemoveComponents(entityID EntityID, types []reflect.Type) Resu
 	from, ok := s.store.get(loc.ArchetypeID)
 	if !ok {
 		return Result{
-			Error: fmt.Errorf("archetype with ID %d not found", loc.ArchetypeID),
+			Error: fmt.Errorf("castrum: ecs: Service.RemoveComponents: archetype with ID %d not found", loc.ArchetypeID),
 		}
 	}
 
@@ -520,12 +520,12 @@ func (s *Service) SetComponent[T any](entityID EntityID, value T) error {
 
 	arch, ok := s.store.get(loc.ArchetypeID)
 	if !ok {
-		return fmt.Errorf("archetype with ID %d not found", loc.ArchetypeID)
+		return fmt.Errorf("castrum: ecs: Service.SetComponent: archetype with ID %d not found", loc.ArchetypeID)
 	}
 
 	ptr := arch.component[T](loc.Index)
 	if ptr == nil {
-		return fmt.Errorf("component of type %v not found for entity with ID %d", reflect.TypeFor[T](), entityID)
+		return fmt.Errorf("castrum: ecs: Service.SetComponent: component of type %v not found for entity with ID %d", reflect.TypeFor[T](), entityID)
 	}
 	old := *ptr
 	*ptr = value
@@ -555,12 +555,12 @@ func (s *Service) UpdateT[T any](entityID EntityID, fn func(*T)) error {
 
 	arch, ok := s.store.get(loc.ArchetypeID)
 	if !ok {
-		return fmt.Errorf("archetype with ID %d not found", loc.ArchetypeID)
+		return fmt.Errorf("castrum: ecs: Service.UpdateT: archetype with ID %d not found", loc.ArchetypeID)
 	}
 
 	ptr := arch.component[T](loc.Index)
 	if ptr == nil {
-		return fmt.Errorf("component of type %v not found for entity with ID %d", reflect.TypeFor[T](), entityID)
+		return fmt.Errorf("castrum: ecs: Service.UpdateT: component of type %v not found for entity with ID %d", reflect.TypeFor[T](), entityID)
 	}
 	old := *ptr
 	fn(ptr)
@@ -580,7 +580,7 @@ func validateComponentRef[T any](ptr *T) error {
 		Validate() error
 	}); ok {
 		if err := v.Validate(); err != nil {
-			return fmt.Errorf("component %v: %w", reflect.TypeFor[T](), err)
+			return fmt.Errorf("castrum: ecs: validateComponentRef: component %v: %w", reflect.TypeFor[T](), err)
 		}
 	}
 	return nil
@@ -609,7 +609,7 @@ func (s *Service) StoreGeneration() uint64 {
 
 func (s *Service) location(entityID EntityID) (Location, error) {
 	if !s.HasEntity(entityID) {
-		return Location{}, fmt.Errorf("entity with ID %d not found", entityID)
+		return Location{}, fmt.Errorf("castrum: ecs: Service.location: entity with ID %d not found", entityID)
 	}
 	return s.locations[entityID-1], nil
 }
@@ -639,7 +639,7 @@ func keyTypes(k key) []reflect.Type {
 func validateTypes(types []reflect.Type) error {
 	for i, t := range types {
 		if t == nil {
-			return fmt.Errorf("type at index %d is nil", i)
+			return fmt.Errorf("castrum: ecs: validateTypes: type at index %d is nil", i)
 		}
 	}
 	return nil
@@ -647,7 +647,7 @@ func validateTypes(types []reflect.Type) error {
 
 func validateComponentInput(types []reflect.Type, values []any) error {
 	if len(types) != len(values) {
-		return fmt.Errorf("mismatched number of types and values")
+		return fmt.Errorf("castrum: ecs: validateComponentInput: mismatched number of types and values")
 	}
 	if err := validateTypes(types); err != nil {
 		return err
@@ -655,7 +655,7 @@ func validateComponentInput(types []reflect.Type, values []any) error {
 	for i, t := range types {
 		v := reflect.ValueOf(values[i])
 		if !v.IsValid() || !v.Type().AssignableTo(t) {
-			return fmt.Errorf("value at index %d is not assignable to type %v", i, t)
+			return fmt.Errorf("castrum: ecs: validateComponentInput: value at index %d is not assignable to type %v", i, t)
 		}
 
 	}
@@ -670,12 +670,12 @@ func (s *Service) resolveComponent(entityID EntityID, t reflect.Type) (any, erro
 
 	arch, ok := s.store.get(loc.ArchetypeID)
 	if !ok {
-		return nil, fmt.Errorf("archetype with ID %d not found", loc.ArchetypeID)
+		return nil, fmt.Errorf("castrum: ecs: Service.resolveComponent: archetype with ID %d not found", loc.ArchetypeID)
 	}
 
 	value := arch.componentAny(loc.Index, t)
 	if value == nil {
-		return nil, fmt.Errorf("component of type %v not found for entity with ID %d", t, entityID)
+		return nil, fmt.Errorf("castrum: ecs: Service.resolveComponent: component of type %v not found for entity with ID %d", t, entityID)
 	}
 
 	return value, nil
@@ -684,7 +684,7 @@ func (s *Service) resolveComponent(entityID EntityID, t reflect.Type) (any, erro
 func validateComponent(value any) error {
 	if v, ok := value.(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
-			return fmt.Errorf("component %T: %w", value, err)
+			return fmt.Errorf("castrum: ecs: validateComponent: component %T: %w", value, err)
 		}
 	}
 	return nil

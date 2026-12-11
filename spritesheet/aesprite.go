@@ -102,7 +102,7 @@ func frameRegionsJSON(doc aespriteJSON) (map[string]asset.SheetRegion, error) {
 	for name, frame := range doc.Frames {
 		var err error
 		if err = frame.Frame.validate(); err != nil {
-			err = fmt.Errorf("frame %s: %w", name, err)
+			err = fmt.Errorf("castrum: spritesheet: frameRegionsJSON: frame %s: %w", name, err)
 			errs = append(errs, err)
 			continue
 		}
@@ -130,7 +130,7 @@ func frameRegionsArray(doc aespriteArray) (map[string]asset.SheetRegion, error) 
 	for i, frame := range doc.Frames {
 		var err error
 		if err = frame.Frame.validate(); err != nil {
-			err = fmt.Errorf("frame %d: %w", i, err)
+			err = fmt.Errorf("castrum: spritesheet: frameRegionsArray: frame %d: %w", i, err)
 			errs = append(errs, err)
 			continue
 		}
@@ -139,7 +139,7 @@ func frameRegionsArray(doc aespriteArray) (map[string]asset.SheetRegion, error) 
 			name = fmt.Sprintf("%d", i)
 		}
 		if _, exists := regions[name]; exists {
-			errs = append(errs, fmt.Errorf("frame %d: duplicate region name %q", i, name))
+			errs = append(errs, fmt.Errorf("castrum: spritesheet: frameRegionsArray: frame %d: duplicate region name %q", i, name))
 			continue
 		}
 		regions[name] = asset.SheetRegion{
@@ -165,10 +165,10 @@ type rectJSON struct {
 
 func (r rectJSON) validate() error {
 	if r.X < 0 || r.Y < 0 {
-		return fmt.Errorf("negative coordinates (%d, %d)", r.X, r.Y)
+		return fmt.Errorf("castrum: spritesheet: rectJSON.validate: negative coordinates (%d, %d)", r.X, r.Y)
 	}
 	if r.W <= 0 || r.H <= 0 {
-		return fmt.Errorf("non-positive dimensions (%d, %d)", r.W, r.H)
+		return fmt.Errorf("castrum: spritesheet: rectJSON.validate: non-positive dimensions (%d, %d)", r.W, r.H)
 	}
 	return nil
 }
@@ -190,7 +190,7 @@ func decodeAesprite(data io.Reader, doc any) error {
 		if err != nil {
 			return err
 		}
-		return fmt.Errorf("spritesheet: unexpected additional JSON value")
+		return fmt.Errorf("castrum: spritesheet: decodeAesprite: unexpected additional JSON value")
 	}
 	return nil
 }
@@ -200,9 +200,9 @@ func wrapDecodeError(err error) error {
 	if errors.As(err, &typeErr) && typeErr.Field == "frames" {
 		switch {
 		case typeErr.Value == "array" && typeErr.Type.Kind() == reflect.Map:
-			return fmt.Errorf("spritesheet: frames use json-array; use FromAespriteArray or export as json-hash: %w", err)
+			return fmt.Errorf("castrum: spritesheet: wrapDecodeError: frames use json-array; use FromAespriteArray or export as json-hash: %w", err)
 		case typeErr.Value == "object" && typeErr.Type.Kind() == reflect.Slice:
-			return fmt.Errorf("spritesheet: frames use json-hash; use FromAespriteJSON or export as json-array: %w", err)
+			return fmt.Errorf("castrum: spritesheet: wrapDecodeError: frames use json-hash; use FromAespriteJSON or export as json-array: %w", err)
 		}
 	}
 	return err

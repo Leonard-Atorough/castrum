@@ -31,7 +31,7 @@ func NewTween(duration time.Duration, ease geom.Ease) (Tween, error) {
 		ease = geom.EaseLinear
 	}
 	if duration <= 0 {
-		return Tween{}, fmt.Errorf("tween: duration must be greater than zero")
+		return Tween{}, fmt.Errorf("castrum: tween: NewTween: duration must be greater than zero")
 	}
 	return Tween{
 		duration: duration,
@@ -44,10 +44,10 @@ func NewTween(duration time.Duration, ease geom.Ease) (Tween, error) {
 // returns an error without changing the tween.
 func (t *Tween) Update(delta time.Duration) (float64, error) {
 	if !t.isInitialized() {
-		return 0, fmt.Errorf("tween: not initialized")
+		return 0, fmt.Errorf("castrum: tween: Tween.Update: not initialized")
 	}
 	if delta < 0 {
-		return 0, fmt.Errorf("tween: delta must be non-negative")
+		return 0, fmt.Errorf("castrum: tween: Tween.Update: delta must be non-negative")
 	}
 
 	if delta >= t.duration-t.elapsed {

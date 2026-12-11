@@ -61,7 +61,7 @@ const (
 
 func (p CachePolicy) validate() error {
 	if p != CacheReuse && p != CacheBypass {
-		return fmt.Errorf("invalid cache policy %d", p)
+		return fmt.Errorf("castrum: asset: CachePolicy.validate: invalid cache policy %d", p)
 	}
 	return nil
 }
@@ -88,12 +88,12 @@ type LoaderOptions struct {
 // an error, as does an invalid cache policy.
 func NewLoader(filesystem fs.FS, opts LoaderOptions) (*Loader, error) {
 	if err := opts.CachePolicy.validate(); err != nil {
-		return nil, fmt.Errorf("asset: NewLoader: %w", err)
+		return nil, fmt.Errorf("castrum: asset: NewLoader: %w", err)
 	}
 	if filesystem == nil {
 		filesystem = os.DirFS(".")
 	} else if isNilPointer(filesystem) {
-		return nil, fmt.Errorf("asset: NewLoader: filesystem cannot be typed nil")
+		return nil, fmt.Errorf("castrum: asset: NewLoader: filesystem cannot be typed nil")
 	}
 	codecs := opts.Codecs
 	if codecs == nil {
@@ -276,9 +276,9 @@ type AssetError struct {
 // Error returns the operation, asset path, and underlying error.
 func (e AssetError) Error() string {
 	if e.ID == "" {
-		return fmt.Sprintf("%s: %v", e.Op, e.Err)
+		return fmt.Sprintf("castrum: asset: %s: %v", e.Op, e.Err)
 	}
-	return fmt.Sprintf("%s %s: %v", e.Op, e.ID, e.Err)
+	return fmt.Sprintf("castrum: asset: %s: %s: %v", e.Op, e.ID, e.Err)
 }
 
 // Unwrap returns the underlying error.
@@ -383,9 +383,9 @@ func (c *cache) deduplicate(key loadKey, load func() (any, error)) (any, error) 
 		// only the owner re-panics.
 		if call.pan != nil {
 			if err, ok := call.pan.(error); ok {
-				return nil, fmt.Errorf("asset: shared load panicked: %w", err)
+				return nil, fmt.Errorf("castrum: asset: cache.deduplicate: shared load panicked: %w", err)
 			}
-			return nil, fmt.Errorf("asset: shared load panicked: %v", call.pan)
+			return nil, fmt.Errorf("castrum: asset: cache.deduplicate: shared load panicked: %v", call.pan)
 		}
 		return call.value, call.err
 	}
@@ -451,7 +451,7 @@ func resolveLoad(name string, policy CachePolicy, opts ...loadOption) (loadOptio
 	lo := loadOptions{cachePolicy: policy}
 	for _, opt := range opts {
 		if isNilPointer(opt) {
-			return lo, fmt.Errorf("option cannot be nil")
+			return lo, fmt.Errorf("castrum: asset: resolveLoad: option cannot be nil")
 		}
 		opt.applyLoad(&lo)
 	}

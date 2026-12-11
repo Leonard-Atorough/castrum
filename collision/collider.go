@@ -80,7 +80,7 @@ func (c Collider) Validate() error {
 		return err
 	}
 	if !geom.IsFinite(c.Offset.X) || !geom.IsFinite(c.Offset.Y) {
-		return fmt.Errorf("collider offset must be finite")
+		return fmt.Errorf("castrum: collision: Collider.Validate: collider offset must be finite")
 	}
 	return nil
 }
@@ -91,7 +91,7 @@ func (c Collider) Validate() error {
 // change detection observes the update.
 func (c *Collider) SetRectangle(rect geom.Rect) error {
 	if c == nil {
-		return fmt.Errorf("collision: cannot set shape on a nil Collider")
+		return fmt.Errorf("castrum: collision: Collider.SetRectangle: cannot set shape on a nil Collider")
 	}
 	next := rectangleShape(rect)
 	if err := validateShape(next); err != nil {
@@ -107,7 +107,7 @@ func (c *Collider) SetRectangle(rect geom.Rect) error {
 // change detection observes the update.
 func (c *Collider) SetCircle(circle geom.Circle) error {
 	if c == nil {
-		return fmt.Errorf("collision: cannot set shape on a nil Collider")
+		return fmt.Errorf("castrum: collision: Collider.SetCircle: cannot set shape on a nil Collider")
 	}
 	next := circleShape(circle)
 	if err := validateShape(next); err != nil {
@@ -150,26 +150,26 @@ func validateShape(shape shape) error {
 	switch shape.kind {
 	case ShapeRectangle:
 		if !geom.IsFinite(shape.center.X) || !geom.IsFinite(shape.center.Y) {
-			return fmt.Errorf("rectangle center must be finite")
+			return fmt.Errorf("castrum: collision: validateShape: rectangle center must be finite")
 		}
 		if shape.halfExtents.X <= 0 || shape.halfExtents.Y <= 0 {
-			return fmt.Errorf("invalid rectangle")
+			return fmt.Errorf("castrum: collision: validateShape: invalid rectangle")
 		}
 		if !geom.IsFinite(shape.halfExtents.X) || !geom.IsFinite(shape.halfExtents.Y) {
-			return fmt.Errorf("rectangle halfExtents must be finite")
+			return fmt.Errorf("castrum: collision: validateShape: rectangle halfExtents must be finite")
 		}
 	case ShapeCircle:
 		if !geom.IsFinite(shape.center.X) || !geom.IsFinite(shape.center.Y) {
-			return fmt.Errorf("circle center must be finite")
+			return fmt.Errorf("castrum: collision: validateShape: circle center must be finite")
 		}
 		if shape.radius <= 0 {
-			return fmt.Errorf("invalid circle")
+			return fmt.Errorf("castrum: collision: validateShape: invalid circle")
 		}
 		if !geom.IsFinite(shape.radius) {
-			return fmt.Errorf("circle radius must be finite")
+			return fmt.Errorf("castrum: collision: validateShape: circle radius must be finite")
 		}
 	default:
-		return fmt.Errorf("unknown collider shape kind %d", shape.kind)
+		return fmt.Errorf("castrum: collision: validateShape: unknown collider shape kind %d", shape.kind)
 	}
 	return nil
 }
@@ -203,7 +203,7 @@ func layersToMask(name string, layers []int) (uint32, error) {
 	var mask uint32
 	for _, layer := range layers {
 		if layer < 0 || layer > 31 {
-			return 0, fmt.Errorf("collision: %s: layer %d is outside 0-31", name, layer)
+			return 0, fmt.Errorf("castrum: collision: layersToMask: %s: layer %d is outside 0-31", name, layer)
 		}
 		mask |= 1 << layer
 	}

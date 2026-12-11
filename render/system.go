@@ -48,7 +48,7 @@ func CameraFollowSystem(ctx *core.Context) error {
 		}
 		transform.Position = position
 		if err := e.SetComponent(world, *transform); err != nil {
-			return fmt.Errorf("render: camera follow: entity %d: store transform: %w", e.ID(), err)
+			return fmt.Errorf("castrum: render: CameraFollowSystem: camera follow: entity %d: store transform: %w", e.ID(), err)
 		}
 	}
 	return nil

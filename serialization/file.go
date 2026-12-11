@@ -74,7 +74,7 @@ func (f File) Scene(reg *Registry) (scene.Scene, error) {
 // Entity creation follows the rules of [core.World.NewEntity].
 func Spawn(world *core.World, n scene.Node, overrides ...any) (core.Entity, error) {
 	if len(n.Children) != 0 {
-		return core.Entity{}, fmt.Errorf("serialization: spawn node %q has children; use scene.Director for loading scenes", n.Key)
+		return core.Entity{}, fmt.Errorf("castrum: serialization: Spawn: spawn node %q has children; use scene.Director for loading scenes", n.Key)
 	}
 	components := make([]any, 0, len(n.Components)+len(overrides))
 	for _, c := range n.Components {
@@ -98,10 +98,10 @@ func replacedBy(c any, overrides []any) bool {
 
 func (f File) open(reg *Registry, path string) (scene.Node, error) {
 	if f.Key == "" {
-		return scene.Node{}, fmt.Errorf("serialization: node at %q has empty key", path)
+		return scene.Node{}, fmt.Errorf("castrum: serialization: File.open: node at %q has empty key", path)
 	}
 	if strings.Contains(f.Key, "/") {
-		return scene.Node{}, fmt.Errorf("serialization: node key %q must not contain '/'", path)
+		return scene.Node{}, fmt.Errorf("castrum: serialization: File.open: node key %q must not contain '/'", path)
 	}
 
 	nodepath := join(path, f.Key)
@@ -110,7 +110,7 @@ func (f File) open(reg *Registry, path string) (scene.Node, error) {
 	for i, a := range f.Assets {
 		preload, err := reg.Preload(a.Type, a.ID)
 		if err != nil {
-			return scene.Node{}, fmt.Errorf("serialization: asset %d (%s) in node %q: %w", i, a.Type, nodepath, err)
+			return scene.Node{}, fmt.Errorf("castrum: serialization: File.open: asset %d (%s) in node %q: %w", i, a.Type, nodepath, err)
 		}
 		n.Assets = append(n.Assets, preload)
 	}
@@ -118,23 +118,23 @@ func (f File) open(reg *Registry, path string) (scene.Node, error) {
 	types := make(map[reflect.Type]bool, len(f.Components))
 	for i, c := range f.Components {
 		if _, ok := reg.ComponentType(c.Type); !ok {
-			return scene.Node{}, fmt.Errorf("serialization: unknown component type %q at index %d in node %q", c.Type, i, nodepath)
+			return scene.Node{}, fmt.Errorf("castrum: serialization: File.open: unknown component type %q at index %d in node %q", c.Type, i, nodepath)
 		}
 
 		val, err := reg.DecodeComponent(c.Type, c.Value)
 		if err != nil {
-			return scene.Node{}, fmt.Errorf("serialization: failed to decode component %q at index %d in node %q: %w", c.Type, i, nodepath, err)
+			return scene.Node{}, fmt.Errorf("castrum: serialization: File.open: failed to decode component %q at index %d in node %q: %w", c.Type, i, nodepath, err)
 		}
 
 		if a, ok := val.(core.Authored); ok {
 			if err := a.Authored(); err != nil {
-				return scene.Node{}, fmt.Errorf("serialization: component %q at index %d in node %q: %w", c.Type, i, nodepath, err)
+				return scene.Node{}, fmt.Errorf("castrum: serialization: File.open: component %q at index %d in node %q: %w", c.Type, i, nodepath, err)
 			}
 		}
 
 		typ := reflect.TypeOf(val)
 		if types[typ] {
-			return scene.Node{}, fmt.Errorf("serialization: duplicate component type %q at index %d in node %q", typ, i, nodepath)
+			return scene.Node{}, fmt.Errorf("castrum: serialization: File.open: duplicate component type %q at index %d in node %q", typ, i, nodepath)
 		}
 		types[typ] = true
 		n.Components = append(n.Components, val)
@@ -143,7 +143,7 @@ func (f File) open(reg *Registry, path string) (scene.Node, error) {
 	seen := make(map[string]bool, len(f.Children))
 	for _, child := range f.Children {
 		if _, ok := seen[child.Key]; ok {
-			return scene.Node{}, fmt.Errorf("serialization: duplicate child key %q in node %q", child.Key, nodepath)
+			return scene.Node{}, fmt.Errorf("castrum: serialization: File.open: duplicate child key %q in node %q", child.Key, nodepath)
 		}
 		seen[child.Key] = true
 		cn, err := child.open(reg, nodepath)

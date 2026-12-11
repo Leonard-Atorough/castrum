@@ -69,7 +69,7 @@ func (d *Director) Load(scene Scene, props any, opts ...Option) (InstanceID, err
 // id is zero or the tree is invalid.
 func (d *Director) Update(id InstanceID, scene Scene, props any, opts ...Option) error {
 	if id == 0 {
-		return fmt.Errorf("scene: update: invalid instance id 0")
+		return fmt.Errorf("castrum: scene: Director.Update: invalid instance id 0")
 	}
 	_, err := d.queue(id, scene, props, requestUpdate, "update", opts...)
 	return err
@@ -79,7 +79,7 @@ func (d *Director) Update(id InstanceID, scene Scene, props any, opts ...Option)
 // error if id is zero.
 func (d *Director) Remove(id InstanceID) error {
 	if id == 0 {
-		return fmt.Errorf("scene: remove: invalid instance id 0")
+		return fmt.Errorf("castrum: scene: Director.Remove: invalid instance id 0")
 	}
 	_, err := d.queue(id, nil, nil, requestUnload, "remove")
 	return err
@@ -91,14 +91,14 @@ func (d *Director) Remove(id InstanceID) error {
 // be created.
 func (d *Director) Spawn(ctx *core.Context, owner InstanceID, components ...any) (core.Entity, error) {
 	if ctx == nil || ctx.World == nil {
-		return core.Entity{}, fmt.Errorf("scene: spawn: context and world must not be nil")
+		return core.Entity{}, fmt.Errorf("castrum: scene: Director.Spawn: context and world must not be nil")
 	}
 	inst, ok := d.instances[owner]
 	if !ok {
-		return core.Entity{}, fmt.Errorf("scene: spawn: invalid owner instance id %d", owner)
+		return core.Entity{}, fmt.Errorf("castrum: scene: Director.Spawn: invalid owner instance id %d", owner)
 	}
 	if !inst.live {
-		return core.Entity{}, fmt.Errorf("scene: spawn: owner instance id %d is not live", owner)
+		return core.Entity{}, fmt.Errorf("castrum: scene: Director.Spawn: owner instance id %d is not live", owner)
 	}
 	ent, err := ctx.World.NewEntity(components...)
 	if err != nil {
@@ -145,7 +145,7 @@ func (d *Director) queue(target InstanceID, scene Scene, props any, kind request
 	}
 	if kind.needsScene() {
 		if scene == nil {
-			return 0, fmt.Errorf("scene: %s %q: nil scene", operation, req.name)
+			return 0, fmt.Errorf("castrum: scene: Director.queue: %s %q: nil scene", operation, req.name)
 		}
 		tree, err := validate(scene, props)
 		if err != nil {
@@ -245,7 +245,7 @@ func (d *Director) apply(ctx *core.Context, loaderFor loaderSource, req request)
 	case requestUnload:
 		return d.applyUnload(ctx, req)
 	default:
-		return fmt.Errorf("scene: apply: unknown request kind %v", req.kind)
+		return fmt.Errorf("castrum: scene: Director.apply: unknown request kind %v", req.kind)
 	}
 }
 
@@ -269,7 +269,7 @@ func (d *Director) applyLoad(ctx *core.Context, loaderFor loaderSource, req requ
 func (d *Director) applyUpdate(ctx *core.Context, loaderFor loaderSource, req request) error {
 	inst, ok := d.instances[req.id]
 	if !ok {
-		return fmt.Errorf("scene: update: instance id %d not found", req.id)
+		return fmt.Errorf("castrum: scene: Director.applyUpdate: update: instance id %d not found", req.id)
 	}
 	loader, err := loaderFor(ctx, req.tree)
 	if err != nil {
@@ -284,7 +284,7 @@ func (d *Director) applyUpdate(ctx *core.Context, loaderFor loaderSource, req re
 		staged.hooks = req.hooks
 	}
 	if err := enter(ctx.World, loader, staged, req.tree); err != nil {
-		return fmt.Errorf("scene: update %q: rebuild: %w", inst.name, err)
+		return fmt.Errorf("castrum: scene: Director.applyUpdate: update %q: rebuild: %w", inst.name, err)
 	}
 	handle := &Handle{id: inst.id, director: d}
 	if staged.hooks.Enter != nil {
@@ -292,7 +292,7 @@ func (d *Director) applyUpdate(ctx *core.Context, loaderFor loaderSource, req re
 			if rewind := exit(ctx.World, staged); rewind != nil {
 				err = errors.Join(err, rewind)
 			}
-			return fmt.Errorf("scene: update %q: hook: %w", inst.name, err)
+			return fmt.Errorf("castrum: scene: Director.applyUpdate: update %q: hook: %w", inst.name, err)
 		}
 	}
 	atEnterEnd := inst.entities
@@ -302,7 +302,7 @@ func (d *Director) applyUpdate(ctx *core.Context, loaderFor loaderSource, req re
 	var errs []error
 	if oldHooks.Exit != nil {
 		if err := oldHooks.Exit(ctx, handle); err != nil {
-			errs = append(errs, fmt.Errorf("scene: exit %q: hook: %w", inst.name, err))
+			errs = append(errs, fmt.Errorf("castrum: scene: Director.applyUpdate: exit %q: hook: %w", inst.name, err))
 		}
 	}
 	exitBorn := slices.Clone(inst.entities[len(atEnterEnd):])
@@ -318,7 +318,7 @@ func (d *Director) applyUpdate(ctx *core.Context, loaderFor loaderSource, req re
 func (d *Director) applyUnload(ctx *core.Context, req request) error {
 	inst, ok := d.instances[req.id]
 	if !ok {
-		return fmt.Errorf("scene: remove: instance id %d not found", req.id)
+		return fmt.Errorf("castrum: scene: Director.applyUnload: remove: instance id %d not found", req.id)
 	}
 	var errs []error
 	if err := d.exitInstance(ctx, inst); err != nil {
@@ -353,7 +353,7 @@ func (d *Director) enterInstance(ctx *core.Context, loaderFor loaderSource, req 
 	}
 	inst := &instance{id: req.id, name: req.name, hooks: req.hooks}
 	if err := enter(ctx.World, loader, inst, req.tree); err != nil {
-		return fmt.Errorf("scene: enter %q: %w", inst.name, err)
+		return fmt.Errorf("castrum: scene: Director.enterInstance: enter %q: %w", inst.name, err)
 	}
 	d.instances[req.id] = inst
 	handle := &Handle{id: inst.id, director: d}
@@ -363,7 +363,7 @@ func (d *Director) enterInstance(ctx *core.Context, loaderFor loaderSource, req 
 			if rewind := exit(ctx.World, inst); rewind != nil {
 				err = errors.Join(err, rewind)
 			}
-			return fmt.Errorf("scene: enter %q: hook: %w", inst.name, err)
+			return fmt.Errorf("castrum: scene: Director.enterInstance: enter %q: hook: %w", inst.name, err)
 		}
 	}
 	return nil
@@ -373,7 +373,7 @@ func (d *Director) exitInstance(ctx *core.Context, inst *instance) error {
 	var errs []error
 	if inst.hooks.Exit != nil {
 		if err := inst.hooks.Exit(ctx, &Handle{id: inst.id, director: d}); err != nil {
-			errs = append(errs, fmt.Errorf("scene: exit %q: hook: %w", inst.name, err))
+			errs = append(errs, fmt.Errorf("castrum: scene: Director.exitInstance: exit %q: hook: %w", inst.name, err))
 		}
 	}
 	if err := exit(ctx.World, inst); err != nil {
@@ -389,7 +389,7 @@ func (d *Director) loaderFor(ctx *core.Context, tree Node) (*asset.Loader, error
 	if d.loader == nil {
 		loader, err := ctx.World.Resource[*asset.Loader]()
 		if err != nil {
-			return nil, fmt.Errorf("scene: system: %w", err)
+			return nil, fmt.Errorf("castrum: scene: Director.loaderFor: system: %w", err)
 		}
 		d.loader = loader
 	}

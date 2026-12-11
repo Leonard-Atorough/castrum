@@ -29,28 +29,28 @@ func Animate(ctx *core.Context) error {
 	}
 	animations, err := ctx.World.Resource[Sets]()
 	if err != nil {
-		return fmt.Errorf("animation: %w; register animation sets with World.InsertResource", err)
+		return fmt.Errorf("castrum: animation: Animate: %w; register animation sets with World.InsertResource", err)
 	}
 	hub, err := ctx.World.Resource[*signal.Hub]()
 	if err != nil {
-		return fmt.Errorf("animation: %w; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New", err)
+		return fmt.Errorf("castrum: animation: Animate: %w; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New", err)
 	}
 
 	dt := ctx.DeltaTime.Seconds()
 	for e, row := range animators.Execute() {
 		animator := row.A
 		if err := animator.Validate(); err != nil {
-			return fmt.Errorf("animation: entity %d: %w", e.ID(), err)
+			return fmt.Errorf("castrum: animation: Animate: entity %d: %w", e.ID(), err)
 		}
 		set, ok := animations.Get(animator.Set)
 		if !ok {
-			return fmt.Errorf("animation: entity %d: unknown set %q", e.ID(), animator.Set)
+			return fmt.Errorf("castrum: animation: Animate: entity %d: unknown set %q", e.ID(), animator.Set)
 		}
 
 		started := animator.current == "" || animator.State != animator.current
 		if started {
 			if err := animator.start(set, animator.State); err != nil {
-				return fmt.Errorf("animation: entity %d: %w", e.ID(), err)
+				return fmt.Errorf("castrum: animation: Animate: entity %d: %w", e.ID(), err)
 			}
 			hub.Emit(Started{Entity: e, Tick: ctx.Tick, State: animator.current})
 		}
@@ -59,7 +59,7 @@ func Animate(ctx *core.Context) error {
 		}
 		state, ok := set.States[animator.current]
 		if !ok {
-			return fmt.Errorf("animation: entity %d: set %q has no state %q", e.ID(), animator.Set, animator.current)
+			return fmt.Errorf("castrum: animation: Animate: entity %d: set %q has no state %q", e.ID(), animator.Set, animator.current)
 		}
 		speed := animator.Speed
 		if speed == 0 {
@@ -83,11 +83,11 @@ func Animate(ctx *core.Context) error {
 			}
 			advance := track.elapsed / frameDuration
 			if !geom.IsFinite(advance) || advance >= float64(math.MaxInt) {
-				return fmt.Errorf("animation: entity %d: frame advance %v is not representable", e.ID(), advance)
+				return fmt.Errorf("castrum: animation: Animate: entity %d: frame advance %v is not representable", e.ID(), advance)
 			}
 			crossed := int(advance)
 			if crossed > math.MaxInt-track.frame {
-				return fmt.Errorf("animation: entity %d: frame advance %v overflows the current frame", e.ID(), advance)
+				return fmt.Errorf("castrum: animation: Animate: entity %d: frame advance %v overflows the current frame", e.ID(), advance)
 			}
 			track.elapsed -= float64(crossed) * frameDuration
 
@@ -111,7 +111,7 @@ func Animate(ctx *core.Context) error {
 				hub.Emit(Completed{Entity: e, Tick: ctx.Tick, State: animator.current, Loops: passes})
 				if state.Next != "" {
 					if err := animator.start(set, state.Next); err != nil {
-						return fmt.Errorf("animation: entity %d: %w", e.ID(), err)
+						return fmt.Errorf("castrum: animation: Animate: entity %d: %w", e.ID(), err)
 					}
 					hub.Emit(Started{Entity: e, Tick: ctx.Tick, State: animator.current})
 					break

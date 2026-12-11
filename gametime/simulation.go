@@ -49,13 +49,13 @@ func (s *Simulation) Resume() {
 // if scale is invalid.
 func (s *Simulation) SetScale(scale float64) error {
 	if math.IsNaN(scale) {
-		return fmt.Errorf("simulation scale must not be NaN")
+		return fmt.Errorf("castrum: gametime: Simulation.SetScale: simulation scale must not be NaN")
 	}
 	if math.IsInf(scale, 0) {
-		return fmt.Errorf("simulation scale must be finite, got %v", scale)
+		return fmt.Errorf("castrum: gametime: Simulation.SetScale: simulation scale must be finite, got %v", scale)
 	}
 	if scale <= 0 {
-		return fmt.Errorf("simulation scale %v, want > 0; use Pause to stop the simulation", scale)
+		return fmt.Errorf("castrum: gametime: Simulation.SetScale: simulation scale %v, want > 0; use Pause to stop the simulation", scale)
 	}
 	s.Scale = scale
 	return nil

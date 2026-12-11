@@ -66,35 +66,35 @@ func NewAnimator(set, state string) (Animator, error) {
 // It does not check whether the set or state exists in [Sets].
 func (a Animator) Validate() error {
 	if a.Set == "" {
-		return fmt.Errorf("animation: animator set cannot be empty")
+		return fmt.Errorf("castrum: animation: Animator.Validate: animator set cannot be empty")
 	}
 	if a.State == "" {
-		return fmt.Errorf("animation: animator state cannot be empty")
+		return fmt.Errorf("castrum: animation: Animator.Validate: animator state cannot be empty")
 	}
 	if !geom.IsFinite(a.Speed) || a.Speed < 0 {
-		return fmt.Errorf("animation: animator speed must be finite and non-negative, got %v", a.Speed)
+		return fmt.Errorf("castrum: animation: Animator.Validate: animator speed must be finite and non-negative, got %v", a.Speed)
 	}
 	if err := a.Style.Validate(); err != nil {
-		return fmt.Errorf("animation: style: %w", err)
+		return fmt.Errorf("castrum: animation: Animator.Validate: style: %w", err)
 	}
 	if a.current == "" {
 		if a.tracks != nil || !a.blend.zero() || a.reversed || a.finished {
-			return fmt.Errorf("animation: animator without a current state has runtime state")
+			return fmt.Errorf("castrum: animation: Animator.Validate: animator without a current state has runtime state")
 		}
 		return nil
 	}
 	if a.tracks == nil {
-		return fmt.Errorf("animation: animator playing %q has no track state", a.current)
+		return fmt.Errorf("castrum: animation: Animator.Validate: animator playing %q has no track state", a.current)
 	}
 	if a.blend.duration > 0 {
 		if a.blend.from == "" || a.blend.to == "" {
-			return fmt.Errorf("animation: blend needs both states")
+			return fmt.Errorf("castrum: animation: Animator.Validate: blend needs both states")
 		}
 		if !geom.IsFinite(a.blend.elapsed) || a.blend.elapsed < 0 || a.blend.elapsed > a.blend.duration {
-			return fmt.Errorf("animation: blend elapsed %v outside [0, %v]", a.blend.elapsed, a.blend.duration)
+			return fmt.Errorf("castrum: animation: Animator.Validate: blend elapsed %v outside [0, %v]", a.blend.elapsed, a.blend.duration)
 		}
 	} else if !a.blend.zero() {
-		return fmt.Errorf("animation: blend state without a duration")
+		return fmt.Errorf("castrum: animation: Animator.Validate: blend state without a duration")
 	}
 	return nil
 }
@@ -126,11 +126,11 @@ func (a Animator) Frames(sets Sets) ([]WeightedFrame, error) {
 	}
 	set, ok := sets.Get(a.Set)
 	if !ok {
-		return nil, fmt.Errorf("animation: unknown set %q", a.Set)
+		return nil, fmt.Errorf("castrum: animation: Animator.Frames: unknown set %q", a.Set)
 	}
 	cur, ok := set.States[a.current]
 	if !ok {
-		return nil, fmt.Errorf("animation: set %q has no state %q", a.Set, a.current)
+		return nil, fmt.Errorf("castrum: animation: Animator.Frames: set %q has no state %q", a.Set, a.current)
 	}
 
 	out := make([]WeightedFrame, 0, 2*len(cur.Tracks))
@@ -142,20 +142,20 @@ func (a Animator) Frames(sets Sets) ([]WeightedFrame, error) {
 		}
 		to, ok := set.States[a.blend.to]
 		if !ok {
-			return nil, fmt.Errorf("animation: set %q has no blend target state %q", a.Set, a.blend.to)
+			return nil, fmt.Errorf("castrum: animation: Animator.Frames: set %q has no blend target state %q", a.Set, a.blend.to)
 		}
 		ease := geom.EaseLinear
 		if to.BlendEase != "" {
 			var known bool
 			ease, known = geom.EaseByName(to.BlendEase)
 			if !known {
-				return nil, fmt.Errorf("animation: state %q has unknown blend ease %q", a.blend.to, to.BlendEase)
+				return nil, fmt.Errorf("castrum: animation: Animator.Frames: state %q has unknown blend ease %q", a.blend.to, to.BlendEase)
 			}
 		}
 		progress := ease(t)
 		from, ok := set.States[a.blend.from]
 		if !ok {
-			return nil, fmt.Errorf("animation: set %q has no blend source state %q", a.Set, a.blend.from)
+			return nil, fmt.Errorf("castrum: animation: Animator.Frames: set %q has no blend source state %q", a.Set, a.blend.from)
 		}
 		out = appendWeightedFrames(out, from.Tracks, a.blend.fromTracks, 1-progress)
 		weight = progress
@@ -166,7 +166,7 @@ func (a Animator) Frames(sets Sets) ([]WeightedFrame, error) {
 func (a *Animator) start(set Set, name string) error {
 	state, ok := set.States[name]
 	if !ok {
-		return fmt.Errorf("animation: set %q has no state %q", set.Name, name)
+		return fmt.Errorf("castrum: animation: Animator.start: set %q has no state %q", set.Name, name)
 	}
 	prev := a.current
 	var prevTracks []trackState

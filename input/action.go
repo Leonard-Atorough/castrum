@@ -86,7 +86,7 @@ func New(bindings Bindings, deadzone float64) (*ActionMap, error) {
 // Invalid bindings leave the map unchanged.
 func (am *ActionMap) SetBindings(bindings Bindings) error {
 	if err := validateBindings(bindings); err != nil {
-		return fmt.Errorf("cannot update bindings: %w", err)
+		return fmt.Errorf("castrum: input: ActionMap.SetBindings: cannot update bindings: %w", err)
 	}
 	am.setBindings(bindings)
 	return nil
@@ -115,7 +115,7 @@ func (am *ActionMap) Preferences() Preferences {
 // Pending fixed-tick edges are preserved.
 func (am *ActionMap) SetPreferences(p Preferences) error {
 	if err := p.Validate(); err != nil {
-		return fmt.Errorf("cannot update preferences: %w", err)
+		return fmt.Errorf("castrum: input: ActionMap.SetPreferences: cannot update preferences: %w", err)
 	}
 	if !reflect.DeepEqual(am.bindings, p.Bindings) {
 		am.setBindings(p.Bindings)
@@ -129,7 +129,7 @@ func (am *ActionMap) SetPreferences(p Preferences) error {
 
 func validateDeadzone(deadzone float64) error {
 	if math.IsNaN(deadzone) || deadzone < 0 || deadzone > 1 {
-		return fmt.Errorf("deadzone must be finite and between 0 and 1")
+		return fmt.Errorf("castrum: input: validateDeadzone: deadzone must be finite and between 0 and 1")
 	}
 	return nil
 }
@@ -350,12 +350,12 @@ func modifiersHeld(s *Snapshot, modifiers [3]Key) bool {
 
 func validateBindings(bindings Bindings) error {
 	if bindings == nil {
-		return fmt.Errorf("bindings cannot be nil")
+		return fmt.Errorf("castrum: input: validateBindings: bindings cannot be nil")
 	}
 	for action, inputs := range bindings {
 		for i, bound := range inputs {
 			if err := validateInput(bound); err != nil {
-				return fmt.Errorf("action %q binding %d: %w", action, i, err)
+				return fmt.Errorf("castrum: input: validateBindings: action %q binding %d: %w", action, i, err)
 			}
 		}
 	}
@@ -373,7 +373,7 @@ func validateInput(bound Input) error {
 		}
 	}
 	if count != 1 {
-		return fmt.Errorf("input must select exactly one binding type")
+		return fmt.Errorf("castrum: input: validateInput: input must select exactly one binding type")
 	}
 	if src := bound.PadAxis; src != nil {
 		if err := validateDeadzone(src.Deadzone); err != nil {
@@ -382,14 +382,14 @@ func validateInput(bound Input) error {
 	}
 	if src := bound.Chord; src != nil {
 		if len(src.Inputs) < 2 {
-			return fmt.Errorf("chord requires at least two inputs")
+			return fmt.Errorf("castrum: input: validateInput: chord requires at least two inputs")
 		}
 		for i, member := range src.Inputs {
 			if member.Chord != nil {
-				return fmt.Errorf("chord member %d: nested chords are not supported", i)
+				return fmt.Errorf("castrum: input: validateInput: chord member %d: nested chords are not supported", i)
 			}
 			if err := validateInput(member); err != nil {
-				return fmt.Errorf("chord member %d: %w", i, err)
+				return fmt.Errorf("castrum: input: validateInput: chord member %d: %w", i, err)
 			}
 		}
 	}

@@ -45,10 +45,10 @@ type spatialPass struct {
 func (p *spatialPass) resolve() error {
 	listener, err := p.ctx.World.Resource[*Listener]()
 	if err != nil {
-		return fmt.Errorf("audio: resolve listener: %w; provide *audio.Listener or construct the game with castrum.New", err)
+		return fmt.Errorf("castrum: audio: spatialPass.resolve: resolve listener: %w; provide *audio.Listener or construct the game with castrum.New", err)
 	}
 	if listener == nil {
-		return fmt.Errorf("audio: listener must not be nil")
+		return fmt.Errorf("castrum: audio: spatialPass.resolve: listener must not be nil")
 	}
 	p.listener = listener
 	if !listener.Enabled {
@@ -56,7 +56,7 @@ func (p *spatialPass) resolve() error {
 		return nil
 	}
 	if !finite(listener.Range) || listener.Range <= 0 {
-		return fmt.Errorf("audio: listener range must be positive and finite, got %v", listener.Range)
+		return fmt.Errorf("castrum: audio: spatialPass.resolve: listener range must be positive and finite, got %v", listener.Range)
 	}
 	switch listener.Mode {
 	case FixedPosition:
@@ -64,18 +64,18 @@ func (p *spatialPass) resolve() error {
 	case FollowCamera:
 		entity, ok := render.PrimaryCamera(p.ctx.World)
 		if !ok {
-			return fmt.Errorf("audio: camera listener requires a primary camera")
+			return fmt.Errorf("castrum: audio: spatialPass.resolve: camera listener requires a primary camera")
 		}
 		transform, ok := entity.Component[core.Transform](p.ctx.World)
 		if !ok {
-			return fmt.Errorf("audio: camera listener requires a camera Transform")
+			return fmt.Errorf("castrum: audio: spatialPass.resolve: camera listener requires a camera Transform")
 		}
 		p.position, p.rotation = transform.Position, transform.Rotation
 	default:
-		return fmt.Errorf("audio: invalid listener mode %d", listener.Mode)
+		return fmt.Errorf("castrum: audio: spatialPass.resolve: invalid listener mode %d", listener.Mode)
 	}
 	if !finite(p.position.X) || !finite(p.position.Y) || !finite(p.rotation) {
-		return fmt.Errorf("audio: listener position and rotation must be finite")
+		return fmt.Errorf("castrum: audio: spatialPass.resolve: listener position and rotation must be finite")
 	}
 	p.resolved = true
 	return nil
@@ -95,22 +95,22 @@ func (p *spatialPass) apply(entity core.Entity, s Settings, want *Playback) erro
 	}
 	transform, ok := entity.Component[core.Transform](p.ctx.World)
 	if !ok {
-		return fmt.Errorf("audio: entity %d: spatial source requires a Transform", entity.ID())
+		return fmt.Errorf("castrum: audio: spatialPass.apply: entity %d: spatial source requires a Transform", entity.ID())
 	}
 	if !finite(transform.Position.X) || !finite(transform.Position.Y) {
-		return fmt.Errorf("audio: entity %d: spatial source position must be finite", entity.ID())
+		return fmt.Errorf("castrum: audio: spatialPass.apply: entity %d: spatial source position must be finite", entity.ID())
 	}
 	delta := transform.Position.Sub(p.position)
 	local := delta.Rotate(-p.rotation)
 	if !finite(delta.X) || !finite(delta.Y) || !finite(local.X) || !finite(local.Y) {
-		return fmt.Errorf("audio: entity %d: spatial displacement must be finite", entity.ID())
+		return fmt.Errorf("castrum: audio: spatialPass.apply: entity %d: spatial displacement must be finite", entity.ID())
 	}
 	t := math.Min(math.Hypot(delta.X, delta.Y)/p.listener.Range, 1)
 	curve := geom.EaseLinear
 	if s.Attenuation != "" {
 		named, ok := geom.EaseByName(s.Attenuation)
 		if !ok {
-			return fmt.Errorf("audio: entity %d: attenuation ease %q is not registered in geom", entity.ID(), s.Attenuation)
+			return fmt.Errorf("castrum: audio: spatialPass.apply: entity %d: attenuation ease %q is not registered in geom", entity.ID(), s.Attenuation)
 		}
 		curve = named
 	}

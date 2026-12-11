@@ -21,17 +21,17 @@ type Backend struct {
 // Attach must not run concurrently with game updates.
 func (b *Backend) Attach(controller Controller) error {
 	if controller == nil {
-		return fmt.Errorf("audio: controller must not be nil")
+		return fmt.Errorf("castrum: audio: Backend.Attach: controller must not be nil")
 	}
 	value := reflect.ValueOf(controller)
 	switch value.Kind() {
 	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
 		if value.IsNil() {
-			return fmt.Errorf("audio: controller must not be nil")
+			return fmt.Errorf("castrum: audio: Backend.Attach: controller must not be nil")
 		}
 	}
 	if b.controller != nil {
-		return fmt.Errorf("audio: controller already attached")
+		return fmt.Errorf("castrum: audio: Backend.Attach: controller already attached")
 	}
 	b.controller = controller
 	return nil
