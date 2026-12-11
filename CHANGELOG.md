@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **breaking:** Castrum renderer v2 (#343)
 
 ### Changed
+- Reduce allocations in collsion resolution path by implementing monomorphic worldShape (#360)
 - **breaking:** Refactor collision to use collider constructors and monomorphic collider shape design (#358)
 - Implement change detection in collision (#357)
 - **breaking:** Deprecate and delete dynamic query workflow (#353)
