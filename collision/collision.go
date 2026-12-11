@@ -94,7 +94,7 @@ func circleRectContact(circle, rect worldShape) contact {
 		worldNormal := rect.transformation.A.Mul(normal.X).Add(rect.transformation.B.Mul(normal.Y))
 		return contact{collided: true, penetration: depth + circle.radius,
 			normal: worldNormal.Mul(-1),
-			point:  rect.transformation.MapPoint(
+			point: rect.transformation.MapPoint(
 				local.Add(normal.Mul(depth)),
 			),
 		}
