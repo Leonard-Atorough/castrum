@@ -48,6 +48,9 @@ type Collider struct {
 	Active bool
 }
 
+// TrackChanges opts Collider into ECS change detection.
+func (c Collider) TrackChanges() {}
+
 // Validate returns an error if the shape is unsupported or has invalid
 // geometry, or if the offset is non-finite. It rejects rather than normalizes
 // invalid geometry. Any layer and mask bitmasks are valid, including zero.

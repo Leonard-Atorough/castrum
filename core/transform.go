@@ -20,6 +20,8 @@ type Transform struct {
 	Offset geom.Vector2 `json:"offset"`
 }
 
+func (t Transform) TrackChanges() {}
+
 // PrevTransform stores an entity's transform at the start of a fixed tick.
 // Renderers interpolate between it and [Transform] to smooth motion between
 // ticks.

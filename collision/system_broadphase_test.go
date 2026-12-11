@@ -12,26 +12,26 @@ import (
 )
 
 func TestSystem_TouchingAcrossCellBoundary(t *testing.T) {
-	world := newCollisionWorld(t)
-	sys := NewSystem()
+	h := newCollisionHarness(t)
 	collider, err := NewCollider(Circle{Radius: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: 49}}, collider)
+	a, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 49}}, collider)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: 52}}, collider)
+	b, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 52}}, collider)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tick(t, world, sys)
-	if err := b.SetComponent(world, core.Transform{Position: geom.Vector2{X: 51}}); err != nil {
-		t.Fatal(err)
-	}
-	tick(t, world, sys)
-	c := contactsOf(t, world, a)
+	tick(t, h, nil)
+	tick(t, h, func() {
+		if err := b.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 51}}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	c := contactsOf(t, h.world, a)
 	if len(c.Current) != 1 || c.Current[0].Penetration != 0 {
 		t.Fatalf("touching pair was culled: %v", c)
 	}
@@ -40,26 +40,26 @@ func TestSystem_TouchingAcrossCellBoundary(t *testing.T) {
 func TestSystem_AllocationsFollowMovement(t *testing.T) {
 	for _, n := range []int{100, 1000} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			world := newCollisionWorld(t)
-			sys := NewSystem()
+			h := newCollisionHarness(t)
 			collider, err := NewCollider(Circle{Radius: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
 			var moving core.Entity
 			for i := range n {
-				entity, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: float64(i) * 100}}, collider)
+				entity, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: float64(i) * 100}}, collider)
 				if err != nil {
 					t.Fatal(err)
 				}
 				moving = entity
 			}
-			ctx := &core.Context{World: world}
 			for range 4 {
-				tick(t, world, sys)
+				if err := h.step(nil); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if allocs := testing.AllocsPerRun(20, func() {
-				if err := sys(ctx); err != nil {
+				if err := h.collisionSystem(h.ctx); err != nil {
 					t.Fatal(err)
 				}
 			}); allocs != 0 {
@@ -67,12 +67,14 @@ func TestSystem_AllocationsFollowMovement(t *testing.T) {
 			}
 			base := float64(n-1) * 100
 			offset := 0.0
-			if allocs := testing.AllocsPerRun(20, func() {
+			update := func() {
 				offset = 0.5 - offset
-				if err := moving.SetComponent(world, core.Transform{Position: geom.Vector2{X: base + offset}}); err != nil {
+				if err := moving.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: base + offset}}); err != nil {
 					t.Fatal(err)
 				}
-				if err := sys(ctx); err != nil {
+			}
+			if allocs := testing.AllocsPerRun(20, func() {
+				if err := h.step(update); err != nil {
 					t.Fatal(err)
 				}
 			}); allocs > 3 {
@@ -83,21 +85,21 @@ func TestSystem_AllocationsFollowMovement(t *testing.T) {
 }
 
 func TestSystem_SettledContactsAllocateNothing(t *testing.T) {
-	world := newCollisionWorld(t)
-	sys := NewSystem()
-	player, _ := playerAndWall(t, world)
-	ctx := &core.Context{World: world}
+	h := newCollisionHarness(t)
+	player, _ := playerAndWall(t, h.world)
 	for range 4 {
-		tick(t, world, sys)
+		if err := h.step(nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if allocs := testing.AllocsPerRun(20, func() {
-		if err := sys(ctx); err != nil {
+		if err := h.collisionSystem(h.ctx); err != nil {
 			t.Fatal(err)
 		}
 	}); allocs != 0 {
 		t.Fatalf("settled contacts allocated %v times, want zero", allocs)
 	}
-	c := contactsOf(t, world, player)
+	c := contactsOf(t, h.world, player)
 	if len(c.Current) != 1 || !slices.Equal(c.Current, c.Previous) {
 		t.Fatalf("want stay, got %v", c)
 	}
@@ -106,24 +108,25 @@ func TestSystem_SettledContactsAllocateNothing(t *testing.T) {
 func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 	for _, n := range []int{100, 1000} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			world := newCollisionWorld(t)
+			h := newCollisionHarness(t)
 			sys := newSystem()
+			h.collisionSystem = sys.Update
 			collider, err := NewCollider(Circle{Radius: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
 			for range n {
-				if _, err := world.NewEntity(collider); err != nil {
+				if _, err := h.world.NewEntity(collider); err != nil {
 					t.Fatal(err)
 				}
 			}
-			ctx := &core.Context{World: world}
 			for range 4 {
-				tick(t, world, sys.Update)
+				if err := h.step(nil); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if allocs := testing.AllocsPerRun(20, func() {
-				ctx.Tick++
-				if err := sys.Update(ctx); err != nil {
+				if err := h.step(nil); err != nil {
 					t.Fatal(err)
 				}
 			}); allocs != 0 {
@@ -135,7 +138,7 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 			for e := range sys.ensure.Execute() {
 				t.Errorf("collider-only entity %d is eligible for transient Contacts", e.ID())
 			}
-			for e, _ := range core.NewQuery1[Contacts](world).Execute() {
+			for e, _ := range core.NewQuery1[Contacts](h.world).Execute() {
 				t.Errorf("collider-only entity %d received Contacts", e.ID())
 			}
 		})
@@ -144,8 +147,7 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 
 func TestSystem_MatchesFullPairDetection(t *testing.T) {
 	type archetypeTag struct{}
-	world := newCollisionWorld(t)
-	sys := NewSystem()
+	h := newCollisionHarness(t)
 	rng := rand.New(rand.NewPCG(72, 1))
 	var entities []core.Entity
 	for i := range 24 {
@@ -157,7 +159,7 @@ func TestSystem_MatchesFullPairDetection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		entity, err := world.NewEntity(core.Transform{}, collider)
+		entity, err := h.world.NewEntity(core.Transform{}, collider)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -166,43 +168,46 @@ func TestSystem_MatchesFullPairDetection(t *testing.T) {
 	for step := range 20 {
 		before := make(map[core.EntityID][]Contact)
 		for _, entity := range entities {
-			if c, ok := entity.Component[Contacts](world); ok {
+			if c, ok := entity.Component[Contacts](h.world); ok {
 				before[entity.ID()] = slices.Clone(c.Current)
 			}
-			if rng.IntN(6) == 0 && !entity.HasComponent[archetypeTag](world) {
-				if err := entity.AddComponent(world, archetypeTag{}); err != nil {
+		}
+		tick(t, h, func() {
+			for _, entity := range entities {
+				if rng.IntN(6) == 0 && !entity.HasComponent[archetypeTag](h.world) {
+					if err := entity.AddComponent(h.world, archetypeTag{}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if step > 0 && rng.IntN(4) != 0 {
+					continue
+				}
+				if err := entity.SetComponent(h.world, core.Transform{
+					Position: geom.Vector2{X: rng.Float64()*120 - 60, Y: rng.Float64()*120 - 60},
+					Rotation: rng.Float64() * 2 * math.Pi,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if err := entity.Update(h.world, func(c *Collider) {
+					c.Active = rng.IntN(5) != 0
+					c.Mask = uint32(rng.IntN(2))
+					c.Trigger = rng.IntN(2) == 0
+					c.Offset.X = rng.Float64() * 3
+				}); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if step > 0 && rng.IntN(4) != 0 {
-				continue
-			}
-			if err := entity.SetComponent(world, core.Transform{
-				Position: geom.Vector2{X: rng.Float64()*120 - 60, Y: rng.Float64()*120 - 60},
-				Rotation: rng.Float64() * 2 * math.Pi,
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if err := entity.Update(world, func(c *Collider) {
-				c.Active = rng.IntN(5) != 0
-				c.Mask = uint32(rng.IntN(2))
-				c.Trigger = rng.IntN(2) == 0
-				c.Offset.X = rng.Float64() * 3
-			}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		tick(t, world, sys)
+		})
 		for _, a := range entities {
-			ac, _ := a.Component[Collider](world)
-			at, _ := a.Component[core.Transform](world)
+			ac, _ := a.Component[Collider](h.world)
+			at, _ := a.Component[core.Transform](h.world)
 			var want []Contact
 			for _, b := range entities {
-				bc, _ := b.Component[Collider](world)
+				bc, _ := b.Component[Collider](h.world)
 				if a == b || !ac.Active || !bc.Active || !ac.CanCollideWith(bc) {
 					continue
 				}
-				bt, _ := b.Component[core.Transform](world)
+				bt, _ := b.Component[core.Transform](h.world)
 				ashape := transformShape(ac.Shape, ac.Offset, at).shape
 				bshape := transformShape(bc.Shape, bc.Offset, bt).shape
 				var hit contact
@@ -219,7 +224,7 @@ func TestSystem_MatchesFullPairDetection(t *testing.T) {
 					})
 				}
 			}
-			got := contactsOf(t, world, a)
+			got := contactsOf(t, h.world, a)
 			if len(got.Current) != len(want) || !slices.Equal(got.Previous, before[a.ID()]) {
 				t.Fatalf("step %d entity %d: got %v, want current %v previous %v", step, a.ID(), got, want, before[a.ID()])
 			}

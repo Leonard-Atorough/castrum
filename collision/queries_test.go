@@ -8,17 +8,8 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
-func layers2(t *testing.T) uint32 {
-	t.Helper()
-	layers, err := Layers(2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return layers
-}
-
 func TestQueriesRaycastUsesBroadphaseAndTargetLayers(t *testing.T) {
-	world := newCollisionWorld(t)
+	h := newCollisionHarness(t)
 	makeCollider := func(position geom.Vector2, layer int, mask uint32) core.Entity {
 		t.Helper()
 		collider, err := NewCollider(Circle{Radius: 1})
@@ -31,7 +22,7 @@ func TestQueriesRaycastUsesBroadphaseAndTargetLayers(t *testing.T) {
 		}
 		collider.Layers = layers
 		collider.Mask = mask
-		entity, err := world.NewEntity(core.Transform{Position: position}, collider)
+		entity, err := h.world.NewEntity(core.Transform{Position: position}, collider)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,11 +31,11 @@ func TestQueriesRaycastUsesBroadphaseAndTargetLayers(t *testing.T) {
 
 	near := makeCollider(geom.Vector2{}, 1, 0)
 	far := makeCollider(geom.Vector2{X: 4}, 2, math.MaxUint32)
-	system := NewSystem()
-	if err := system(&core.Context{World: world, Tick: 1}); err != nil {
+
+	if err := h.step(nil); err != nil {
 		t.Fatal(err)
 	}
-	queries, err := world.Resource[*Queries]()
+	queries, err := h.world.Resource[*Queries]()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +49,12 @@ func TestQueriesRaycastUsesBroadphaseAndTargetLayers(t *testing.T) {
 	if !ok || hit.Entity != far || hit.Distance != 6 {
 		t.Fatalf("layer-filtered hit = %+v, %t; want entity %d at distance 6", hit, ok, far.ID())
 	}
-	if hit.Collider.Layers != layers2(t) || hit.Collider.Mask != math.MaxUint32 {
-		t.Fatalf("hit collider = %+v; want layers %08b and mask %08b", hit.Collider, layers2(t), uint32(math.MaxUint32))
+	layer2, err := Layers(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hit.Collider.Layers != layer2 || hit.Collider.Mask != math.MaxUint32 {
+		t.Fatalf("hit collider = %+v; want layers %08b and mask %08b", hit.Collider, layer2, uint32(math.MaxUint32))
 	}
 	shape, ok := hit.Collider.Shape.(Circle)
 	if !ok || shape.Radius != 1 {
@@ -85,19 +80,19 @@ func TestQueriesRaycastLongSegment(t *testing.T) {
 	for _, test := range []struct {
 		center, radius float64
 	}{{500000, 10}, {1e9, 1}} {
-		world := newCollisionWorld(t)
+		h := newCollisionHarness(t)
 		collider, err := NewCollider(Circle{Radius: test.radius})
 		if err != nil {
 			t.Fatal(err)
 		}
-		entity, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: test.center}}, collider)
+		entity, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: test.center}}, collider)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := NewSystem()(&core.Context{World: world, Tick: 1}); err != nil {
+		if err := h.step(nil); err != nil {
 			t.Fatal(err)
 		}
-		queries, err := world.Resource[*Queries]()
+		queries, err := h.world.Resource[*Queries]()
 		if err != nil {
 			t.Fatal(err)
 		}

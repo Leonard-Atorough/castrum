@@ -84,6 +84,11 @@ func (q *Query1[A]) Where(fn func(ent Entity, a *A) bool) *Query1[A] {
 	return q
 }
 
+// Rewind resets the query to its initial state, clearing any cached watermarks.
+func (q *Query1[A]) Rewind() {
+	q.base.rewind()
+}
+
 // Execute yields matching rows in stable order while the world's structure is
 // unchanged. Each completed pass records its starting [World.Tick] as the
 // change-filter watermark, even when stopped early. Unvisited matches are not
@@ -219,6 +224,11 @@ func (q *Query2[A, B]) Changed() *Query2[A, B] {
 func (q *Query2[A, B]) Where(fn func(ent Entity, a *A, b *B) bool) *Query2[A, B] {
 	q.where = fn
 	return q
+}
+
+// Rewind resets the query to its initial state, clearing any cached watermarks.
+func (q *Query2[A, B]) Rewind() {
+	q.base.rewind()
 }
 
 // Execute yields matching rows in stable order while the world's structure is
@@ -362,6 +372,11 @@ func (q *Query3[A, B, C]) Changed() *Query3[A, B, C] {
 func (q *Query3[A, B, C]) Where(fn func(ent Entity, a *A, b *B, c *C) bool) *Query3[A, B, C] {
 	q.where = fn
 	return q
+}
+
+// Rewind resets the query to its initial state, clearing any cached watermarks.
+func (q *Query3[A, B, C]) Rewind() {
+	q.base.rewind()
 }
 
 // Execute yields matching rows in stable order while the world's structure is
@@ -511,6 +526,11 @@ func (q *Query4[A, B, C, D]) Changed() *Query4[A, B, C, D] {
 func (q *Query4[A, B, C, D]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D) bool) *Query4[A, B, C, D] {
 	q.where = fn
 	return q
+}
+
+// Rewind resets the query to its initial state, clearing any cached watermarks.
+func (q *Query4[A, B, C, D]) Rewind() {
+	q.base.rewind()
 }
 
 // Execute yields matching rows in stable order while the world's structure is
@@ -666,6 +686,11 @@ func (q *Query5[A, B, C, D, E]) Changed() *Query5[A, B, C, D, E] {
 func (q *Query5[A, B, C, D, E]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E) bool) *Query5[A, B, C, D, E] {
 	q.where = fn
 	return q
+}
+
+// Rewind resets the query to its initial state, clearing any cached watermarks.
+func (q *Query5[A, B, C, D, E]) Rewind() {
+	q.base.rewind()
 }
 
 // Execute yields matching rows in stable order while the world's structure is
@@ -827,6 +852,11 @@ func (q *Query6[A, B, C, D, E, F]) Changed() *Query6[A, B, C, D, E, F] {
 func (q *Query6[A, B, C, D, E, F]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F) bool) *Query6[A, B, C, D, E, F] {
 	q.where = fn
 	return q
+}
+
+// Rewind resets the query to its initial state, clearing any cached watermarks.
+func (q *Query6[A, B, C, D, E, F]) Rewind() {
+	q.base.rewind()
 }
 
 // Execute yields matching rows in stable order while the world's structure is
@@ -994,6 +1024,11 @@ func (q *Query7[A, B, C, D, E, F, G]) Changed() *Query7[A, B, C, D, E, F, G] {
 func (q *Query7[A, B, C, D, E, F, G]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F, g *G) bool) *Query7[A, B, C, D, E, F, G] {
 	q.where = fn
 	return q
+}
+
+// Rewind resets the query to its initial state, clearing any cached watermarks.
+func (q *Query7[A, B, C, D, E, F, G]) Rewind() {
+	q.base.rewind()
 }
 
 // Execute yields matching rows in stable order while the world's structure is
@@ -1167,6 +1202,11 @@ func (q *Query8[A, B, C, D, E, F, G, H]) Changed() *Query8[A, B, C, D, E, F, G, 
 func (q *Query8[A, B, C, D, E, F, G, H]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D, e *E, f *F, g *G, h *H) bool) *Query8[A, B, C, D, E, F, G, H] {
 	q.where = fn
 	return q
+}
+
+// Rewind resets the query to its initial state, clearing any cached watermarks.
+func (q *Query8[A, B, C, D, E, F, G, H]) Rewind() {
+	q.base.rewind()
 }
 
 // Execute yields matching rows in stable order while the world's structure is
