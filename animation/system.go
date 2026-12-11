@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
@@ -81,7 +82,7 @@ func Animate(ctx *core.Context) error {
 				continue // no frame boundary crossed this tick
 			}
 			advance := track.elapsed / frameDuration
-			if !isFinite(advance) || advance >= float64(math.MaxInt) {
+			if !geom.IsFinite(advance) || advance >= float64(math.MaxInt) {
 				return fmt.Errorf("animation: entity %d: frame advance %v is not representable", e.ID(), advance)
 			}
 			crossed := int(advance)

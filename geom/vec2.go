@@ -217,3 +217,7 @@ func (v Vector2) Max(other Vector2) Vector2 {
 func (v Vector2) String() string {
 	return fmt.Sprintf("Vector2{X: %f, Y: %f}", v.X, v.Y)
 }
+
+func (v Vector2) IsFinite() bool {
+	return IsFinite(v.X) && IsFinite(v.Y)
+}

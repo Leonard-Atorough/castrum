@@ -290,27 +290,27 @@ func PrimaryCamera(w *core.World) (core.Entity, bool) {
 	return entity, ok
 }
 
-func primaryCameraQueries(w *core.World) (*core.Query3[Camera, core.Transform, core.PrevTransform], *core.Query4[Camera, core.Transform, core.PrevTransform, engineCamera]) {
+func primaryCameraQueries(w *core.World) (*core.Query3[Camera, core.WorldTransform, core.PrevTransform], *core.Query4[Camera, core.WorldTransform, core.PrevTransform, engineCamera]) {
 	primary := func(cam *Camera) bool { return cam.Primary }
-	return core.NewQuery3[Camera, core.Transform, core.PrevTransform](w).
+	return core.NewQuery3[Camera, core.WorldTransform, core.PrevTransform](w).
 			Exclude[engineCamera]().
-			Where(func(_ core.Entity, cam *Camera, _ *core.Transform, _ *core.PrevTransform) bool {
+			Where(func(_ core.Entity, cam *Camera, _ *core.WorldTransform, _ *core.PrevTransform) bool {
 				return primary(cam)
 			}),
-		core.NewQuery4[Camera, core.Transform, core.PrevTransform, engineCamera](w).
-			Where(func(_ core.Entity, cam *Camera, _ *core.Transform, _ *core.PrevTransform, _ *engineCamera) bool {
+		core.NewQuery4[Camera, core.WorldTransform, core.PrevTransform, engineCamera](w).
+			Where(func(_ core.Entity, cam *Camera, _ *core.WorldTransform, _ *core.PrevTransform, _ *engineCamera) bool {
 				return primary(cam)
 			})
 }
 
-func firstPrimary(user *core.Query3[Camera, core.Transform, core.PrevTransform], engine *core.Query4[Camera, core.Transform, core.PrevTransform, engineCamera]) (core.Entity, Camera, core.Transform, core.PrevTransform, bool) {
+func firstPrimary(user *core.Query3[Camera, core.WorldTransform, core.PrevTransform], engine *core.Query4[Camera, core.WorldTransform, core.PrevTransform, engineCamera]) (core.Entity, Camera, core.WorldTransform, core.PrevTransform, bool) {
 	if e, cam, tr, prev, ok := user.First(); ok {
 		return e, cam, tr, prev, true
 	}
 	if e, cam, tr, prev, _, ok := engine.First(); ok {
 		return e, cam, tr, prev, true
 	}
-	return core.Entity{}, Camera{}, core.Transform{}, core.PrevTransform{}, false
+	return core.Entity{}, Camera{}, core.WorldTransform{}, core.PrevTransform{}, false
 }
 
 func anchorOffset(anchor geom.Vector2, width, height int) geom.Vector2 {
@@ -354,15 +354,16 @@ func cameraZoom(prev, curr geom.Vector2, alpha float64) (float64, error) {
 	return prev.Lerp(curr, alpha).X, nil
 }
 
-func resolveFraming(cam Camera, prev core.PrevTransform, curr core.Transform, alpha float64, width, height int) (Camera, error) {
-	zoom, err := cameraZoom(prev.Scale, curr.Scale, alpha)
+func resolveFraming(cam Camera, prev core.PrevTransform, curr core.WorldTransform, alpha float64, width, height int) (Camera, error) {
+	position, rotation, scale := geom.Transformation2D(curr).FromMatrix()
+	zoom, err := cameraZoom(prev.Scale, scale, alpha)
 	if err != nil {
 		return Camera{}, err
 	}
 	cam.fold(
-		prev.Position.Lerp(curr.Position, alpha),
+		prev.Position.Lerp(position, alpha),
 		zoom,
-		prev.Rotation+(curr.Rotation-prev.Rotation)*alpha,
+		prev.Rotation+(rotation-prev.Rotation)*alpha,
 		width, height,
 	)
 	if !cam.Bounds.IsEmpty() {

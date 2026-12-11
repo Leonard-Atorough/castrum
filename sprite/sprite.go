@@ -15,9 +15,9 @@ package sprite
 import (
 	"fmt"
 	"image/color"
-	"math"
 
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/geom"
 )
 
 // Style controls the appearance, visibility, and draw order of sprites, text,
@@ -57,7 +57,7 @@ func (st Style) Validate() error {
 	if st.Layer > 31 {
 		return fmt.Errorf("layer must be 0-31")
 	}
-	if !isFinite(st.StrokeWidth) {
+	if !geom.IsFinite(st.StrokeWidth) {
 		return fmt.Errorf("stroke width must be finite")
 	}
 	if st.Outline && st.StrokeWidth <= 0 {
@@ -118,8 +118,4 @@ func (s Sprite) Validate() error {
 		return fmt.Errorf("sheet source: %w", err)
 	}
 	return nil
-}
-
-func isFinite(value float64) bool {
-	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }

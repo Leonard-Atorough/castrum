@@ -12,7 +12,7 @@ import (
 
 const defaultEagerCapacity = 8
 
-// World owns a game's entities, components, and registered resources.
+// World owns a game's entities, components, and resources.
 //
 // A World is not safe for concurrent use. In a running game, access it from
 // the engine goroutine, including from systems. To do work on another
@@ -29,7 +29,7 @@ type World struct {
 	archetypes *ecs.Service
 }
 
-// NewWorld creates an empty world.
+// NewWorld returns an empty world.
 func NewWorld() *World {
 	return &World{
 		entries:    make(map[reflect.Type]*resourceEntry[any]),
@@ -39,12 +39,12 @@ func NewWorld() *World {
 }
 
 // NewEntity creates an entity with the given components and returns its
-// handle. It returns an error if a component is nil, a pointer, or fails
-// validation.
-// Adding a [Transform] also adds its initial [PrevTransform] unless one is
-// provided.
+// handle. Components must be non-nil, non-pointer values that pass
+// validation. Adding a [Transform] also adds a missing [WorldTransform] and
+// [PrevTransform]; the previous transform is initialized from the world
+// transform.
 func (w *World) NewEntity(components ...any) (Entity, error) {
-	components = createPreviousTransformComponents(components)
+	components = createTransformComponents(components)
 
 	if err := validateComponents(components); err != nil {
 		return Entity{}, fmt.Errorf("castrum: NewEntity: %w", err)
@@ -57,15 +57,16 @@ func (w *World) NewEntity(components ...any) (Entity, error) {
 }
 
 // NewEntities creates count entities with the same components and returns
-// their handles. Count must be positive. If creation fails, it returns
-// the error and no handles, and creates no entities. Components must be
-// non-nil, non-pointer values.
+// their handles. Count must be positive. Components must be non-nil,
+// non-pointer values that pass validation. If creation fails, it returns an
+// error and no handles, and creates no entities. Transform handling matches
+// [World.NewEntity].
 func (w *World) NewEntities(count int, components ...any) ([]Entity, error) {
 	if count <= 0 {
 		return nil, fmt.Errorf("castrum: NewEntities: count must be positive, got %d", count)
 	}
 
-	components = createPreviousTransformComponents(components)
+	components = createTransformComponents(components)
 	if err := validateComponents(components); err != nil {
 		return nil, fmt.Errorf("castrum: NewEntities: %w", err)
 	}
@@ -80,20 +81,21 @@ func (w *World) NewEntities(count int, components ...any) ([]Entity, error) {
 	return entities, nil
 }
 
-// HasEntity reports whether entity exists in the world.
+// HasEntity reports whether entity identifies a live entity in the world.
 func (w *World) HasEntity(entity Entity) bool {
 	return w.archetypes.HasEntity(entity.id)
 }
 
-// DestroyEntity removes entity and its components from the world.
-// It returns an error if entity does not exist.
+// DestroyEntity removes entity and all its components. It returns an error if
+// entity does not identify a live entity in the world.
 func (w *World) DestroyEntity(entity Entity) error {
 	res := w.archetypes.Destroy(entity.id)
 	return res.Error
 }
 
-// DestroyEntities removes entities, stopping at the first error. Entities
-// removed before an error remain destroyed.
+// DestroyEntities removes entities in order, stopping at the first error.
+// Entities removed before an error remain destroyed; later entities are
+// unchanged.
 func (w *World) DestroyEntities(entities []Entity) error {
 	for _, entity := range entities {
 		if err := w.DestroyEntity(entity); err != nil {
@@ -103,24 +105,37 @@ func (w *World) DestroyEntities(entities []Entity) error {
 	return nil
 }
 
-func createPreviousTransformComponents(components []any) []any {
+func createTransformComponents(components []any) []any {
 	var transform Transform
-	hasTransform, hasPrev := false, false
+	var world WorldTransform
+	hasTransform, hasPrev, hasWorld := false, false, false
 	for _, c := range components {
-		if t, ok := c.(Transform); ok {
-			transform = t
+		switch c := c.(type) {
+		case Transform:
+			transform = c
 			hasTransform = true
-		}
-		if _, ok := c.(PrevTransform); ok {
+		case PrevTransform:
 			hasPrev = true
+		case WorldTransform:
+			world = c
+			hasWorld = true
 		}
 	}
-	if hasTransform && !hasPrev {
-		grown := make([]any, len(components), len(components)+1)
-		copy(grown, components)
-		return append(grown, transform.snapshot())
+	if !hasTransform {
+		return components
 	}
-	return components
+	if !hasWorld {
+		world = WorldTransform(transform.Matrix())
+	}
+	grown := make([]any, len(components), len(components)+2)
+	copy(grown, components)
+	if !hasWorld {
+		grown = append(grown, world)
+	}
+	if !hasPrev {
+		grown = append(grown, world.snapshot())
+	}
+	return grown
 }
 
 func validateComponents(components []any) error {

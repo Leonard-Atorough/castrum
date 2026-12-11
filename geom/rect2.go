@@ -103,8 +103,7 @@ func (r Rect) IsEmpty() bool {
 
 // IsValid reports whether the rectangle has finite, canonical bounds.
 func (r Rect) IsValid() bool {
-	return isFinite(r.Min.X) && isFinite(r.Min.Y) &&
-		isFinite(r.Max.X) && isFinite(r.Max.Y) &&
+	return r.Min.IsFinite() && r.Max.IsFinite() &&
 		r.Min.X <= r.Max.X && r.Min.Y <= r.Max.Y
 }
 
@@ -160,8 +159,4 @@ func (r Rect) String() string {
 // BoundingBox returns r because a rectangle is already axis-aligned.
 func (r Rect) BoundingBox() Rect {
 	return r
-}
-
-func isFinite(value float64) bool {
-	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }
