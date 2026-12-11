@@ -138,7 +138,7 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 			for e := range sys.ensure.Execute() {
 				t.Errorf("collider-only entity %d is eligible for transient Contacts", e.ID())
 			}
-			for e, _ := range core.NewQuery1[Contacts](h.world).Execute() {
+			for e := range core.NewQuery1[Contacts](h.world).Execute() {
 				t.Errorf("collider-only entity %d received Contacts", e.ID())
 			}
 		})
@@ -208,8 +208,8 @@ func TestSystem_MatchesFullPairDetection(t *testing.T) {
 					continue
 				}
 				bt, _ := b.Component[core.Transform](h.world)
-				ashape := transformShape(ac.shape, ac.Offset, at).shape
-				bshape := transformShape(bc.shape, bc.Offset, bt).shape
+				ashape, _ := transformShape(ac.shape, ac.Offset, at)
+				bshape, _ := transformShape(bc.shape, bc.Offset, bt)
 				var hit contact
 				if a.ID() < b.ID() {
 					hit = contactBetween(ashape, bshape)

@@ -102,3 +102,7 @@ func (t Transformation2D) Rotate(theta float64) Transformation2D {
 		T: t.T,
 	}
 }
+
+func (t Transformation2D) Rotation() float64 {
+	return math.Atan2(t.A.Y, t.A.X)
+}
