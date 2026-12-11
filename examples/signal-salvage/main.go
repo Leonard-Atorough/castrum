@@ -463,7 +463,7 @@ func makeResultScene() scene.Scene {
 }
 
 func triggerCollider(radius float64, layer int, masks ...int) (collision.Collider, error) {
-	collider, err := collision.NewCollider(collision.Circle{Radius: radius})
+	collider, err := collision.NewCircleCollider(geom.Circle{Radius: radius})
 	if err != nil {
 		return collision.Collider{}, err
 	}

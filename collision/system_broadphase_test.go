@@ -13,7 +13,7 @@ import (
 
 func TestSystem_TouchingAcrossCellBoundary(t *testing.T) {
 	h := newCollisionHarness(t)
-	collider, err := NewCollider(Circle{Radius: 1})
+	collider, err := NewCircleCollider(geom.Circle{Radius: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestSystem_AllocationsFollowMovement(t *testing.T) {
 	for _, n := range []int{100, 1000} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			h := newCollisionHarness(t)
-			collider, err := NewCollider(Circle{Radius: 1})
+			collider, err := NewCircleCollider(geom.Circle{Radius: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -111,7 +111,7 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 			h := newCollisionHarness(t)
 			sys := newSystem()
 			h.collisionSystem = sys.Update
-			collider, err := NewCollider(Circle{Radius: 1})
+			collider, err := NewCircleCollider(geom.Circle{Radius: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -151,11 +151,11 @@ func TestSystem_MatchesFullPairDetection(t *testing.T) {
 	rng := rand.New(rand.NewPCG(72, 1))
 	var entities []core.Entity
 	for i := range 24 {
-		var shape ColliderShape = Circle{Radius: 8}
+		shape := circleShape(geom.Circle{Radius: 8})
 		if i%2 == 0 {
-			shape = Box{Min: geom.Vector2{X: -5, Y: -7}, Max: geom.Vector2{X: 5, Y: 7}}
+			shape = rectangleShape(geom.Rect{Min: geom.Vector2{X: -5, Y: -7}, Max: geom.Vector2{X: 5, Y: 7}})
 		}
-		collider, err := NewCollider(shape)
+		collider, err := newCollider(shape)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,8 +208,8 @@ func TestSystem_MatchesFullPairDetection(t *testing.T) {
 					continue
 				}
 				bt, _ := b.Component[core.Transform](h.world)
-				ashape := transformShape(ac.Shape, ac.Offset, at).shape
-				bshape := transformShape(bc.Shape, bc.Offset, bt).shape
+				ashape := transformShape(ac.shape, ac.Offset, at).shape
+				bshape := transformShape(bc.shape, bc.Offset, bt).shape
 				var hit contact
 				if a.ID() < b.ID() {
 					hit = contactBetween(ashape, bshape)

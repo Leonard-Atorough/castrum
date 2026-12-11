@@ -110,9 +110,9 @@ func TestEngineDefaultsRunWithoutOptions(t *testing.T) {
 	}
 	var colliders []core.Entity
 	for _, x := range []float64{0, 1} {
-		shape, err := collision.NewCollider(collision.Circle{Radius: 8})
+		shape, err := collision.NewCircleCollider(geom.Circle{Radius: 8})
 		if err != nil {
-			t.Fatalf("NewCollider: %v", err)
+			t.Fatalf("NewCircleCollider: %v", err)
 		}
 		entity, err := g.World().NewEntity(shape, core.Transform{Position: geom.Vector2{X: x}})
 		if err != nil {
@@ -163,7 +163,7 @@ func TestTickSystemsSeePreparedTimersAndResolvedMovement(t *testing.T) {
 	if _, err := g.World().NewEntity(animator, core.Transform{}); err != nil {
 		t.Fatal(err)
 	}
-	shape, err := collision.NewCollider(collision.Circle{Radius: 1})
+	shape, err := collision.NewCircleCollider(geom.Circle{Radius: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestCollisionSignalsReachFrameAfterFixedTicks(t *testing.T) {
 	g := New()
 	hub := g.World().MustResource[*signal.Hub]()
 
-	shape, err := collision.NewCollider(collision.Box{
+	shape, err := collision.NewRectangleCollider(geom.Rect{
 		Min: geom.Vector2{X: -1, Y: -1},
 		Max: geom.Vector2{X: 1, Y: 1},
 	})

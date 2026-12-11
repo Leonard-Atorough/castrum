@@ -12,7 +12,7 @@ func TestQueriesRaycastUsesBroadphaseAndTargetLayers(t *testing.T) {
 	h := newCollisionHarness(t)
 	makeCollider := func(position geom.Vector2, layer int, mask uint32) core.Entity {
 		t.Helper()
-		collider, err := NewCollider(Circle{Radius: 1})
+		collider, err := NewCircleCollider(geom.Circle{Radius: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,9 +56,8 @@ func TestQueriesRaycastUsesBroadphaseAndTargetLayers(t *testing.T) {
 	if hit.Collider.Layers != layer2 || hit.Collider.Mask != math.MaxUint32 {
 		t.Fatalf("hit collider = %+v; want layers %08b and mask %08b", hit.Collider, layer2, uint32(math.MaxUint32))
 	}
-	shape, ok := hit.Collider.Shape.(Circle)
-	if !ok || shape.Radius != 1 {
-		t.Fatalf("hit collider shape = %#v; want Circle with radius 1", hit.Collider.Shape)
+	if hit.Collider.Shape() != ShapeCircle {
+		t.Fatalf("hit collider shape kind = %v; want %v", hit.Collider.Shape(), ShapeCircle)
 	}
 	mask1, err := Mask(1)
 	if err != nil {
@@ -81,7 +80,7 @@ func TestQueriesRaycastLongSegment(t *testing.T) {
 		center, radius float64
 	}{{500000, 10}, {1e9, 1}} {
 		h := newCollisionHarness(t)
-		collider, err := NewCollider(Circle{Radius: test.radius})
+		collider, err := NewCircleCollider(geom.Circle{Radius: test.radius})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -24,11 +24,11 @@ func contactsOf(t *testing.T, world *core.World, entity core.Entity) Contacts {
 // penetrating the rect's near edge by exactly one unit.
 func playerAndWall(t *testing.T, world *core.World) (player, wall core.Entity) {
 	t.Helper()
-	playerCollider, err := NewCollider(Circle{Radius: 2})
+	playerCollider, err := NewCircleCollider(geom.Circle{Radius: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wallCollider, err := NewCollider(Box{Min: geom.Vector2{X: 1, Y: -2}, Max: geom.Vector2{X: 3, Y: 2}})
+	wallCollider, err := NewRectangleCollider(geom.Rect{Min: geom.Vector2{X: 1, Y: -2}, Max: geom.Vector2{X: 3, Y: 2}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,11 +198,11 @@ func TestSystem_InactiveColliderStopsColliding(t *testing.T) {
 func TestSystem_MovingColliderEntersNewPair(t *testing.T) {
 	h := newCollisionHarness(t)
 
-	playerCollider, err := NewCollider(Circle{Radius: 2})
+	playerCollider, err := NewCircleCollider(geom.Circle{Radius: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wallCollider, err := NewCollider(Box{Min: geom.Vector2{X: 1, Y: -2}, Max: geom.Vector2{X: 3, Y: 2}})
+	wallCollider, err := NewRectangleCollider(geom.Rect{Min: geom.Vector2{X: 1, Y: -2}, Max: geom.Vector2{X: 3, Y: 2}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestSystem_MovingColliderEntersNewPair(t *testing.T) {
 func TestSystem_ContactsSortedByOther(t *testing.T) {
 	h := newCollisionHarness(t)
 
-	playerCollider, err := NewCollider(Circle{Radius: 10})
+	playerCollider, err := NewCircleCollider(geom.Circle{Radius: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestSystem_ContactsSortedByOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 3 {
-		wallCollider, err := NewCollider(Circle{Radius: 2})
+		wallCollider, err := NewCircleCollider(geom.Circle{Radius: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -298,29 +298,33 @@ func TestSystem_GeometryAndFilterChanges(t *testing.T) {
 	for _, test := range []struct {
 		name          string
 		initialOffset geom.Vector2
-		change        func(*Collider, *core.Transform)
+		change        func(*Collider, *core.Transform) error
 		hit           bool
 		sameContact   bool
 	}{
-		{name: "position", change: func(_ *Collider, tr *core.Transform) { tr.Position.X = 10 }},
-		{name: "rotation", initialOffset: geom.Vector2{Y: 2}, change: func(_ *Collider, tr *core.Transform) {
+		{name: "position", change: func(_ *Collider, tr *core.Transform) error { tr.Position.X = 10; return nil }},
+		{name: "rotation", initialOffset: geom.Vector2{Y: 2}, change: func(_ *Collider, tr *core.Transform) error {
 			tr.Rotation = math.Pi / 2
+			return nil
 		}},
-		{name: "shape", change: func(c *Collider, _ *core.Transform) { c.Shape = Circle{Radius: 0.5} }},
-		{name: "shape type", change: func(c *Collider, _ *core.Transform) {
-			c.Shape = Box{Min: geom.Vector2{X: -0.5, Y: -0.5}, Max: geom.Vector2{X: 0.5, Y: 0.5}}
+		{name: "shape", change: func(c *Collider, _ *core.Transform) error {
+			return c.SetCircle(geom.Circle{Radius: 0.5})
 		}},
-		{name: "offset", change: func(c *Collider, _ *core.Transform) { c.Offset.Y = 10 }},
-		{name: "mask", change: func(c *Collider, _ *core.Transform) { c.Mask = 0 }},
-		{name: "layers", change: func(c *Collider, _ *core.Transform) { c.Layers = 0 }},
-		{name: "trigger", hit: true, change: func(c *Collider, _ *core.Transform) { c.Trigger = true }},
+		{name: "shape type", change: func(c *Collider, _ *core.Transform) error {
+			return c.SetRectangle(geom.Rect{Min: geom.Vector2{X: -0.5, Y: -0.5}, Max: geom.Vector2{X: 0.5, Y: 0.5}})
+		}},
+		{name: "offset", change: func(c *Collider, _ *core.Transform) error { c.Offset.Y = 10; return nil }},
+		{name: "mask", change: func(c *Collider, _ *core.Transform) error { c.Mask = 0; return nil }},
+		{name: "layers", change: func(c *Collider, _ *core.Transform) error { c.Layers = 0; return nil }},
+		{name: "trigger", hit: true, change: func(c *Collider, _ *core.Transform) error { c.Trigger = true; return nil }},
 		{
 			name:        "ignored scale and transform offset",
 			hit:         true,
 			sameContact: true,
-			change: func(_ *Collider, tr *core.Transform) {
+			change: func(_ *Collider, tr *core.Transform) error {
 				tr.Scale = geom.Vector2{X: 10, Y: 0.1}
 				tr.Offset.X = 100
+				return nil
 			},
 		},
 	} {
@@ -340,7 +344,9 @@ func TestSystem_GeometryAndFilterChanges(t *testing.T) {
 			tick(t, h, func() {
 				collider, _ := player.Component[Collider](h.world)
 				transform, _ := player.Component[core.Transform](h.world)
-				test.change(&collider, &transform)
+				if err := test.change(&collider, &transform); err != nil {
+					t.Fatal(err)
+				}
 				if err := player.SetComponent(h.world, collider); err != nil {
 					t.Fatal(err)
 				}

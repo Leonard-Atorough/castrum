@@ -12,16 +12,14 @@ import (
 func TestColliderValidate(t *testing.T) {
 	valid := []Collider{
 		{
-			Shape:   Box{Min: geom.Vector2{X: -1, Y: -2}, Max: geom.Vector2{X: 3, Y: 4}},
+			shape:   rectangleShape(geom.Rect{Min: geom.Vector2{X: -1, Y: -1}, Max: geom.Vector2{X: 1, Y: 1}}),
 			Offset:  geom.Vector2{X: 2, Y: 5},
 			Layers:  1<<0 | 1<<31,
 			Mask:    1 << 31,
 			Trigger: true,
 			Active:  true,
 		},
-		// A collider that belongs to no layer is legal: it collides
-		// with nothing, the mirror of an empty mask.
-		{Shape: Circle{Center: geom.Vector2{X: 1, Y: 1}, Radius: 8}, Active: true},
+		{shape: circleShape(geom.Circle{Center: geom.Vector2{X: 1, Y: 1}, Radius: 8}), Active: true},
 	}
 	for _, collider := range valid {
 		if err := collider.Validate(); err != nil {
@@ -32,16 +30,17 @@ func TestColliderValidate(t *testing.T) {
 	nan := math.NaN()
 	inf := math.Inf(1)
 	for name, collider := range map[string]Collider{
-		"nil shape":              {},
-		"inverted rect":          {Shape: Box{Min: geom.Vector2{X: 4, Y: 4}, Max: geom.Vector2{X: 0, Y: 2}}},
-		"zero-area rect":         {Shape: Box{}},
-		"rect NaN bound":         {Shape: Box{Min: geom.Vector2{X: nan}, Max: geom.Vector2{X: 2, Y: 2}}},
-		"rect infinite bound":    {Shape: Box{Min: geom.Vector2{X: -inf}, Max: geom.Vector2{X: 2, Y: 2}}},
-		"circle zero radius":     {Shape: Circle{}},
-		"circle negative radius": {Shape: Circle{Radius: -1}},
-		"circle NaN radius":      {Shape: Circle{Radius: nan}},
-		"circle NaN center":      {Shape: Circle{Center: geom.Vector2{X: nan}, Radius: 1}},
-		"NaN offset":             {Shape: Circle{Radius: 1}, Offset: geom.Vector2{X: nan}},
+		"zero shape":             {},
+		"unknown shape kind":     {shape: shape{kind: ShapeKind(255)}},
+		"inverted rect":          {shape: rectangleShape(geom.Rect{Min: geom.Vector2{X: 4, Y: 4}, Max: geom.Vector2{X: 0, Y: 2}})},
+		"zero-area rect":         {shape: rectangleShape(geom.Rect{})},
+		"rect NaN bound":         {shape: rectangleShape(geom.Rect{Min: geom.Vector2{X: nan}, Max: geom.Vector2{X: 2, Y: 2}})},
+		"rect infinite bound":    {shape: rectangleShape(geom.Rect{Min: geom.Vector2{X: -inf}, Max: geom.Vector2{X: 2, Y: 2}})},
+		"circle zero radius":     {shape: circleShape(geom.Circle{Radius: 0})},
+		"circle negative radius": {shape: circleShape(geom.Circle{Radius: -1})},
+		"circle NaN radius":      {shape: circleShape(geom.Circle{Radius: nan})},
+		"circle NaN center":      {shape: circleShape(geom.Circle{Center: geom.Vector2{X: nan}, Radius: 1})},
+		"NaN offset":             {shape: circleShape(geom.Circle{Radius: 1}), Offset: geom.Vector2{X: nan}},
 	} {
 		if err := collider.Validate(); err == nil {
 			t.Errorf("Collider with %s should fail validation", name)
@@ -49,41 +48,84 @@ func TestColliderValidate(t *testing.T) {
 	}
 }
 
-func TestNewCollider(t *testing.T) {
-	collider, err := NewCollider(Circle{Center: geom.Vector2{X: 10, Y: 10}, Radius: 4})
-	if err != nil {
-		t.Fatalf("NewCollider rejected a valid circle: %v", err)
-	}
-	if !collider.Active {
-		t.Error("NewCollider collider should be active")
-	}
-	if collider.Mask != math.MaxUint32 {
-		t.Errorf("NewCollider mask = %#x, want every layer open", collider.Mask)
-	}
-	if collider.Layers != 1 || collider.Trigger || collider.Offset != (geom.Vector2{}) {
-		t.Errorf("NewCollider defaults not as expected: %+v", collider)
+func TestColliderShapeKindAndSetters(t *testing.T) {
+	var collider Collider
+	if got := collider.Shape(); got != ShapeInvalid {
+		t.Fatalf("zero-value shape kind = %v, want invalid", got)
 	}
 
-	if _, err := NewCollider(nil); err == nil {
-		t.Error("NewCollider should reject a nil shape")
+	if err := collider.SetRectangle(geom.Rect{
+		Min: geom.Vector2{X: -2, Y: -1},
+		Max: geom.Vector2{X: 2, Y: 1},
+	}); err != nil {
+		t.Fatalf("SetRectangle: %v", err)
 	}
-	if _, err := NewCollider(Box{}); err == nil {
-		t.Error("NewCollider should reject a degenerate rect")
+	if got := collider.Shape(); got != ShapeRectangle {
+		t.Fatalf("rectangle shape kind = %v, want rectangle", got)
+	}
+
+	if err := collider.SetCircle(geom.Circle{Center: geom.Vector2{X: 3, Y: 4}, Radius: 2}); err != nil {
+		t.Fatalf("SetCircle: %v", err)
+	}
+	if got := collider.Shape(); got != ShapeCircle {
+		t.Fatalf("circle shape kind = %v, want circle", got)
+	}
+
+	original := collider
+	if err := collider.SetCircle(geom.Circle{Radius: 0}); err == nil {
+		t.Fatal("SetCircle should reject a zero radius")
+	}
+	if collider != original {
+		t.Fatal("failed SetCircle changed the collider")
+	}
+	if err := collider.SetRectangle(geom.Rect{}); err == nil {
+		t.Fatal("SetRectangle should reject a degenerate rectangle")
+	}
+	if collider != original {
+		t.Fatal("failed SetRectangle changed the collider")
+	}
+}
+
+func TestColliderConstructors(t *testing.T) {
+	collider, err := NewCircleCollider(geom.Circle{Center: geom.Vector2{X: 10, Y: 10}, Radius: 4})
+	if err != nil {
+		t.Fatalf("NewCircleCollider rejected a valid circle: %v", err)
+	}
+	if !collider.Active {
+		t.Error("constructor collider should be active")
+	}
+	if collider.Mask != math.MaxUint32 {
+		t.Errorf("constructor mask = %#x, want every layer open", collider.Mask)
+	}
+	if collider.Layers != 1 || collider.Trigger || collider.Offset != (geom.Vector2{}) {
+		t.Errorf("constructor defaults not as expected: %+v", collider)
+	}
+
+	rectangle, err := NewRectangleCollider(geom.Rect{
+		Min: geom.Vector2{X: -2, Y: -1},
+		Max: geom.Vector2{X: 2, Y: 1},
+	})
+	if err != nil || !rectangle.Active || rectangle.Layers != 1 || rectangle.Mask != math.MaxUint32 {
+		t.Errorf("NewRectangleCollider = %+v, %v; want active collider with default filters", rectangle, err)
+	}
+	if _, err := NewCircleCollider(geom.Circle{}); err == nil {
+		t.Error("NewCircleCollider should reject a zero radius")
+	}
+	if _, err := NewRectangleCollider(geom.Rect{}); err == nil {
+		t.Error("NewRectangleCollider should reject a degenerate rectangle")
 	}
 }
 
 func TestColliderCanCollideWith(t *testing.T) {
 	player := Collider{Layers: 1 << 0, Mask: 1<<0 | 1<<2}
 	wall := Collider{Layers: 1 << 2, Mask: 1<<0 | 1<<2}
+
 	oneSided := Collider{Layers: 1 << 2, Mask: 1 << 2}
 	closed := Collider{Layers: 1 << 0, Mask: 0}
 	open := Collider{Layers: 1 << 3, Mask: math.MaxUint32}
-	// Cross-listening: neither shares a layer it both sits on and
-	// listens to, yet each listens to a layer the other sits on.
+
 	crossA := Collider{Layers: 1 << 0, Mask: 1 << 2}
 	crossB := Collider{Layers: 1 << 2, Mask: 1 << 0}
-	// Composition: a collider sitting on several layers matches a
-	// mask that admits any one of them.
 	hazardAndSolid := Collider{Layers: 1<<2 | 1<<3, Mask: 1 << 0}
 
 	if !player.CanCollideWith(wall) || !wall.CanCollideWith(player) {
@@ -101,20 +143,16 @@ func TestColliderCanCollideWith(t *testing.T) {
 	if !hazardAndSolid.CanCollideWith(Collider{Layers: 1 << 0, Mask: 1 << 3}) {
 		t.Error("a multi-layer collider should match through any shared layer")
 	}
-	// Belonging to no layer collides with nothing, like listening to
-	// none.
 	layerless := Collider{Layers: 0, Mask: math.MaxUint32}
 	if layerless.CanCollideWith(open) || open.CanCollideWith(layerless) {
 		t.Error("a collider on no layer should not collide with anything")
 	}
 }
 
-// The Validatable hook fires through the public surface: spawn rejects
-// an invalid collider, and the NewCollider defaults survive a spawn.
 func TestColliderValidationAtSpawn(t *testing.T) {
 	w := core.NewWorld()
 
-	if _, err := w.NewEntity(Collider{Shape: Circle{Radius: -8}}); err == nil ||
+	if _, err := w.NewEntity(Collider{shape: circleShape(geom.Circle{Radius: -8})}); err == nil ||
 		!strings.Contains(err.Error(), "Collider") {
 		t.Errorf("negative radius at spawn = %v, want an error naming Collider", err)
 	}
@@ -122,9 +160,9 @@ func TestColliderValidationAtSpawn(t *testing.T) {
 		t.Error("nil shape at spawn should error")
 	}
 
-	collider, err := NewCollider(Circle{Radius: 8})
+	collider, err := NewCircleCollider(geom.Circle{Radius: 8})
 	if err != nil {
-		t.Fatalf("NewCollider: %v", err)
+		t.Fatalf("NewCircleCollider: %v", err)
 	}
 	if _, err := w.NewEntity(collider); err != nil {
 		t.Errorf("default collider should spawn: %v", err)

@@ -51,40 +51,24 @@ func run() error {
 		return err
 	}
 
-	if err := addTarget(world, geom.Vector2{X: -180, Y: -120},
-		collision.Circle{Radius: 42},
-		primitive.Ellipse{Radii: geom.Vector2{X: 42, Y: 42}},
-		0, circleColor); err != nil {
+	if err := addCircleTarget(world, geom.Vector2{X: -180, Y: -120}, 42, 0, circleColor); err != nil {
 		return err
 	}
-	if err := addTarget(world, geom.Vector2{X: 120, Y: 0},
-		collision.Box{
-			Min: geom.Vector2{X: -70, Y: -35},
-			Max: geom.Vector2{X: 70, Y: 35},
-		},
-		primitive.Rectangle{Size: geom.Vector2{X: 140, Y: 70}},
-		1, boxColor); err != nil {
+	if err := addRectangleTarget(world, geom.Vector2{X: 120, Y: 0}, geom.Vector2{X: 140, Y: 70}, 1, boxColor); err != nil {
 		return err
 	}
-	if err := addTarget(world, geom.Vector2{X: 340, Y: 150},
-		collision.Circle{Radius: 56},
-		primitive.Ellipse{Radii: geom.Vector2{X: 56, Y: 56}},
-		0, circleColor); err != nil {
+	if err := addCircleTarget(world, geom.Vector2{X: 340, Y: 150}, 56, 0, circleColor); err != nil {
 		return err
 	}
-	if err := addTarget(world, geom.Vector2{X: 500, Y: -100},
-		collision.Box{
-			Min: geom.Vector2{X: -60, Y: -40},
-			Max: geom.Vector2{X: 60, Y: 40},
-		},
-		primitive.Rectangle{Size: geom.Vector2{X: 120, Y: 80}},
-		1, boxColor); err != nil {
+	if err := addRectangleTarget(world, geom.Vector2{X: 500, Y: -100}, geom.Vector2{X: 120, Y: 80}, 1, boxColor); err != nil {
 		return err
 	}
-	if err := addTarget(world, geom.Vector2{X: 550, Y: 250},
-		collision.Circle{Radius: 50},
-		primitive.Ellipse{Radii: geom.Vector2{X: 50, Y: 50}},
-		0, circleColor); err != nil {
+	if err := addCircleTarget(world, geom.Vector2{X: 550, Y: 250}, 50, 0, circleColor); err != nil {
+		return err
+	}
+
+	raycastMask, err := collision.Layers(0, 1)
+	if err != nil {
 		return err
 	}
 
@@ -107,12 +91,8 @@ func run() error {
 			return nil
 		}
 		segment := geom.Segment{Start: origin, End: end}
-		mask, err := collision.Layers(0, 1)
-		if err != nil {
-			return err
-		}
 		hit, found := queries.Raycast(segment, collision.RaycastFilter{
-			Mask: mask,
+			Mask: raycastMask,
 		})
 
 		lineEnd := end.Sub(origin)
@@ -123,9 +103,10 @@ func run() error {
 		if found {
 			lineColor = hitColor
 			panel.Status("hit", fmt.Sprintf(
-				"Entity %d: %T, layers %#x, trigger %t, distance %.0f",
-				hit.Entity, hit.Collider.Shape, hit.Collider.Layers,
+				"Entity %d: layers %#x, trigger %t, distance %.0f, shape %v",
+				hit.Entity, hit.Collider.Layers,
 				hit.Collider.Trigger, hit.Distance,
+				hit.Collider.Shape(),
 			))
 		} else {
 			panel.Status("hit", "No hit.")
@@ -134,36 +115,54 @@ func run() error {
 			Style: sprite.Style{StrokeWidth: 3, Color: lineColor}})
 	})
 
-	runner := ebitrun.New(ebitrun.WithDebugOverlay())
-	runner.Run(g)
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 	return nil
+}
+
+func addCircleTarget(
+	world *core.World,
+	position geom.Vector2,
+	radius float64,
+	layer int,
+	tint *color.RGBA,
+) error {
+	collider, err := collision.NewCircleCollider(geom.Circle{Radius: radius})
+	if err != nil {
+		return err
+	}
+	drawable := primitive.Ellipse{
+		Radii: geom.Vector2{X: radius, Y: radius},
+		Style: sprite.Style{Color: tint},
+	}
+	return addTarget(world, position, collider, drawable, layer)
+}
+
+func addRectangleTarget(
+	world *core.World,
+	position geom.Vector2,
+	size geom.Vector2,
+	layer int,
+	tint *color.RGBA,
+) error {
+	collider, err := collision.NewRectangleCollider(geom.RectFromCenterSize(geom.Vector2{}, size))
+	if err != nil {
+		return err
+	}
+	drawable := primitive.Rectangle{Size: size, Style: sprite.Style{Color: tint}}
+	return addTarget(world, position, collider, drawable, layer)
 }
 
 func addTarget(
 	world *core.World,
 	position geom.Vector2,
-	shape collision.ColliderShape,
+	collider collision.Collider,
 	drawable any,
 	layer int,
-	tint *color.RGBA,
 ) error {
-	collider, err := collision.NewCollider(shape)
-	if err != nil {
-		return err
-	}
+	var err error
 	collider.Layers, err = collision.Layers(layer)
 	if err != nil {
 		return err
-	}
-	switch shape := drawable.(type) {
-	case primitive.Rectangle:
-		shape.Style.Color = tint
-		drawable = shape
-	case primitive.Ellipse:
-		shape.Style.Color = tint
-		drawable = shape
-	default:
-		return fmt.Errorf("unsupported target shape %T", drawable)
 	}
 	_, err = world.NewEntity(
 		core.Transform{Position: position},

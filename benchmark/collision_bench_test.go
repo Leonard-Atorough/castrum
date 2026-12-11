@@ -27,7 +27,7 @@ func colliderWorld(b *testing.B, n int) (*core.World, []core.Entity) {
 	}
 	entities := make([]core.Entity, 0, n)
 	for i := range n {
-		collider, err := collision.NewCollider(collision.Circle{Radius: 8})
+		collider, err := collision.NewCircleCollider(geom.Circle{Radius: 8})
 		if err != nil {
 			b.Fatal(err)
 		}
