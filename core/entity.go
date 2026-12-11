@@ -52,25 +52,33 @@ func (e Entity) HasComponent[T any](w *World) bool {
 
 // SetComponent replaces the entity's component of type T, which must already
 // be present. It returns an error if the entity or component does not exist,
-// value is a pointer, or value fails validation.
+// T is a pointer type, or value fails validation; a validation failure
+// leaves the stored component unchanged.
+//
+// The write is allocation-free: the value lands in the typed column directly.
 func (e Entity) SetComponent[T any](w *World, value T) error {
-	if err := validateComponentPointer(value); err != nil {
-		return fmt.Errorf("castrum: SetComponent: %w", err)
+	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
+		return fmt.Errorf("castrum: SetComponent: component %v is a pointer", reflect.TypeFor[T]())
 	}
 	return w.archetypes.SetComponent[T](e.id, value)
 }
 
-// Update passes a copy of the entity's component of type T to fn, then writes
-// the result back. It returns an error if the entity or component does not
-// exist, or if the updated value fails the validation performed by
-// [Entity.SetComponent].
+// Update applies fn to the entity's stored component of type T in place, then
+// validates and stamps it. It returns an error if the entity or component
+// does not exist, or if the component fn leaves behind fails validation; a
+// validation failure restores the previous value.
+//
+// fn mutates the component directly: the pointer is valid only for fn's
+// duration and must not be retained, like a typed query row; a panicking fn
+// leaves its mutations behind. The write is allocation-free.
 func (e Entity) Update[T any](w *World, fn func(*T)) error {
-	value, ok := e.Component[T](w)
-	if !ok {
-		return fmt.Errorf("castrum: entity %d has no component %v", e.id, reflect.TypeFor[T]())
+	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
+		return fmt.Errorf("castrum: Update: component %v is a pointer", reflect.TypeFor[T]())
 	}
-	fn(&value)
-	return e.SetComponent(w, value)
+	if err := w.archetypes.UpdateT[T](e.id, fn); err != nil {
+		return fmt.Errorf("castrum: entity %d: %w", e.id, err)
+	}
+	return nil
 }
 
 // AddComponent adds or replaces the entity's component of type T. Other
