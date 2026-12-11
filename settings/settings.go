@@ -65,7 +65,7 @@ type Policy[T any] struct {
 // non-nil. It returns an error for a typed nil policy or invalid initial value.
 func New[T any](initial T, policy Policy[T]) (*Group[T], error) {
 	if isTypedNil(policy.Validator) || isTypedNil(policy.Cloner) {
-		return nil, fmt.Errorf("settings: policy must not contain typed nil implementations")
+		return nil, fmt.Errorf("castrum: settings: New: policy must not contain typed nil implementations")
 	}
 	s := &groupState[T]{policy: policy}
 	value := s.copy(initial)
@@ -112,13 +112,13 @@ func (s *groupState[T]) check(value T) error {
 func (g *Group[T]) Value() (T, error) {
 	if g == nil || g.state == nil {
 		var zero T
-		return zero, fmt.Errorf("settings: group is not initialized")
+		return zero, fmt.Errorf("castrum: settings: Group.Value: group is not initialized")
 	}
 	state := g.state
 	value := state.copy(state.value)
 	if g.state != state {
 		var zero T
-		return zero, fmt.Errorf("settings: group was replaced during its copy policy")
+		return zero, fmt.Errorf("castrum: settings: Group.Value: group was replaced during its copy policy")
 	}
 	return value, nil
 }
@@ -128,22 +128,22 @@ func (g *Group[T]) Value() (T, error) {
 // or a group replaced by its policy.
 func (g *Group[T]) Set(value T) error {
 	if g == nil || g.state == nil {
-		return fmt.Errorf("settings: group is not initialized")
+		return fmt.Errorf("castrum: settings: Group.Set: group is not initialized")
 	}
 	state := g.state
 	if state.updating {
-		return fmt.Errorf("settings: cannot set a group during its update callback")
+		return fmt.Errorf("castrum: settings: Group.Set: cannot set a group during its update callback")
 	}
 	if state.policyDepth != 0 {
-		return fmt.Errorf("settings: cannot set a group during its policy callback")
+		return fmt.Errorf("castrum: settings: Group.Set: cannot set a group during its policy callback")
 	}
 	value = state.copy(value)
 	if g.state != state {
-		return fmt.Errorf("settings: group was replaced during its copy policy")
+		return fmt.Errorf("castrum: settings: Group.Set: group was replaced during its copy policy")
 	}
 	err := state.check(value)
 	if g.state != state {
-		return fmt.Errorf("settings: group was replaced during its validation policy")
+		return fmt.Errorf("castrum: settings: Group.Set: group was replaced during its validation policy")
 	}
 	if err != nil {
 		return err
@@ -159,17 +159,17 @@ func (g *Group[T]) Set(value T) error {
 // called during a policy method. Callback side effects are not rolled back.
 func (g *Group[T]) Update(f func(T) T) error {
 	if f == nil {
-		return fmt.Errorf("settings: update callback must not be nil")
+		return fmt.Errorf("castrum: settings: Group.Update: update callback must not be nil")
 	}
 	if g == nil || g.state == nil {
-		return fmt.Errorf("settings: group is not initialized")
+		return fmt.Errorf("castrum: settings: Group.Update: group is not initialized")
 	}
 	state := g.state
 	if state.updating {
-		return fmt.Errorf("settings: cannot update a group during its update callback")
+		return fmt.Errorf("castrum: settings: Group.Update: cannot update a group during its update callback")
 	}
 	if state.policyDepth != 0 {
-		return fmt.Errorf("settings: cannot update a group during its policy callback")
+		return fmt.Errorf("castrum: settings: Group.Update: cannot update a group during its policy callback")
 	}
 	v, err := g.Value()
 	if err != nil {
@@ -181,7 +181,7 @@ func (g *Group[T]) Update(f func(T) T) error {
 		return f(v)
 	}()
 	if g.state != state {
-		return fmt.Errorf("settings: group was replaced during its update callback")
+		return fmt.Errorf("castrum: settings: Group.Update: group was replaced during its update callback")
 	}
 	return g.Set(result)
 }

@@ -96,14 +96,14 @@ func newGame(opts ...option) (*Game, error) {
 	// actions.
 	for _, f := range options.features {
 		if err := f.enable(g, &options); err != nil {
-			return nil, fmt.Errorf("castrum: enable %s: %w", f.name, err)
+			return nil, fmt.Errorf("castrum: castrum: newGame: enable %s: %w", f.name, err)
 		}
 	}
 
 	// The engine's default camera yields to user-spawned primary cameras.
 	camera, err := render.SpawnEngineCamera(g.world)
 	if err != nil {
-		return nil, fmt.Errorf("castrum: spawn main camera: %w", err)
+		return nil, fmt.Errorf("castrum: castrum: newGame: spawn main camera: %w", err)
 	}
 	g.mainCamera = camera
 	return g, nil
@@ -143,7 +143,7 @@ func (g *Game) ensurePlan() error {
 // if the first call failed.
 func (g *Game) Startup() error {
 	if g.state.has(lifecycleStartupBegun) {
-		return errors.New("castrum: Startup already ran")
+		return errors.New("castrum: castrum: Game.Startup: already ran")
 	}
 	g.state |= lifecycleStartupBegun
 	if err := g.world.ResolveEager(); err != nil {
@@ -192,13 +192,13 @@ func (g *Game) advanceTicks(elapsed time.Duration) error {
 		scaled := float64(elapsed) * g.sim.Scale
 		if math.IsNaN(scaled) || math.IsInf(scaled, 0) ||
 			scaled >= -float64(math.MinInt64) || scaled < float64(math.MinInt64) {
-			return fmt.Errorf("castrum: scaled elapsed time %v is not representable", scaled)
+			return fmt.Errorf("castrum: castrum: Game.advanceTicks: scaled elapsed time %v is not representable", scaled)
 		}
 		contribution = time.Duration(scaled)
 	}
 	if contribution > 0 && g.acc > math.MaxInt64-contribution ||
 		contribution < 0 && g.acc < math.MinInt64-contribution {
-		return fmt.Errorf("castrum: simulation accumulator overflow adding %v", contribution)
+		return fmt.Errorf("castrum: castrum: Game.advanceTicks: simulation accumulator overflow adding %v", contribution)
 	}
 	g.acc += contribution
 	ticked := 0
@@ -271,7 +271,7 @@ func (g *Game) TimeScale() float64 {
 // See [Game.Advance] for when the change takes effect.
 func (g *Game) SetTimeScale(scale float64) error {
 	if err := g.sim.SetScale(scale); err != nil {
-		return fmt.Errorf("castrum: %w", err)
+		return fmt.Errorf("castrum: castrum: Game.SetTimeScale: %w", err)
 	}
 	return nil
 }
@@ -303,7 +303,7 @@ func (g *Game) Quitting() bool {
 // subsequent calls.
 func (g *Game) BeginRun() error {
 	if g.state.has(lifecycleRunBegun) {
-		return errors.New("castrum: BeginRun called twice")
+		return errors.New("castrum: castrum: Game.BeginRun: called twice")
 	}
 	g.state |= lifecycleRunBegun
 	return nil

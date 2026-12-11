@@ -336,7 +336,7 @@ func TestLoaderFetchedLazily(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sys(ctx); err == nil || !strings.Contains(err.Error(), "scene: system") {
+	if err := sys(ctx); err == nil || !strings.Contains(err.Error(), "castrum: scene: Director.loaderFor: system:") {
 		t.Fatalf("wanted loader error, got %v", err)
 	}
 	if d.Live(hot) {

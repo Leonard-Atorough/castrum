@@ -22,7 +22,7 @@ func TextLayoutSystem(ctx *core.Context) error {
 	world := ctx.World
 	loader, err := world.Resource[*asset.Loader]()
 	if err != nil {
-		return fmt.Errorf("text: layout: resolve asset loader: %w", err)
+		return fmt.Errorf("castrum: text: TextLayoutSystem: layout: resolve asset loader: %w", err)
 	}
 	epoch := loader.Epoch()
 
@@ -69,12 +69,12 @@ func TextLayoutSystem(ctx *core.Context) error {
 			continue
 		}
 		if err := item.entity.AddComponent(world, item.computed); err != nil {
-			errs = append(errs, fmt.Errorf("text: layout: entity %d: store computed text: %w", item.entity.ID(), err))
+			errs = append(errs, fmt.Errorf("castrum: text: TextLayoutSystem: layout: entity %d: store computed text: %w", item.entity.ID(), err))
 		}
 	}
 	for _, entity := range orphans {
 		if err := entity.RemoveComponent[ComputedText](world); err != nil {
-			errs = append(errs, fmt.Errorf("text: layout: entity %d: remove computed text: %w", entity.ID(), err))
+			errs = append(errs, fmt.Errorf("castrum: text: TextLayoutSystem: layout: entity %d: remove computed text: %w", entity.ID(), err))
 		}
 	}
 	return errors.Join(errs...)
@@ -82,7 +82,7 @@ func TextLayoutSystem(ctx *core.Context) error {
 
 func reconcileText(entity core.Entity, src Text, previous *ComputedText, loader *asset.Loader, epoch uint64) (ComputedText, bool, error) {
 	if err := src.Validate(); err != nil {
-		return ComputedText{}, false, fmt.Errorf("text: layout: entity %d: %w", entity.ID(), err)
+		return ComputedText{}, false, fmt.Errorf("castrum: text: reconcileText: layout: entity %d: %w", entity.ID(), err)
 	}
 
 	inputs := layoutInputs{}
@@ -110,7 +110,7 @@ func reconcileText(entity core.Entity, src Text, previous *ComputedText, loader 
 		}
 		computed, err = ComputeText(&font, src)
 		if err != nil {
-			return ComputedText{}, false, fmt.Errorf("text: layout: entity %d: compute text: %w", entity.ID(), err)
+			return ComputedText{}, false, fmt.Errorf("castrum: text: reconcileText: layout: entity %d: compute text: %w", entity.ID(), err)
 		}
 	}
 	computed.inputs = inputs

@@ -108,21 +108,21 @@ func defaultOptions() Options {
 func (o *Options) finalize() error {
 	if o.inputPreferences {
 		if err := (input.Preferences{Bindings: o.InputBindings, Deadzone: o.InputDeadzone}).Validate(); err != nil {
-			return fmt.Errorf("castrum: input preferences: %w", err)
+			return fmt.Errorf("castrum: castrum: Options.finalize: input preferences: %w", err)
 		}
 	}
 	if o.FixedTPS <= 0 {
-		return fmt.Errorf("castrum: FixedTPS = %d, want > 0", o.FixedTPS)
+		return fmt.Errorf("castrum: castrum: Options.finalize: FixedTPS = %d, want > 0", o.FixedTPS)
 	}
 	if o.MaxFrameTime <= 0 {
-		return fmt.Errorf("castrum: MaxFrameTime = %v, want > 0", o.MaxFrameTime)
+		return fmt.Errorf("castrum: castrum: Options.finalize: MaxFrameTime = %v, want > 0", o.MaxFrameTime)
 	}
 	if o.MaxTicksPerFrame <= 0 {
-		return fmt.Errorf("castrum: MaxTicksPerFrame = %d, want > 0", o.MaxTicksPerFrame)
+		return fmt.Errorf("castrum: castrum: Options.finalize: MaxTicksPerFrame = %d, want > 0", o.MaxTicksPerFrame)
 	}
 	o.fixedDT = time.Second / time.Duration(o.FixedTPS)
 	if o.fixedDT <= 0 {
-		return fmt.Errorf("castrum: FixedTPS %d yields a non-representable tick interval", o.FixedTPS)
+		return fmt.Errorf("castrum: castrum: Options.finalize: FixedTPS %d yields a non-representable tick interval", o.FixedTPS)
 	}
 	return nil
 }
@@ -196,7 +196,7 @@ func WithScenes() option {
 			if err := g.world.Provide(func(*core.World) (*scene.Director, error) {
 				return director, nil
 			}); err != nil {
-				return fmt.Errorf("castrum: provide scene director: %w", err)
+				return fmt.Errorf("castrum: castrum: WithScenes: provide scene director: %w", err)
 			}
 			sched := g.schedule
 			startup := sched.Startup.System(scene.StartupSystemName, director.System())
@@ -222,7 +222,7 @@ func WithState[S comparable](machine *state.Machine[S]) option {
 			system: system,
 			provide: func(world *core.World) error {
 				if machine == nil {
-					return fmt.Errorf("state machine must not be nil")
+					return fmt.Errorf("castrum: castrum: WithState: state machine must not be nil")
 				}
 				return world.Provide(func(*core.World) (*state.Machine[S], error) {
 					return machine, nil
@@ -232,13 +232,13 @@ func WithState[S comparable](machine *state.Machine[S]) option {
 		o.enableFeature("state", func(g *Game, opts *Options) error {
 			for _, registration := range opts.states {
 				if err := registration.provide(g.world); err != nil {
-					return fmt.Errorf("castrum: provide state machine %s: %w", registration.name, err)
+					return fmt.Errorf("castrum: castrum: WithState: provide state machine %s: %w", registration.name, err)
 				}
 			}
 			states := func(ctx *core.Context) error {
 				for _, registration := range opts.states {
 					if err := registration.system(ctx); err != nil {
-						return fmt.Errorf("%s: %w", registration.name, err)
+						return fmt.Errorf("castrum: castrum: WithState: %s: %w", registration.name, err)
 					}
 				}
 				return nil

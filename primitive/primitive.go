@@ -18,10 +18,10 @@ type Rectangle struct {
 // Validate returns an error if Size is not positive and finite or Style is invalid.
 func (r Rectangle) Validate() error {
 	if err := r.Style.Validate(); err != nil {
-		return fmt.Errorf("style: %w", err)
+		return fmt.Errorf("castrum: primitive: Rectangle.Validate: style: %w", err)
 	}
 	if !r.Size.IsFinite() || r.Size.X <= 0 || r.Size.Y <= 0 {
-		return fmt.Errorf("rectangle size must be positive and finite")
+		return fmt.Errorf("castrum: primitive: Rectangle.Validate: rectangle size must be positive and finite")
 	}
 	return nil
 }
@@ -37,10 +37,10 @@ type Ellipse struct {
 // Validate returns an error if either radius is not positive and finite or Style is invalid.
 func (e Ellipse) Validate() error {
 	if err := e.Style.Validate(); err != nil {
-		return fmt.Errorf("style: %w", err)
+		return fmt.Errorf("castrum: primitive: Ellipse.Validate: style: %w", err)
 	}
 	if !e.Radii.IsFinite() || e.Radii.X <= 0 || e.Radii.Y <= 0 {
-		return fmt.Errorf("ellipse radii must be positive and finite")
+		return fmt.Errorf("castrum: primitive: Ellipse.Validate: ellipse radii must be positive and finite")
 	}
 	return nil
 }
@@ -59,13 +59,13 @@ type Line struct {
 // are equal, or Style is invalid.
 func (l Line) Validate() error {
 	if err := l.Style.Validate(); err != nil {
-		return fmt.Errorf("style: %w", err)
+		return fmt.Errorf("castrum: primitive: Line.Validate: style: %w", err)
 	}
 	if !l.From.IsFinite() || !l.To.IsFinite() {
-		return fmt.Errorf("line endpoints must be finite")
+		return fmt.Errorf("castrum: primitive: Line.Validate: line endpoints must be finite")
 	}
 	if l.From == l.To {
-		return fmt.Errorf("line endpoints must be distinct")
+		return fmt.Errorf("castrum: primitive: Line.Validate: line endpoints must be distinct")
 	}
 	return nil
 }

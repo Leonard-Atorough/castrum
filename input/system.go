@@ -15,7 +15,7 @@ func NewFrameSystem(am *ActionMap) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		snapshot, err := ctx.World.Resource[*Snapshot]()
 		if err != nil {
-			return fmt.Errorf("input: frame system: resolve snapshot: %w", err)
+			return fmt.Errorf("castrum: input: NewFrameSystem: frame system: resolve snapshot: %w", err)
 		}
 		am.Update(snapshot, ctx.DeltaTime.Seconds())
 		return nil

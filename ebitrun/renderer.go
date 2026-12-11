@@ -37,12 +37,12 @@ func newEngineRenderer(textures *TextureProvider, fonts *FontProvider) *EngineRe
 func (r *EngineRenderer) Render(frame *render.Frame, camera render.Camera, target render.Target) error {
 	screen, ok := target.(ScreenTarget)
 	if !ok {
-		return fmt.Errorf("ebitrun: render: target is %T, want ScreenTarget", target)
+		return fmt.Errorf("castrum: ebitrun: EngineRenderer.Render: target is %T, want ScreenTarget", target)
 	}
 
 	view, ok := camera.ViewMatrix()
 	if !ok {
-		return errors.New("ebitrun: render: without a framed camera")
+		return errors.New("castrum: ebitrun: EngineRenderer.Render: without a framed camera")
 	}
 	zoom, _ := camera.Zoom()
 
@@ -71,7 +71,7 @@ func (r *EngineRenderer) Render(frame *render.Frame, camera render.Camera, targe
 			vector.StrokeLine(screen.Image, float32(from.X), float32(from.Y),
 				float32(to.X), float32(to.Y), float32(item.Style.StrokeWidth*zoom), item.Style.Color, true)
 		default:
-			err = fmt.Errorf("ebitrun: render: unknown bucket %d", key.Bucket)
+			err = fmt.Errorf("castrum: ebitrun: EngineRenderer.Render: unknown bucket %d", key.Bucket)
 		}
 		if err != nil {
 			errs = append(errs, err)
@@ -82,7 +82,7 @@ func (r *EngineRenderer) Render(frame *render.Frame, camera render.Camera, targe
 
 func (r *EngineRenderer) drawTexture(target *ebiten.Image, view geom.Transformation2D, item render.TextureItem) error {
 	if math.IsNaN(item.Opacity) || item.Opacity < 0 || item.Opacity > 1 {
-		return fmt.Errorf("ebitrun: render: texture %q opacity %v is outside [0, 1]", item.Texture, item.Opacity)
+		return fmt.Errorf("castrum: ebitrun: EngineRenderer.drawTexture: render: texture %q opacity %v is outside [0, 1]", item.Texture, item.Opacity)
 	}
 	var img *ebiten.Image
 	var w, h float64
@@ -104,7 +104,7 @@ func (r *EngineRenderer) drawTexture(target *ebiten.Image, view geom.Transformat
 		h = float64(item.Rect.Dy())
 	}
 	if img == nil {
-		return fmt.Errorf("ebitrun: render: texture %q unavailable", item.Texture)
+		return fmt.Errorf("castrum: ebitrun: EngineRenderer.drawTexture: render: texture %q unavailable", item.Texture)
 	}
 
 	// model: image-local → world. Flips mirror the axes around the center.

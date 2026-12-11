@@ -74,7 +74,7 @@ func (s Sheet) Validate() error {
 func (s Sheet) Region(name string) (image.Rectangle, error) {
 	r, ok := s.Regions[name]
 	if !ok {
-		return image.Rectangle{}, fmt.Errorf("asset: region %q not found for texture %q", name, s.Texture)
+		return image.Rectangle{}, fmt.Errorf("castrum: asset: Sheet.Region: region %q not found for texture %q", name, s.Texture)
 	}
 	if err := validateSheetRegion(name, r); err != nil {
 		return image.Rectangle{}, err
@@ -90,11 +90,11 @@ func (s Sheet) ValidateBounds(bounds image.Rectangle) error {
 		return err
 	}
 	if bounds.Empty() {
-		return fmt.Errorf("asset: sheet texture %q has empty bounds %v", s.Texture, bounds)
+		return fmt.Errorf("castrum: asset: Sheet.ValidateBounds: sheet texture %q has empty bounds %v", s.Texture, bounds)
 	}
 	for name, r := range s.Regions {
 		if !sheetRegionRect(r).In(bounds) {
-			return fmt.Errorf("asset: region %q falls outside texture %q bounds %v", name, s.Texture, bounds)
+			return fmt.Errorf("castrum: asset: Sheet.ValidateBounds: region %q falls outside texture %q bounds %v", name, s.Texture, bounds)
 		}
 	}
 	return nil
@@ -105,10 +105,10 @@ func (s Sheet) ValidateBounds(bounds image.Rectangle) error {
 // It uses the value-type Sheet encoder supplied by [NewCodecs].
 func (s *Sheet) Save(saver *Saver, name string) error {
 	if s == nil {
-		return fmt.Errorf("asset: cannot save a nil sheet")
+		return fmt.Errorf("castrum: asset: Sheet.Save: cannot save a nil sheet")
 	}
 	if saver == nil {
-		return fmt.Errorf("asset: sheet saver must not be nil")
+		return fmt.Errorf("castrum: asset: Sheet.Save: sheet saver must not be nil")
 	}
 	if err := s.Validate(); err != nil {
 		return err
@@ -130,22 +130,22 @@ func decodeSheetJSON(reader io.Reader) (Sheet, error) {
 func (s Sheet) validateHeader() (ID, error) {
 	texture, err := cleanSheetPath(s.Texture)
 	if err != nil {
-		return "", fmt.Errorf("asset: sheet texture: %w", err)
+		return "", fmt.Errorf("castrum: asset: Sheet.validateHeader: sheet texture: %w", err)
 	}
 	if len(s.Regions) == 0 {
-		return "", fmt.Errorf("asset: sheet texture %q must have at least one region", texture)
+		return "", fmt.Errorf("castrum: asset: Sheet.validateHeader: sheet texture %q must have at least one region", texture)
 	}
 	return texture, nil
 }
 
 func validateSheetRegion(name string, r SheetRegion) error {
 	if name == "" || !utf8.ValidString(name) {
-		return fmt.Errorf("asset: sheet region name must be non-empty valid UTF-8")
+		return fmt.Errorf("castrum: asset: validateSheetRegion: sheet region name must be non-empty valid UTF-8")
 	}
 	maxInt := int(^uint(0) >> 1)
 	if r.X < 0 || r.Y < 0 || r.W <= 0 || r.H <= 0 ||
 		r.X > maxInt-r.W || r.Y > maxInt-r.H {
-		return fmt.Errorf("asset: sheet region %q has invalid or overflowing geometry", name)
+		return fmt.Errorf("castrum: asset: validateSheetRegion: sheet region %q has invalid or overflowing geometry", name)
 	}
 	return nil
 }
@@ -157,7 +157,7 @@ func sheetRegionRect(r SheetRegion) image.Rectangle {
 func cleanSheetPath(name ID) (ID, error) {
 	cleaned := path.Clean(string(name))
 	if name == "" || cleaned == "." || !fs.ValidPath(cleaned) || strings.ContainsAny(string(name), "\\:") {
-		return "", fmt.Errorf("invalid root-relative asset path %q", name)
+		return "", fmt.Errorf("castrum: asset: cleanSheetPath: invalid root-relative asset path %q", name)
 	}
 	return ID(cleaned), nil
 }
@@ -196,7 +196,7 @@ func (r SheetRef) Validate() error {
 		return err
 	}
 	if _, err := cleanSheetPath(r.file); err != nil {
-		return fmt.Errorf("asset: sheet file reference: %w", err)
+		return fmt.Errorf("castrum: asset: SheetRef.Validate: sheet file reference: %w", err)
 	}
 	return nil
 }
@@ -217,17 +217,17 @@ func (r SheetRef) Resolve(loader *Loader) (Sheet, error) {
 		sheet = *r.sheet
 	} else {
 		if loader == nil {
-			return Sheet{}, fmt.Errorf("asset: sheet file %q requires an asset loader", r.file)
+			return Sheet{}, fmt.Errorf("castrum: asset: SheetRef.Resolve: sheet file %q requires an asset loader", r.file)
 		}
 		var err error
 		sheet, err = loader.Load[Sheet](string(r.file), WithFormat(FormatJSON))
 		if err != nil {
-			return Sheet{}, fmt.Errorf("asset: sheet file %q: %w", r.file, err)
+			return Sheet{}, fmt.Errorf("castrum: asset: SheetRef.Resolve: sheet file %q: %w", r.file, err)
 		}
 	}
 	texture, err := sheet.validateHeader()
 	if err != nil {
-		return Sheet{}, fmt.Errorf("asset: sheet file %q: %w", r.file, err)
+		return Sheet{}, fmt.Errorf("castrum: asset: SheetRef.Resolve: sheet file %q: %w", r.file, err)
 	}
 	sheet.Texture = texture
 	return sheet, nil

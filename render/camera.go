@@ -53,7 +53,7 @@ func NewCamera(w *core.World, cam Camera, position geom.Vector2, zoom float64) (
 		return core.Entity{}, err
 	}
 	if zoom < 0 || math.IsNaN(zoom) || math.IsInf(zoom, 0) {
-		return core.Entity{}, fmt.Errorf("camera zoom must be finite and not negative, got %v", zoom)
+		return core.Entity{}, fmt.Errorf("castrum: render: NewCamera: camera zoom must be finite and not negative, got %v", zoom)
 	}
 	if zoom == 0 {
 		zoom = 1
@@ -166,14 +166,14 @@ func (c Camera) Rotation() (float64, bool) {
 // [-0.5, 0.5], or FollowEase is nonempty and not a registered geom ease.
 func (c Camera) Validate() error {
 	if math.IsNaN(c.Anchor.X) || c.Anchor.X < -0.5 || c.Anchor.X > 0.5 {
-		return fmt.Errorf("anchor X must be between -0.5 and 0.5, got %v", c.Anchor.X)
+		return fmt.Errorf("castrum: render: Camera.Validate: anchor X must be between -0.5 and 0.5, got %v", c.Anchor.X)
 	}
 	if math.IsNaN(c.Anchor.Y) || c.Anchor.Y < -0.5 || c.Anchor.Y > 0.5 {
-		return fmt.Errorf("anchor Y must be between -0.5 and 0.5, got %v", c.Anchor.Y)
+		return fmt.Errorf("castrum: render: Camera.Validate: anchor Y must be between -0.5 and 0.5, got %v", c.Anchor.Y)
 	}
 	if c.FollowEase != "" {
 		if _, ok := geom.EaseByName(c.FollowEase); !ok {
-			return fmt.Errorf("camera follow ease %q is not a registered geom ease", c.FollowEase)
+			return fmt.Errorf("castrum: render: Camera.Validate: camera follow ease %q is not a registered geom ease", c.FollowEase)
 		}
 	}
 	return nil
@@ -194,7 +194,7 @@ func (c Camera) Validate() error {
 // positive, finite, and uniform.
 func (c Camera) Translate(transform core.Transform, displacement geom.Vector2, width, height int) (geom.Vector2, error) {
 	if width <= 0 || height <= 0 {
-		return geom.Vector2{}, fmt.Errorf("camera movement: logical viewport must be positive, got %dx%d", width, height)
+		return geom.Vector2{}, fmt.Errorf("castrum: render: Camera.Translate: camera movement: logical viewport must be positive, got %dx%d", width, height)
 	}
 	if err := c.Validate(); err != nil {
 		return geom.Vector2{}, err
@@ -210,7 +210,7 @@ func (c Camera) Translate(transform core.Transform, displacement geom.Vector2, w
 		{"rotation", transform.Rotation},
 	} {
 		if math.IsNaN(value.value) || math.IsInf(value.value, 0) {
-			return geom.Vector2{}, fmt.Errorf("camera movement: %s must be finite, got %v", value.name, value.value)
+			return geom.Vector2{}, fmt.Errorf("castrum: render: Camera.Translate: camera movement: %s must be finite, got %v", value.name, value.value)
 		}
 	}
 	zoom, err := cameraZoom(transform.Scale, transform.Scale, 1)
@@ -232,7 +232,7 @@ func (c Camera) Translate(transform core.Transform, displacement geom.Vector2, w
 	}
 	if math.IsNaN(view.position.X) || math.IsInf(view.position.X, 0) ||
 		math.IsNaN(view.position.Y) || math.IsInf(view.position.Y, 0) {
-		return geom.Vector2{}, fmt.Errorf("camera movement: resulting position must be finite, got %v", view.position)
+		return geom.Vector2{}, fmt.Errorf("castrum: render: Camera.Translate: camera movement: resulting position must be finite, got %v", view.position)
 	}
 	return view.position, nil
 }
@@ -342,13 +342,13 @@ func cameraZoom(prev, curr geom.Vector2, alpha float64) (float64, error) {
 	} {
 		if math.IsInf(s.scale.X, 0) || math.IsInf(s.scale.Y, 0) ||
 			math.IsNaN(s.scale.X) || math.IsNaN(s.scale.Y) {
-			return 0, fmt.Errorf("camera zoom (Transform.Scale) must be finite, %s scale %v", s.when, s.scale)
+			return 0, fmt.Errorf("castrum: render: cameraZoom: camera zoom (Transform.Scale) must be finite, %s scale %v", s.when, s.scale)
 		}
 		if s.scale.X <= 0 || s.scale.Y <= 0 {
-			return 0, fmt.Errorf("camera zoom (Transform.Scale) must be positive, %s scale %v", s.when, s.scale)
+			return 0, fmt.Errorf("castrum: render: cameraZoom: camera zoom (Transform.Scale) must be positive, %s scale %v", s.when, s.scale)
 		}
 		if s.scale.X != s.scale.Y {
-			return 0, fmt.Errorf("camera zoom (Transform.Scale) must be uniform, %s scale %v", s.when, s.scale)
+			return 0, fmt.Errorf("castrum: render: cameraZoom: camera zoom (Transform.Scale) must be uniform, %s scale %v", s.when, s.scale)
 		}
 	}
 	return prev.Lerp(curr, alpha).X, nil

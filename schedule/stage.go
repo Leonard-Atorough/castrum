@@ -59,7 +59,7 @@ type Stage struct {
 // with the stage and system label.
 func (s *Stage) Run(ctx *core.Context) error {
 	if s.owner == nil || s.owner.plan == nil {
-		return fmt.Errorf("cannot run %s before composition", stageNames[s.id])
+		return fmt.Errorf("castrum: schedule: Stage.Run: cannot run %s before composition", stageNames[s.id])
 	}
 	for _, flight := range s.owner.plan.stages[s.id] {
 		for _, step := range flight {
@@ -67,7 +67,7 @@ func (s *Stage) Run(ctx *core.Context) error {
 				continue
 			}
 			if err := step.run(ctx); err != nil {
-				return fmt.Errorf("%s system %q: %w", stageNames[s.id], step.label, err)
+				return fmt.Errorf("castrum: schedule: Stage.Run: %s system %q: %w", stageNames[s.id], step.label, err)
 			}
 		}
 	}

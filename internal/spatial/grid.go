@@ -64,7 +64,7 @@ func (e *gridEntry) contains(cell GridCell) bool {
 // units. cellSize must be positive and finite.
 func NewGrid(cellSize float64) (*Grid, error) {
 	if cellSize <= 0 || math.IsNaN(cellSize) || math.IsInf(cellSize, 0) {
-		return nil, fmt.Errorf("cellSize must be positive, got %f", cellSize)
+		return nil, fmt.Errorf("castrum: spatial: NewGrid: cellSize must be positive, got %f", cellSize)
 	}
 	return &Grid{
 		cellSize:     cellSize,
@@ -103,7 +103,7 @@ func (idx *Grid) ApplyBatch(changes []Change) error {
 	clear(idx.batchIDs)
 	for i, change := range changes {
 		if _, ok := idx.batchIDs[change.EntityID]; ok {
-			return fmt.Errorf("duplicate entity %d in grid change batch", change.EntityID)
+			return fmt.Errorf("castrum: spatial: Grid.ApplyBatch: duplicate entity %d in grid change batch", change.EntityID)
 		}
 		idx.batchIDs[change.EntityID] = struct{}{}
 		if change.Remove {
@@ -128,15 +128,15 @@ func (idx *Grid) ApplyBatch(changes []Change) error {
 
 func (idx *Grid) prepareEntry(entityID ecs.EntityID, bounds geom.Rect) (gridEntry, error) {
 	if !bounds.IsValid() {
-		return gridEntry{}, fmt.Errorf("invalid bounds for entity %d: %v", entityID, bounds)
+		return gridEntry{}, fmt.Errorf("castrum: spatial: Grid.prepareEntry: invalid bounds for entity %d: %v", entityID, bounds)
 	}
 	minCell, err := idx.worldToGrid(bounds.Min)
 	if err != nil {
-		return gridEntry{}, fmt.Errorf("invalid bounds for entity %d: %w", entityID, err)
+		return gridEntry{}, fmt.Errorf("castrum: spatial: Grid.prepareEntry: invalid bounds for entity %d: %w", entityID, err)
 	}
 	maxCell, err := idx.worldToGrid(bounds.Max)
 	if err != nil {
-		return gridEntry{}, fmt.Errorf("invalid bounds for entity %d: %w", entityID, err)
+		return gridEntry{}, fmt.Errorf("castrum: spatial: Grid.prepareEntry: invalid bounds for entity %d: %w", entityID, err)
 	}
 	return gridEntry{
 		id: entityID, min: minCell, max: maxCell, bounds: bounds,
@@ -269,7 +269,7 @@ func (idx *Grid) worldToGrid(pos geom.Vector2) (GridCell, error) {
 	minInt := -maxInt - 1
 	if x < float64(minInt) || x >= float64(maxInt) ||
 		y < float64(minInt) || y >= float64(maxInt) {
-		return GridCell{}, fmt.Errorf("grid coordinates exceed integer range")
+		return GridCell{}, fmt.Errorf("castrum: spatial: Grid.worldToGrid: grid coordinates exceed integer range")
 	}
 	return GridCell{X: int(x), Y: int(y)}, nil
 }

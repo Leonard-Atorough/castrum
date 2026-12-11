@@ -62,11 +62,11 @@ func (p *TextureProvider) SubImageRect(texturePath asset.ID, rect image.Rectangl
 		bounds := texture.Bounds()
 		if rect.Empty() {
 			p.mu.Unlock()
-			return nil, fmt.Errorf("texture %q: rect %v is empty; use Texture for the whole image", texturePath, rect)
+			return nil, fmt.Errorf("castrum: ebitrun: TextureProvider.SubImageRect: texture %q: rect %v is empty; use Texture for the whole image", texturePath, rect)
 		}
 		if !rect.In(bounds) {
 			p.mu.Unlock()
-			return nil, fmt.Errorf("texture %q: rect %v falls outside texture bounds %v", texturePath, rect, bounds)
+			return nil, fmt.Errorf("castrum: ebitrun: TextureProvider.SubImageRect: texture %q: rect %v falls outside texture bounds %v", texturePath, rect, bounds)
 		}
 		key := subKey{texturePath: texturePath, rect: rect}
 		sub, ok := p.subs[key]
@@ -93,7 +93,7 @@ func (p *TextureProvider) SubImage(source asset.SheetRef, regionName string) (*e
 	}
 	sub, err := p.SubImageRect(sheet.Texture, region)
 	if err != nil {
-		return nil, fmt.Errorf("sheet region %q: %w", regionName, err)
+		return nil, fmt.Errorf("castrum: ebitrun: TextureProvider.SubImage: sheet region %q: %w", regionName, err)
 	}
 	return sub, nil
 }

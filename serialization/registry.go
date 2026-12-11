@@ -75,11 +75,11 @@ func (r *Registry) codecsOrError() (*asset.Codecs, error) {
 		return r.codecs, nil
 	}
 	if r.world == nil {
-		return nil, fmt.Errorf("serialization: resolve asset codecs: registry has no world")
+		return nil, fmt.Errorf("castrum: serialization: Registry.codecsOrError: resolve asset codecs: registry has no world")
 	}
 	codecs, err := r.world.Resource[*asset.Codecs]()
 	if err != nil {
-		return nil, fmt.Errorf("serialization: resolve asset codecs: %w", err)
+		return nil, fmt.Errorf("castrum: serialization: Registry.codecsOrError: resolve asset codecs: %w", err)
 	}
 	r.codecs = codecs
 	return codecs, nil
@@ -92,10 +92,10 @@ func (r *Registry) codecsOrError() (*asset.Codecs, error) {
 // It returns an error if key is empty or already registered as an asset.
 func (r *Registry) Asset[T any](key string) error {
 	if key == "" {
-		return fmt.Errorf("serialization: asset key must not be empty")
+		return fmt.Errorf("castrum: serialization: Registry.Asset: asset key must not be empty")
 	}
 	if _, dup := r.assets[key]; dup {
-		return fmt.Errorf("serialization: asset key %q already registered", key)
+		return fmt.Errorf("castrum: serialization: Registry.Asset: asset key %q already registered", key)
 	}
 	r.assets[key] = &assetEntry{
 		key:     key,
@@ -110,7 +110,7 @@ func (r *Registry) Asset[T any](key string) error {
 func (r *Registry) Preload(key string, id asset.ID) (scene.Preload, error) {
 	entry, ok := r.assets[key]
 	if !ok {
-		return nil, fmt.Errorf("serialization: unknown asset type %q", key)
+		return nil, fmt.Errorf("castrum: serialization: Registry.Preload: unknown asset type %q", key)
 	}
 	return entry.preload(id), nil
 }
@@ -123,30 +123,30 @@ func (r *Registry) Preload(key string, id asset.ID) (scene.Preload, error) {
 // resource cannot be resolved.
 func (r *Registry) Component[T any](key string) error {
 	if key == "" {
-		return fmt.Errorf("serialization: component key must not be empty")
+		return fmt.Errorf("castrum: serialization: Registry.Component: component key must not be empty")
 	}
 	if _, dup := r.components[key]; dup {
-		return fmt.Errorf("serialization: component key %q already registered", key)
+		return fmt.Errorf("castrum: serialization: Registry.Component: component key %q already registered", key)
 	}
 
 	typ := reflect.TypeFor[T]()
 	if typ.Kind() == reflect.Pointer {
-		return fmt.Errorf("serialization: component %q must not be a pointer type", key)
+		return fmt.Errorf("castrum: serialization: Registry.Component: component %q must not be a pointer type", key)
 	}
 	if existing, dup := r.componentTypes[typ]; dup {
-		return fmt.Errorf("serialization: component %q: type %v already registered as %q", key, typ, existing.key)
+		return fmt.Errorf("castrum: serialization: Registry.Component: component %q: type %v already registered as %q", key, typ, existing.key)
 	}
 	// DecodeComponent validates the boxed value T, so a pointer-receiver
 	// Validate would be skipped silently. Reject it instead.
 	if reflect.PointerTo(typ).Implements(validatableType) && !typ.Implements(validatableType) {
-		return fmt.Errorf("serialization: component %q: Validate must have a value receiver", key)
+		return fmt.Errorf("castrum: serialization: Registry.Component: component %q: Validate must have a value receiver", key)
 	}
 	codecs, err := r.codecsOrError()
 	if err != nil {
 		return err
 	}
 	if err := codecs.SetJSON[T](); err != nil {
-		return fmt.Errorf("serialization: component %q: %w", key, err)
+		return fmt.Errorf("castrum: serialization: Registry.Component: component %q: %w", key, err)
 	}
 	entry := &componentEntry{
 		key: key,
@@ -161,7 +161,7 @@ func (r *Registry) Component[T any](key string) error {
 		encode: func(w io.Writer, value any) error {
 			v, ok := value.(T)
 			if !ok {
-				return fmt.Errorf("value type %T, want %v", value, reflect.TypeFor[T]())
+				return fmt.Errorf("castrum: serialization: Registry.Component: value type %T, want %v", value, reflect.TypeFor[T]())
 			}
 			return codecs.Encode(w, v, asset.FormatJSON)
 		},
@@ -178,18 +178,18 @@ func (r *Registry) Component[T any](key string) error {
 // another key, or the codecs resource cannot be resolved.
 func (r *Registry) Resource[T any](key string) error {
 	if key == "" {
-		return fmt.Errorf("serialization: resource key must not be empty")
+		return fmt.Errorf("castrum: serialization: Registry.Resource: resource key must not be empty")
 	}
 	if _, dup := r.resources[key]; dup {
-		return fmt.Errorf("serialization: resource key %q already registered", key)
+		return fmt.Errorf("castrum: serialization: Registry.Resource: resource key %q already registered", key)
 	}
 
 	typ := reflect.TypeFor[T]()
 	if typ.Kind() == reflect.Pointer {
-		return fmt.Errorf("serialization: resource %q must not be a pointer type", key)
+		return fmt.Errorf("castrum: serialization: Registry.Resource: resource %q must not be a pointer type", key)
 	}
 	if existing, dup := r.resourceTypes[typ]; dup {
-		return fmt.Errorf("serialization: resource %q: type %v already registered as %q", key, typ, existing.key)
+		return fmt.Errorf("castrum: serialization: Registry.Resource: resource %q: type %v already registered as %q", key, typ, existing.key)
 	}
 
 	codecs, err := r.codecsOrError()
@@ -197,7 +197,7 @@ func (r *Registry) Resource[T any](key string) error {
 		return err
 	}
 	if err := codecs.SetJSON[T](); err != nil {
-		return fmt.Errorf("serialization: resource %q: %w", key, err)
+		return fmt.Errorf("castrum: serialization: Registry.Resource: resource %q: %w", key, err)
 	}
 	entry := &resourceEntry{
 		key: key,
@@ -212,7 +212,7 @@ func (r *Registry) Resource[T any](key string) error {
 		encode: func(w io.Writer, value any) error {
 			v, ok := value.(T)
 			if !ok {
-				return fmt.Errorf("value type %T, want %v", value, reflect.TypeFor[T]())
+				return fmt.Errorf("castrum: serialization: Registry.Resource: value type %T, want %v", value, reflect.TypeFor[T]())
 			}
 			return codecs.Encode(w, v, asset.FormatJSON)
 		},
@@ -231,15 +231,15 @@ func (r *Registry) Resource[T any](key string) error {
 func (r *Registry) DecodeResource(key string, raw []byte) (any, error) {
 	entry, ok := r.resources[key]
 	if !ok {
-		return nil, fmt.Errorf("serialization: unknown resource key %q", key)
+		return nil, fmt.Errorf("castrum: serialization: Registry.DecodeResource: unknown resource key %q", key)
 	}
 	value, err := entry.decode(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("serialization: resource %q: %w", key, err)
+		return nil, fmt.Errorf("castrum: serialization: Registry.DecodeResource: resource %q: %w", key, err)
 	}
 	if v, ok := value.(core.Validatable); ok {
 		if err := v.Validate(); err != nil {
-			return nil, fmt.Errorf("serialization: resource %q: %w", key, err)
+			return nil, fmt.Errorf("castrum: serialization: Registry.DecodeResource: resource %q: %w", key, err)
 		}
 	}
 	return value, nil
@@ -250,10 +250,10 @@ func (r *Registry) DecodeResource(key string, raw []byte) (any, error) {
 func (r *Registry) EncodeResource(key string, value any, w io.Writer) error {
 	entry, ok := r.resources[key]
 	if !ok {
-		return fmt.Errorf("serialization: unknown resource key %q", key)
+		return fmt.Errorf("castrum: serialization: Registry.EncodeResource: unknown resource key %q", key)
 	}
 	if err := entry.encode(w, value); err != nil {
-		return fmt.Errorf("serialization: resource %q: %w", key, err)
+		return fmt.Errorf("castrum: serialization: Registry.EncodeResource: resource %q: %w", key, err)
 	}
 	return nil
 }
@@ -265,15 +265,15 @@ func (r *Registry) EncodeResource(key string, value any, w io.Writer) error {
 func (r *Registry) DecodeComponent(key string, raw []byte) (any, error) {
 	entry, ok := r.components[key]
 	if !ok {
-		return nil, fmt.Errorf("serialization: unknown component key %q", key)
+		return nil, fmt.Errorf("castrum: serialization: Registry.DecodeComponent: unknown component key %q", key)
 	}
 	value, err := entry.decode(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("serialization: component %q: %w", key, err)
+		return nil, fmt.Errorf("castrum: serialization: Registry.DecodeComponent: component %q: %w", key, err)
 	}
 	if v, ok := value.(core.Validatable); ok {
 		if err := v.Validate(); err != nil {
-			return nil, fmt.Errorf("serialization: component %q: %w", key, err)
+			return nil, fmt.Errorf("castrum: serialization: Registry.DecodeComponent: component %q: %w", key, err)
 		}
 	}
 	return value, nil
@@ -284,10 +284,10 @@ func (r *Registry) DecodeComponent(key string, raw []byte) (any, error) {
 func (r *Registry) EncodeComponent(key string, value any, w io.Writer) error {
 	entry, ok := r.components[key]
 	if !ok {
-		return fmt.Errorf("serialization: unknown component key %q", key)
+		return fmt.Errorf("castrum: serialization: Registry.EncodeComponent: unknown component key %q", key)
 	}
 	if err := entry.encode(w, value); err != nil {
-		return fmt.Errorf("serialization: component %q: %w", key, err)
+		return fmt.Errorf("castrum: serialization: Registry.EncodeComponent: component %q: %w", key, err)
 	}
 	return nil
 }

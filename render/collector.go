@@ -94,16 +94,16 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (Frame, Camera, er
 	c.frame.Reset()
 	c.loader = nil
 	if ctx.World != c.world {
-		return Frame{}, Camera{}, fmt.Errorf("castrum: collect: context belongs to a different world")
+		return Frame{}, Camera{}, fmt.Errorf("castrum: render: Collector.Collect: context belongs to a different world")
 	}
 	win, err := ctx.World.Resource[Window]()
 	if err != nil {
-		return Frame{}, Camera{}, fmt.Errorf("castrum: collect: resolve window: %w", err)
+		return Frame{}, Camera{}, fmt.Errorf("castrum: render: Collector.Collect: resolve window: %w", err)
 	}
 	viewport := win.Viewport()
 	camera, ok, err := c.foldCamera(alpha, viewport.LogicalWidth, viewport.LogicalHeight)
 	if err != nil {
-		return Frame{}, Camera{}, fmt.Errorf("castrum: collect: resolve camera: %w", err)
+		return Frame{}, Camera{}, fmt.Errorf("castrum: render: Collector.Collect: resolve camera: %w", err)
 	}
 	if !ok {
 		return Frame{}, Camera{}, nil
@@ -135,7 +135,7 @@ func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
 
 		id, rect, size, err := c.resolveImageSource(spr.Asset, asset.FileSheet(spr.Asset), spr.Region)
 		if err != nil {
-			return fmt.Errorf("castrum: collect: texture %q: %w", spr.Asset, err)
+			return fmt.Errorf("castrum: render: Collector.collectImage: collect: texture %q: %w", spr.Asset, err)
 		}
 
 		if !visible(t, geom.Vector2{X: size.X * t.Scale.X, Y: size.Y * t.Scale.Y}, cull) {
@@ -233,14 +233,14 @@ func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha flo
 		var err error
 		sets, err = ctx.World.Resource[animation.Sets]()
 		if err != nil {
-			return fmt.Errorf("castrum: collect: resolve animation sets: %w", err)
+			return fmt.Errorf("castrum: render: Collector.collectAnimator: collect: resolve animation sets: %w", err)
 		}
 	}
 	for e, row := range c.animators.Execute() {
 		anim, tr, prev := *row.A, *row.B, *row.C
 		frames, err := anim.Frames(sets)
 		if err != nil {
-			return fmt.Errorf("castrum: collect: animator: entity %d: %w", e.ID(), err)
+			return fmt.Errorf("castrum: render: Collector.collectAnimator: collect: animator: entity %d: %w", e.ID(), err)
 		}
 
 		t := interpolated(prev, tr, alpha)
@@ -249,7 +249,7 @@ func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha flo
 			style := anim.Style
 			id, rect, size, err := c.resolveImageSource("", f.Source, f.Region)
 			if err != nil {
-				return fmt.Errorf("castrum: collect: animator: entity %d: %w", e.ID(), err)
+				return fmt.Errorf("castrum: render: Collector.collectAnimator: collect: animator: entity %d: %w", e.ID(), err)
 			}
 
 			if !visible(t, geom.Vector2{X: size.X * t.Scale.X, Y: size.Y * t.Scale.Y}, cull) {
@@ -286,21 +286,21 @@ func (c *Collector) resolveImageSource(id asset.ID, ref asset.SheetRef, region s
 	if region != "" {
 		resolved, err := ref.Resolve(c.loader)
 		if err != nil {
-			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet: %w", err)
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: render: Collector.resolveImageSource: collect: sheet: %w", err)
 		}
 		rect, err := resolved.Region(region)
 		if err != nil {
-			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet region %q: %w", region, err)
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: render: Collector.resolveImageSource: collect: sheet region %q: %w", region, err)
 		}
 		texture, err := c.loadTexture(resolved.Texture)
 		if err != nil {
-			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet region %q: %w", region, err)
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: render: Collector.resolveImageSource: collect: sheet region %q: %w", region, err)
 		}
 		if texture.Image == nil {
-			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet texture %q has no decoded image", resolved.Texture)
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: render: Collector.resolveImageSource: collect: sheet texture %q has no decoded image", resolved.Texture)
 		}
 		if !rect.In(texture.Image.Bounds()) {
-			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: sheet region %q falls outside texture %q bounds %v",
+			return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: render: Collector.resolveImageSource: collect: sheet region %q falls outside texture %q bounds %v",
 				region, resolved.Texture, texture.Image.Bounds())
 		}
 		if c.cache.cacheable {
@@ -314,7 +314,7 @@ func (c *Collector) resolveImageSource(id asset.ID, ref asset.SheetRef, region s
 		return "", image.Rectangle{}, geom.Vector2{}, err
 	}
 	if texture.Image == nil {
-		return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: collect: texture %q has no decoded image", id)
+		return "", image.Rectangle{}, geom.Vector2{}, fmt.Errorf("castrum: render: Collector.resolveImageSource: collect: texture %q has no decoded image", id)
 	}
 	size := geom.Vector2{X: float64(texture.Width), Y: float64(texture.Height)}
 	if c.cache.cacheable {
@@ -329,7 +329,7 @@ func (c *Collector) resolveLoader() error {
 	}
 	loader, err := c.world.Resource[*asset.Loader]()
 	if err != nil {
-		return fmt.Errorf("castrum: collect: resolve asset loader: %w", err)
+		return fmt.Errorf("castrum: render: Collector.resolveLoader: collect: resolve asset loader: %w", err)
 	}
 	c.loader = loader
 	c.cache.sync(loader)
@@ -346,7 +346,7 @@ func textureTint(clr *color.RGBA) color.Color {
 func (c *Collector) loadTexture(id asset.ID) (asset.TextureData, error) {
 	data, err := c.loader.Load[asset.TextureData](string(id))
 	if err != nil {
-		return asset.TextureData{}, fmt.Errorf("castrum: collect: load texture %q: %w", id, err)
+		return asset.TextureData{}, fmt.Errorf("castrum: render: Collector.loadTexture: collect: load texture %q: %w", id, err)
 	}
 
 	return data, nil

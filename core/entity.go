@@ -58,7 +58,7 @@ func (e Entity) HasComponent[T any](w *World) bool {
 // The write is allocation-free: the value lands in the typed column directly.
 func (e Entity) SetComponent[T any](w *World, value T) error {
 	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
-		return fmt.Errorf("castrum: SetComponent: component %v is a pointer", reflect.TypeFor[T]())
+		return fmt.Errorf("castrum: core: Entity.SetComponent: component %v is a pointer", reflect.TypeFor[T]())
 	}
 	return w.archetypes.SetComponent(e.id, value)
 }
@@ -73,10 +73,10 @@ func (e Entity) SetComponent[T any](w *World, value T) error {
 // leaves its mutations behind. The write is allocation-free.
 func (e Entity) Update[T any](w *World, fn func(*T)) error {
 	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
-		return fmt.Errorf("castrum: Update: component %v is a pointer", reflect.TypeFor[T]())
+		return fmt.Errorf("castrum: core: Entity.Update: component %v is a pointer", reflect.TypeFor[T]())
 	}
 	if err := w.archetypes.UpdateT(e.id, fn); err != nil {
-		return fmt.Errorf("castrum: entity %d: %w", e.id, err)
+		return fmt.Errorf("castrum: core: Entity.Update: entity %d: %w", e.id, err)
 	}
 	return nil
 }
@@ -87,7 +87,7 @@ func (e Entity) Update[T any](w *World, fn func(*T)) error {
 // pointer or fails validation.
 func (e Entity) AddComponent[T any](w *World, value T) error {
 	if err := validateComponentPointer(value); err != nil {
-		return fmt.Errorf("castrum: AddComponent: %w", err)
+		return fmt.Errorf("castrum: core: Entity.AddComponent: %w", err)
 	}
 	expanded := createTransformComponents([]any{value})
 	types := make([]reflect.Type, 0, len(expanded))

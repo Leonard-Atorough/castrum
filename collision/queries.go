@@ -132,7 +132,7 @@ func (q *Queries) candidates(bounds geom.Rect) []core.EntityID {
 
 func (q *Queries) sync(world *core.World, tick uint64) ([]core.EntityID, error) {
 	if q == nil || q.broadphase == nil {
-		return nil, fmt.Errorf("collision: invalid Queries resource; provide a value from NewQueries")
+		return nil, fmt.Errorf("castrum: collision: Queries.sync: invalid Queries resource; provide a value from NewQueries")
 	}
 	return q.broadphase.Sync(world, tick)
 }

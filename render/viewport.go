@@ -65,10 +65,10 @@ func (v Viewport) ToWindow(p geom.Vector2) geom.Vector2 {
 
 func (v Viewport) validate() error {
 	if v.LogicalWidth <= 0 || v.LogicalHeight <= 0 {
-		return fmt.Errorf("logical dimensions must be positive")
+		return fmt.Errorf("castrum: render: Viewport.validate: logical dimensions must be positive")
 	}
 	if v.WindowWidth <= 0 || v.WindowHeight <= 0 {
-		return fmt.Errorf("window dimensions must be positive")
+		return fmt.Errorf("castrum: render: Viewport.validate: window dimensions must be positive")
 	}
 	return nil
 }

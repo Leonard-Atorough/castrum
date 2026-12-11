@@ -47,7 +47,7 @@ func (w *World) NewEntity(components ...any) (Entity, error) {
 	components = createTransformComponents(components)
 
 	if err := validateComponents(components); err != nil {
-		return Entity{}, fmt.Errorf("castrum: NewEntity: %w", err)
+		return Entity{}, fmt.Errorf("castrum: core: World.NewEntity: %w", err)
 	}
 	id, err := w.archetypes.Create(componentTypes(components), components)
 	if err != nil {
@@ -63,12 +63,12 @@ func (w *World) NewEntity(components ...any) (Entity, error) {
 // [World.NewEntity].
 func (w *World) NewEntities(count int, components ...any) ([]Entity, error) {
 	if count <= 0 {
-		return nil, fmt.Errorf("castrum: NewEntities: count must be positive, got %d", count)
+		return nil, fmt.Errorf("castrum: core: World.NewEntities: count must be positive, got %d", count)
 	}
 
 	components = createTransformComponents(components)
 	if err := validateComponents(components); err != nil {
-		return nil, fmt.Errorf("castrum: NewEntities: %w", err)
+		return nil, fmt.Errorf("castrum: core: World.NewEntities: %w", err)
 	}
 	ids, err := w.archetypes.CreateBatch(count, componentTypes(components), components)
 	if err != nil {
@@ -141,14 +141,14 @@ func createTransformComponents(components []any) []any {
 func validateComponents(components []any) error {
 	for i, c := range components {
 		if c == nil {
-			return fmt.Errorf("component at index %d is nil", i)
+			return fmt.Errorf("castrum: core: validateComponents: component at index %d is nil", i)
 		}
 		if err := validateComponentPointer(c); err != nil {
-			return fmt.Errorf("component at index %d: %w", i, err)
+			return fmt.Errorf("castrum: core: validateComponents: component at index %d: %w", i, err)
 		}
 		if v, ok := c.(Validatable); ok {
 			if err := v.Validate(); err != nil {
-				return fmt.Errorf("component at index %d (%T): %w", i, c, err)
+				return fmt.Errorf("castrum: core: validateComponents: component at index %d (%T): %w", i, c, err)
 			}
 		}
 	}
@@ -157,7 +157,7 @@ func validateComponents(components []any) error {
 
 func validateComponentPointer(component any) error {
 	if typ := reflect.TypeOf(component); typ != nil && typ.Kind() == reflect.Pointer {
-		return fmt.Errorf("component %T is a pointer", component)
+		return fmt.Errorf("castrum: core: validateComponentPointer: component %T is a pointer", component)
 	}
 	return nil
 }

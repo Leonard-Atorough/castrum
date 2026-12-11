@@ -78,7 +78,7 @@ func (s *Scheduler) Once(name string, delay uint64, sys core.SystemFunc) error {
 	}
 	now := s.world.Tick()
 	if delay > math.MaxUint64-now {
-		return fmt.Errorf("gametime: scheduler.Once: delay too large")
+		return fmt.Errorf("castrum: gametime: Scheduler.Once: delay too large")
 	}
 	s.insert(&entry{name: name, dueTick: now + delay, seq: s.nextSeq, action: sys})
 	return nil
@@ -94,12 +94,12 @@ func (s *Scheduler) Every(name string, interval uint64, sys core.SystemFunc) err
 		return err
 	}
 	if interval == 0 {
-		return fmt.Errorf("gametime: scheduler.Every: interval must be positive")
+		return fmt.Errorf("castrum: gametime: Scheduler.Every: interval must be positive")
 	}
 
 	now := s.world.Tick()
 	if interval > math.MaxUint64-now {
-		return fmt.Errorf("gametime: scheduler.Every: interval too large")
+		return fmt.Errorf("castrum: gametime: Scheduler.Every: interval too large")
 	}
 	s.insert(&entry{name: name, dueTick: now + interval, seq: s.nextSeq, action: sys, interval: interval})
 	return nil
@@ -114,7 +114,7 @@ func (s *Scheduler) AtTick(name string, tick uint64, sys core.SystemFunc) error 
 	}
 	now := s.world.Tick()
 	if tick < now {
-		return fmt.Errorf("gametime: scheduler.AtTick: tick is in the past")
+		return fmt.Errorf("castrum: gametime: Scheduler.AtTick: tick is in the past")
 	}
 	s.insert(&entry{name: name, dueTick: tick, seq: s.nextSeq, action: sys})
 	return nil
@@ -124,7 +124,7 @@ func (s *Scheduler) AtTick(name string, tick uint64, sys core.SystemFunc) error 
 func (s *Scheduler) Cancel(name string) error {
 	e, exists := s.byName[name]
 	if !exists {
-		return fmt.Errorf("gametime: scheduler Cancel: unknown entry %q", name)
+		return fmt.Errorf("castrum: gametime: Scheduler.Cancel: scheduler Cancel: unknown entry %q", name)
 	}
 
 	for i, entry := range *s.entries {
@@ -148,13 +148,13 @@ func (s *Scheduler) NextDue(name string) (uint64, bool) {
 
 func (s *Scheduler) validate(name string, sys core.SystemFunc, source string) error {
 	if name == "" {
-		return fmt.Errorf("gametime: %s: name must not be empty", source)
+		return fmt.Errorf("castrum: gametime: Scheduler.validate: %s: name must not be empty", source)
 	}
 	if sys == nil {
-		return fmt.Errorf("gametime: %s: system must not be nil", source)
+		return fmt.Errorf("castrum: gametime: Scheduler.validate: %s: system must not be nil", source)
 	}
 	if _, exists := s.byName[name]; exists {
-		return fmt.Errorf("gametime: %s: duplicate entry name", source)
+		return fmt.Errorf("castrum: gametime: Scheduler.validate: %s: duplicate entry name", source)
 	}
 	return nil
 }
@@ -191,7 +191,7 @@ func (s *Scheduler) System() core.SystemFunc {
 			}
 			if err := e.action(ctx); err != nil {
 
-				errs = append(errs, fmt.Errorf("gametime: scheduler system: failed to execute entry %q: %w", e.name, err))
+				errs = append(errs, fmt.Errorf("castrum: gametime: Scheduler.System: scheduler system: failed to execute entry %q: %w", e.name, err))
 				if s.byName[e.name] == e {
 					heap.Push(s.entries, e)
 				}

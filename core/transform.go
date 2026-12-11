@@ -22,14 +22,14 @@ func (w WorldTransform) TrackChanges() {}
 func (w WorldTransform) Validate() error {
 	m := geom.Transformation2D(w)
 	if !m.A.IsFinite() || !m.B.IsFinite() || !m.T.IsFinite() {
-		return fmt.Errorf("castrum: WorldTransform must be finite and non-singular")
+		return fmt.Errorf("castrum: core: WorldTransform.Validate: WorldTransform must be finite and non-singular")
 	}
 	a, b := m.A.Normalize(), m.B.Normalize()
 	if a == (geom.Vector2{}) || b == (geom.Vector2{}) || a.Cross(b) == 0 {
-		return fmt.Errorf("castrum: WorldTransform must be finite and non-singular")
+		return fmt.Errorf("castrum: core: WorldTransform.Validate: WorldTransform must be finite and non-singular")
 	}
 	if math.Abs(a.Dot(b)) > worldTransformShearTolerance {
-		return fmt.Errorf("castrum: WorldTransform must not contain shear")
+		return fmt.Errorf("castrum: core: WorldTransform.Validate: WorldTransform must not contain shear")
 	}
 	return nil
 }

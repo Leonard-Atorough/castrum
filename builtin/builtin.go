@@ -36,10 +36,10 @@ func WithFilesystem(filesystem fs.FS) fs.FS {
 // [WithFilesystem].
 func Register(loader *asset.Loader) error {
 	if loader == nil {
-		return fmt.Errorf("builtin: loader cannot be nil")
+		return fmt.Errorf("castrum: builtin: Register: loader cannot be nil")
 	}
 	if _, err := loader.Load[asset.FontData](Font); err != nil {
-		return fmt.Errorf("builtin: register font: %w", err)
+		return fmt.Errorf("castrum: builtin: Register: register font: %w", err)
 	}
 	return nil
 }

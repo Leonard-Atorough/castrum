@@ -26,9 +26,9 @@ func TestQueueRejectsBadInput(t *testing.T) {
 		call func() error
 		want string
 	}{
-		{"nil scene switch", func() error { _, err := d.Switch(nil, nil); return err }, `scene: switch "": nil scene`},
-		{"nil scene load", func() error { _, err := d.Load(nil, nil); return err }, `scene: load ""`},
-		{"nil scene update", func() error { return d.Update(7, nil, nil) }, `scene: update ""`},
+		{"nil scene switch", func() error { _, err := d.Switch(nil, nil); return err }, `castrum: scene: Director.queue: switch "": nil scene`},
+		{"nil scene load", func() error { _, err := d.Load(nil, nil); return err }, `castrum: scene: Director.queue: load "": nil scene`},
+		{"nil scene update", func() error { return d.Update(7, nil, nil) }, `castrum: scene: Director.queue: update "": nil scene`},
 		{"invalid tree rejected", func() error {
 			_, err := d.Switch(lifeScene(), nil) // props type mismatch
 			return err

@@ -74,16 +74,16 @@ func ComputeText(font *asset.FontData, src Text) (ComputedText, error) {
 
 func validateComputeText(font *asset.FontData, src Text) error {
 	if font == nil {
-		return errors.New("text: no font")
+		return errors.New("castrum: text: validateComputeText: no font")
 	}
 	if src.Size <= 0 || math.IsNaN(src.Size) || math.IsInf(src.Size, 0) {
-		return errors.New("text: size must be positive and finite")
+		return errors.New("castrum: text: validateComputeText: size must be positive and finite")
 	}
 	if strings.Contains(src.Content, "\r") {
-		return errors.New("text: carriage returns are not supported; use \\n")
+		return errors.New("castrum: text: validateComputeText: carriage returns are not supported; use \\n")
 	}
 	if err := src.TextLayout.Validate(); err != nil {
-		return fmt.Errorf("text: layout: %w", err)
+		return fmt.Errorf("castrum: text: validateComputeText: layout: %w", err)
 	}
 	return nil
 }

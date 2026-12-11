@@ -71,8 +71,12 @@ func TestRequests(t *testing.T) {
 			t.Fatalf("Request(%q): %v", next, err)
 		}
 	}
-	if err := m.Request("done"); !errors.Is(err, ErrTransitionPending) {
-		t.Fatalf("conflicting request error = %v, want ErrTransitionPending", err)
+	requestErr := m.Request("done")
+	if !errors.Is(requestErr, ErrTransitionPending) {
+		t.Fatalf("conflicting request error = %v, want ErrTransitionPending", requestErr)
+	}
+	if got, want := requestErr.Error(), "castrum: state: Machine.Request: state transition already pending: pending play, requested done"; got != want {
+		t.Fatalf("conflicting request error = %q, want %q", got, want)
 	}
 	if next, ok := m.Pending(); !ok || next != "play" {
 		t.Fatalf("pending = %q, %v, want play, true", next, ok)
@@ -117,8 +121,12 @@ func TestRestartReentersCurrentState(t *testing.T) {
 	if err := m.Request(1); err != nil {
 		t.Fatalf("Request(current) with restart pending: %v", err)
 	}
-	if err := m.Request(2); !errors.Is(err, ErrTransitionPending) {
-		t.Fatalf("conflicting request error = %v, want ErrTransitionPending", err)
+	requestErr := m.Request(2)
+	if !errors.Is(requestErr, ErrTransitionPending) {
+		t.Fatalf("conflicting request error = %v, want ErrTransitionPending", requestErr)
+	}
+	if got, want := requestErr.Error(), "castrum: state: Machine.Request: state transition already pending: pending 1, requested 2"; got != want {
+		t.Fatalf("conflicting request error = %q, want %q", got, want)
 	}
 	if pending, ok := m.Pending(); !ok || pending != 1 {
 		t.Fatalf("pending = %d, %v, want restart of 1", pending, ok)
@@ -143,11 +151,12 @@ func TestRestartReentersCurrentState(t *testing.T) {
 	if err := m.Request(2); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Restart(); !errors.Is(err, ErrTransitionPending) {
-		t.Fatalf("Restart with another destination pending = %v, want ErrTransitionPending", err)
+	restartErr := m.Restart()
+	if !errors.Is(restartErr, ErrTransitionPending) {
+		t.Fatalf("conflicting request error = %v, want ErrTransitionPending", restartErr)
 	}
-	if pending, ok := m.Pending(); !ok || pending != 2 {
-		t.Fatalf("pending = %d, %v, want 2 after rejected restart", pending, ok)
+	if got, want := restartErr.Error(), "castrum: state: Machine.Restart: state transition already pending: pending 2"; got != want {
+		t.Fatalf("conflicting restart error = %q, want %q", got, want)
 	}
 }
 

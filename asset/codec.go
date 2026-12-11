@@ -40,7 +40,7 @@ func NewCodecs() *Codecs {
 // call.
 func (c *Codecs) SetDecoder[T any](format Format, d Decoder[T]) error {
 	if c == nil {
-		return fmt.Errorf("codecs cannot be nil")
+		return fmt.Errorf("castrum: asset: Codecs.SetDecoder: codecs cannot be nil")
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -52,7 +52,7 @@ func (c *Codecs) SetDecoder[T any](format Format, d Decoder[T]) error {
 // call.
 func (c *Codecs) SetEncoder[T any](format Format, e Encoder[T]) error {
 	if c == nil {
-		return fmt.Errorf("codecs cannot be nil")
+		return fmt.Errorf("castrum: asset: Codecs.SetEncoder: codecs cannot be nil")
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -62,10 +62,10 @@ func (c *Codecs) SetEncoder[T any](format Format, e Encoder[T]) error {
 // The caller holds c.mu when updating either table.
 func (c *Codecs) setDecoder[T any](key codecKey, d Decoder[T]) error {
 	if d == nil {
-		return fmt.Errorf("decoder cannot be nil")
+		return fmt.Errorf("castrum: asset: Codecs.setDecoder: decoder cannot be nil")
 	}
 	if key.format == "" {
-		return fmt.Errorf("format cannot be empty")
+		return fmt.Errorf("castrum: asset: Codecs.setDecoder: format cannot be empty")
 	}
 	if c.decoders == nil {
 		c.decoders = make(map[codecKey]any)
@@ -76,10 +76,10 @@ func (c *Codecs) setDecoder[T any](key codecKey, d Decoder[T]) error {
 
 func (c *Codecs) setEncoder[T any](key codecKey, e Encoder[T]) error {
 	if e == nil {
-		return fmt.Errorf("encoder cannot be nil")
+		return fmt.Errorf("castrum: asset: Codecs.setEncoder: encoder cannot be nil")
 	}
 	if key.format == "" {
-		return fmt.Errorf("format cannot be empty")
+		return fmt.Errorf("castrum: asset: Codecs.setEncoder: format cannot be empty")
 	}
 	if c.encoders == nil {
 		c.encoders = make(map[codecKey]any)
@@ -115,7 +115,7 @@ func (c *Codecs) decoder[T any](format Format) (Decoder[T], error) {
 	key := codecKey{reflect.TypeFor[T](), format}
 	d, ok := c.decoderValue(key)
 	if !ok {
-		return nil, fmt.Errorf("no decoder registered for type %v and format %q", key.typ, format)
+		return nil, fmt.Errorf("castrum: asset: Codecs.decoder: no decoder registered for type %v and format %q", key.typ, format)
 	}
 	return d.(Decoder[T]), nil
 }
@@ -124,7 +124,7 @@ func (c *Codecs) encoder[T any](format Format) (Encoder[T], error) {
 	key := codecKey{reflect.TypeFor[T](), format}
 	e, ok := c.encoderValue(key)
 	if !ok {
-		return nil, fmt.Errorf("no encoder registered for type %v and format %q", key.typ, format)
+		return nil, fmt.Errorf("castrum: asset: Codecs.encoder: no encoder registered for type %v and format %q", key.typ, format)
 	}
 	return e.(Encoder[T]), nil
 }
