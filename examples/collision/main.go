@@ -224,6 +224,7 @@ func run() error {
 		}
 		for _, comps := range spin.Execute() {
 			comps.A.Rotation += float64(*comps.B)
+			comps.MarkChanged()
 		}
 		return nil
 	})

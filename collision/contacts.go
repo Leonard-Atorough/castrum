@@ -28,7 +28,7 @@ type Contact struct {
 // Contacts is the collision system's per-entity snapshot of detected overlaps.
 //
 // [NewSystem] writes it for entities with both a [Collider] and a
-// [core.Transform] during fixed updates. [Contacts.Current] contains the
+// [core.WorldTransform] during fixed updates. [Contacts.Current] contains the
 // contacts detected in the latest update; [Contacts.Previous] contains
 // those from the update before it. Comparing their [Contact.Other] handles
 // identifies contacts that began, continued, or ended:
@@ -44,7 +44,7 @@ type Contact struct {
 // contact history across updates.
 //
 // The collision system attaches and owns Contacts, removing it when
-// either [Collider] or [core.Transform] is removed. Game code reads it
+// either [Collider] or [core.WorldTransform] is removed. Game code reads it
 // but does not write or remove it.
 type Contacts struct {
 	// Current is this tick's contacts, sorted by Other.ID().

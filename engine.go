@@ -83,7 +83,7 @@ func (g *Game) wireEngine(options *Options) error {
 	tick.Resolve.System(
 		core.GlobalTransformSystemName,
 		core.UpdateGlobalTransformSystem(),
-	).After(collision.SystemName, render.CameraFollowSystemName)
+	).After(render.CameraFollowSystemName)
 
 	scheduler := gametime.NewScheduler(g.world)
 	if err := g.world.InsertResource(scheduler); err != nil {
@@ -101,7 +101,7 @@ func (g *Game) wireEngine(options *Options) error {
 	}); err != nil {
 		return fmt.Errorf("castrum: castrum: Game.wireEngine: provide collision queries: %w", err)
 	}
-	tick.Resolve.System(collision.SystemName, collision.NewSystem())
+	tick.Resolve.System(collision.SystemName, collision.NewSystem()).After(core.GlobalTransformSystemName)
 	tick.Resolve.System(render.CameraFollowSystemName, render.CameraFollowSystem)
 
 	hub := signal.NewHub()

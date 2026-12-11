@@ -12,7 +12,7 @@ const floatTolerance = 1e-9
 
 func mustTransformShape(t *testing.T, local shape, offset geom.Vector2, transform core.Transform) worldShape {
 	t.Helper()
-	got, ok := transformShape(local, offset, transform)
+	got, ok := transformShape(local, offset, core.WorldTransform(transform.Matrix()))
 	if !ok {
 		t.Fatal("transformShape rejected a valid test shape")
 	}
@@ -96,7 +96,7 @@ func TestTransformShape_CircleIgnoresScale(t *testing.T) {
 }
 
 func TestTransformShape_RejectsUnknownKind(t *testing.T) {
-	if _, ok := transformShape(shape{kind: ShapeKind(255)}, geom.Vector2{}, core.Transform{}); ok {
+	if _, ok := transformShape(shape{kind: ShapeKind(255)}, geom.Vector2{}, core.WorldTransform{}); ok {
 		t.Fatal("transformShape accepted an unknown shape kind")
 	}
 }

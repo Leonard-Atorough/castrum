@@ -24,9 +24,9 @@ func (w worldShape) bounds() geom.Rect {
 	return geom.RectFromCenterSize(w.transformation.T, geom.Vector2{X: ex * 2, Y: ey * 2})
 }
 
-func transformShape(shape shape, offset geom.Vector2, transform core.Transform) (worldShape, bool) {
+func transformShape(shape shape, offset geom.Vector2, transform core.WorldTransform) (worldShape, bool) {
 	pose := geom.Identity().Translate(shape.center.Add(offset)).
-		Concat(geom.NewTransformation2D(transform.Position, transform.Rotation, geom.Vector2{X: 1, Y: 1}))
+		Concat(geom.Transformation2D(transform))
 	switch shape.kind {
 	case ShapeRectangle:
 		return worldShape{kind: ShapeRectangle, transformation: pose, halfExtents: shape.halfExtents}, true

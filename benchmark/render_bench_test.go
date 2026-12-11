@@ -185,3 +185,39 @@ func BenchmarkCollectMixed(b *testing.B) {
 		sinkI += len(frame.Order)
 	}
 }
+
+// BenchmarkCollectInterpolation measures collection when every sprite's
+// previous and current world transforms differ, exercising the full
+// decompose-lerp-recompose interpolation path at alpha 0.5.
+func BenchmarkCollectInterpolation(b *testing.B) {
+	for _, n := range benchSizes {
+		b.Run(intName(n), func(b *testing.B) {
+			world, collector := spriteWorld(b, n, false, 1)
+			ctx := drawCtx(world)
+			moving := core.NewQuery1[core.Transform](world)
+			for e, row := range moving.Execute() {
+				row.A.Position.X += 10
+				row.A.Rotation += 0.5
+				row.A.Scale = geom.Vector2{X: 1.5, Y: 1.5}
+				if err := e.SetComponent(world, *row.A); err != nil {
+					b.Fatal(err)
+				}
+			}
+			if err := core.UpdateGlobalTransformSystem()(ctx); err != nil {
+				b.Fatal(err)
+			}
+			if _, _, err := collector.Collect(ctx, 0.5); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				frame, _, err := collector.Collect(ctx, 0.5)
+				if err != nil {
+					b.Fatal(err)
+				}
+				sinkI += len(frame.Order)
+			}
+		})
+	}
+}

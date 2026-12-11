@@ -562,6 +562,7 @@ func moveBulletsSystem(machine *state.Machine[mode], live *core.Query2[core.Tran
 		step := BulletSpeed * ctx.DeltaTime.Seconds()
 		for _, row := range live.Execute() {
 			row.A.Position = row.A.Position.Add(geom.Vector2{X: 0, Y: -1}.Rotate(row.A.Rotation).Mul(step))
+			row.MarkChanged()
 		}
 		return nil
 	}
@@ -684,6 +685,7 @@ func enemiesSystem(machine *state.Machine[mode], hull core.Entity) core.SystemFu
 			aim := hullTransform.Position.Sub(t.Position)
 			t.Rotation = math.Atan2(aim.X, -aim.Y)
 			t.Position = t.Position.Add(aim.Normalize().Mul(EnemySpeed * dt))
+			row.MarkChanged()
 		}
 		return nil
 	}

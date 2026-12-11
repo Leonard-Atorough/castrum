@@ -177,8 +177,8 @@ func TestSpatialErrorKeepsHealthyPlaysSynced(t *testing.T) {
 	}
 
 	err := h.step()
-	if err == nil || !strings.Contains(err.Error(), "requires a Transform") {
-		t.Fatalf("Update() = %v, want Transform error", err)
+	if err == nil || !strings.Contains(err.Error(), "requires a WorldTransform") {
+		t.Fatalf("Update() = %v, want WorldTransform error", err)
 	}
 	call := h.lastSync(healthy.ID())
 	if call.source != "sfx/healthy.wav" {
@@ -200,7 +200,7 @@ func TestSpatialErrorKeepsHealthyPlaysSynced(t *testing.T) {
 	sweepErr := errors.New("sweep failed")
 	h.controller.sweepErr = sweepErr
 	err = h.step()
-	if err == nil || !strings.Contains(err.Error(), "requires a Transform") || !errors.Is(err, sweepErr) {
+	if err == nil || !strings.Contains(err.Error(), "requires a WorldTransform") || !errors.Is(err, sweepErr) {
 		t.Fatalf("Update() = %v, want spatial and sweep errors", err)
 	}
 	if h.controller.sweeps != 2 || len(h.controller.syncs)-h.syncStart != 2 {

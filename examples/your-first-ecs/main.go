@@ -24,6 +24,7 @@ type boxTag struct{}
 func Rotate(ctx *core.Context) error {
 	for _, comps := range transformQuery.Execute() {
 		comps.A.Rotation += ctx.DeltaTime.Seconds() * 2
+		comps.MarkChanged()
 	}
 	return nil
 }

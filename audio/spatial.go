@@ -66,11 +66,11 @@ func (p *spatialPass) resolve() error {
 		if !ok {
 			return fmt.Errorf("castrum: audio: spatialPass.resolve: camera listener requires a primary camera")
 		}
-		transform, ok := entity.Component[core.Transform](p.ctx.World)
+		transform, ok := entity.Component[core.WorldTransform](p.ctx.World)
 		if !ok {
-			return fmt.Errorf("castrum: audio: spatialPass.resolve: camera listener requires a camera Transform")
+			return fmt.Errorf("castrum: audio: spatialPass.resolve: camera listener requires a camera WorldTransform")
 		}
-		p.position, p.rotation = transform.Position, transform.Rotation
+		p.position, p.rotation, _ = geom.Transformation2D(transform).FromMatrix()
 	default:
 		return fmt.Errorf("castrum: audio: spatialPass.resolve: invalid listener mode %d", listener.Mode)
 	}
@@ -93,14 +93,15 @@ func (p *spatialPass) apply(entity core.Entity, s Settings, want *Playback) erro
 	if !p.listener.Enabled {
 		return nil
 	}
-	transform, ok := entity.Component[core.Transform](p.ctx.World)
+	transform, ok := entity.Component[core.WorldTransform](p.ctx.World)
 	if !ok {
-		return fmt.Errorf("castrum: audio: spatialPass.apply: entity %d: spatial source requires a Transform", entity.ID())
+		return fmt.Errorf("castrum: audio: spatialPass.apply: entity %d: spatial source requires a WorldTransform", entity.ID())
 	}
-	if !finite(transform.Position.X) || !finite(transform.Position.Y) {
+	position := geom.Transformation2D(transform).T
+	if !finite(position.X) || !finite(position.Y) {
 		return fmt.Errorf("castrum: audio: spatialPass.apply: entity %d: spatial source position must be finite", entity.ID())
 	}
-	delta := transform.Position.Sub(p.position)
+	delta := position.Sub(p.position)
 	local := delta.Rotate(-p.rotation)
 	if !finite(delta.X) || !finite(delta.Y) || !finite(local.X) || !finite(local.Y) {
 		return fmt.Errorf("castrum: audio: spatialPass.apply: entity %d: spatial displacement must be finite", entity.ID())
