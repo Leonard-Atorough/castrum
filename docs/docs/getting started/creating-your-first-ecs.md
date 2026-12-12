@@ -133,13 +133,14 @@ Update your entity that we created earlier to this:
 // github.com/Leonard-Atorough/castrum/sprite
 // github.com/Leonard-Atorough/castrum/primitive
 // github.com/Leonard-Atorough/castrum/geom
+// github.com/Leonard-Atorough/castrum/visual
 
 _, err = g.World().NewEntity(
     core.Transform{},
     boxTag{},
     primitive.Rectangle{
         Size: geom.Vector2{X: 64, Y: 64},
-        Style: sprite.Style{
+        Style: visual.Style{
             Color: &color.RGBA{G: 255, A: 255},
         },
     },
