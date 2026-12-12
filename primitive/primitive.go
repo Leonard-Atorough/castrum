@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/Leonard-Atorough/castrum/geom"
-	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/visual"
 )
 
 // Rectangle draws a filled or outlined rectangle centered on the entity's local origin.
@@ -12,7 +12,7 @@ type Rectangle struct {
 	// Size is the positive finite width and height in entity-local units.
 	Size geom.Vector2 `json:"size"`
 	// Style controls color, visibility, outlines, and draw ordering.
-	Style sprite.Style `json:"style"`
+	Style visual.Style `json:"style"`
 }
 
 // Validate returns an error if Size is not positive and finite or Style is invalid.
@@ -31,7 +31,7 @@ type Ellipse struct {
 	// Radii are the positive finite horizontal and vertical radii in entity-local units.
 	Radii geom.Vector2 `json:"radii"`
 	// Style controls color, visibility, outlines, and draw ordering.
-	Style sprite.Style `json:"style"`
+	Style visual.Style `json:"style"`
 }
 
 // Validate returns an error if either radius is not positive and finite or Style is invalid.
@@ -52,7 +52,7 @@ type Line struct {
 	// To is the finite local-space end point and must differ from From.
 	To geom.Vector2 `json:"to"`
 	// Style controls color, visibility, outlines, and draw ordering.
-	Style sprite.Style `json:"style"`
+	Style visual.Style `json:"style"`
 }
 
 // Validate returns an error if either endpoint is non-finite, the endpoints

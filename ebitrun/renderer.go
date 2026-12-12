@@ -8,6 +8,7 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/render"
+	"github.com/Leonard-Atorough/castrum/visual"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -58,18 +59,21 @@ func (r *EngineRenderer) Render(frame *render.Frame, camera render.Camera, targe
 			item := frame.Rectangles[key.Index]
 			transform := item.Transformation.Concat(view)
 			path := rectangleScreenPath(item.Size, transform)
-			fillOrStroke(screen.Image, &path, item.Style.Color, item.Style.Outline, item.Style.StrokeWidth*zoom)
+			err = fillOrStroke(screen.Image, &path, item.Style.Color, item.Style.Outline,
+				item.Style.StrokeWidth*zoom, item.Style.Blend)
 		case render.BucketEllipse:
 			item := frame.Ellipses[key.Index]
 			transform := item.Transformation.Concat(view)
 			path := ellipseScreenPath(item.Radii, transform)
-			fillOrStroke(screen.Image, &path, item.Style.Color, item.Style.Outline, item.Style.StrokeWidth*zoom)
+			err = fillOrStroke(screen.Image, &path, item.Style.Color, item.Style.Outline,
+				item.Style.StrokeWidth*zoom, item.Style.Blend)
 		case render.BucketLine:
 			item := frame.Lines[key.Index]
 			transform := item.Transformation.Concat(view)
 			from, to := transform.MapPoint(item.From), transform.MapPoint(item.To)
-			vector.StrokeLine(screen.Image, float32(from.X), float32(from.Y),
-				float32(to.X), float32(to.Y), float32(item.Style.StrokeWidth*zoom), item.Style.Color, true)
+			path := lineScreenPath(from, to)
+			err = fillOrStroke(screen.Image, &path, item.Style.Color, true,
+				item.Style.StrokeWidth*zoom, item.Style.Blend)
 		default:
 			err = fmt.Errorf("castrum: ebitrun: EngineRenderer.Render: unknown bucket %d", key.Bucket)
 		}
@@ -84,10 +88,13 @@ func (r *EngineRenderer) drawTexture(target *ebiten.Image, view geom.Transformat
 	if math.IsNaN(item.Opacity) || item.Opacity < 0 || item.Opacity > 1 {
 		return fmt.Errorf("castrum: ebitrun: EngineRenderer.drawTexture: render: texture %q opacity %v is outside [0, 1]", item.Texture, item.Opacity)
 	}
+	blend, err := mapBlend(item.Blend)
+	if err != nil {
+		return fmt.Errorf("castrum: ebitrun: EngineRenderer.drawTexture: render: texture %q blend: %w", item.Texture, err)
+	}
 	var img *ebiten.Image
 	var w, h float64
 	if item.Rect.Empty() {
-		var err error
 		img, err = r.textures.Texture(item.Texture)
 		if err != nil {
 			return err
@@ -95,7 +102,6 @@ func (r *EngineRenderer) drawTexture(target *ebiten.Image, view geom.Transformat
 		b := img.Bounds()
 		w, h = float64(b.Dx()), float64(b.Dy())
 	} else {
-		var err error
 		img, err = r.textures.SubImageRect(item.Texture, item.Rect)
 		if err != nil {
 			return err
@@ -119,7 +125,10 @@ func (r *EngineRenderer) drawTexture(target *ebiten.Image, view geom.Transformat
 	center := pureTranslation(geom.Vector2{X: -w / 2, Y: -h / 2})
 	screen := center.Concat(model).Concat(view)
 
-	op := &ebiten.DrawImageOptions{GeoM: GeoM(screen), ColorScale: textureColorScale(item)}
+	op := &ebiten.DrawImageOptions{
+		GeoM: GeoM(screen), ColorScale: textureColorScale(item), Blend: blend,
+		Filter: ebiten.Filter(item.Filter),
+	}
 	target.DrawImage(img, op)
 	return nil
 }
@@ -129,11 +138,15 @@ func (r *EngineRenderer) drawText(target *ebiten.Image, view geom.Transformation
 	if err != nil {
 		return err
 	}
+	blend, err := mapBlend(item.Blend)
+	if err != nil {
+		return fmt.Errorf("castrum: ebitrun: EngineRenderer.drawText: render:blend: %w", err)
+	}
 
 	model := item.Transformation
 	for _, line := range item.Lines {
 		screen := pureTranslation(line.Offset).Concat(model).Concat(view)
-		op := &text.DrawOptions{GeoM: GeoM(screen)}
+		op := &text.DrawOptions{GeoM: GeoM(screen), Blend: blend}
 		op.ColorScale.ScaleWithColor(item.Color)
 		text.Draw(target, line.Text, face, op)
 	}
@@ -163,14 +176,26 @@ func ellipseScreenPath(radii geom.Vector2, screen geom.Transformation2D) vector.
 	return path
 }
 
-func fillOrStroke(target *ebiten.Image, path *vector.Path, clr color.Color, outline bool, strokeWidth float64) {
-	opts := &vector.DrawPathOptions{AntiAlias: true}
+func lineScreenPath(from, to geom.Vector2) vector.Path {
+	var path vector.Path
+	path.MoveTo(float32(from.X), float32(from.Y))
+	path.LineTo(float32(to.X), float32(to.Y))
+	return path
+}
+
+func fillOrStroke(target *ebiten.Image, path *vector.Path, clr color.Color, outline bool, strokeWidth float64, blend visual.Blend) error {
+	blendOpt, err := mapBlend(blend)
+	if err != nil {
+		return err
+	}
+	opts := &vector.DrawPathOptions{AntiAlias: true, Blend: blendOpt}
 	opts.ColorScale.ScaleWithColor(clr)
 	if outline {
 		vector.StrokePath(target, path, &vector.StrokeOptions{Width: float32(strokeWidth)}, opts)
-		return
+		return nil
 	}
 	vector.FillPath(target, path, &vector.FillOptions{}, opts)
+	return nil
 }
 
 // GeoM converts a geom.Transformation2D to ebiten.GeoM.
@@ -201,4 +226,24 @@ func textureColorScale(item render.TextureItem) ebiten.ColorScale {
 	}
 	scale.ScaleAlpha(float32(item.Opacity))
 	return scale
+}
+
+func mapBlend(blend visual.Blend) (ebiten.Blend, error) {
+	switch blend {
+	case visual.BlendNormal:
+		return ebiten.BlendSourceOver, nil
+	case visual.BlendAdditive:
+		return ebiten.BlendLighter, nil
+	case visual.BlendScreen:
+		return ebiten.Blend{
+			BlendFactorSourceRGB:        ebiten.BlendFactorOne,
+			BlendFactorSourceAlpha:      ebiten.BlendFactorOne,
+			BlendFactorDestinationRGB:   ebiten.BlendFactorOneMinusSourceColor,
+			BlendFactorDestinationAlpha: ebiten.BlendFactorOneMinusSourceAlpha,
+			BlendOperationRGB:           ebiten.BlendOperationAdd,
+			BlendOperationAlpha:         ebiten.BlendOperationAdd,
+		}, nil
+	default:
+		return ebiten.Blend{}, fmt.Errorf("castrum: ebitrun: mapBlend: invalid blend mode %d", blend)
+	}
 }

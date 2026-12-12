@@ -23,6 +23,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/signal"
 	"github.com/Leonard-Atorough/castrum/sprite"
 	"github.com/Leonard-Atorough/castrum/text"
+	"github.com/Leonard-Atorough/castrum/visual"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 )
@@ -362,25 +363,30 @@ func TestCollectTextAnchoredCulling(t *testing.T) {
 func TestCollectShapes(t *testing.T) {
 	s := newCollectorScene(t, nil)
 	tint := color.RGBA{R: 20, G: 40, B: 60, A: 128}
-	s.add(primitive.Rectangle{Size: geom.Vector2{X: 4, Y: 8}}, testTransform(0, 0))
+	s.add(primitive.Rectangle{Size: geom.Vector2{X: 4, Y: 8}, Style: sprite.Style{
+		Blend: visual.BlendAdditive,
+	}}, testTransform(0, 0))
 	s.add(primitive.Ellipse{Radii: geom.Vector2{X: 3, Y: 5}, Style: sprite.Style{
-		Color: &tint, Outline: true, StrokeWidth: 2,
+		Color: &tint, Outline: true, StrokeWidth: 2, Blend: visual.BlendScreen,
 	}}, testTransform(0, 1))
 	s.add(primitive.Line{From: geom.Vector2{X: -20}, To: geom.Vector2{X: -10},
-		Style: sprite.Style{StrokeWidth: 4}}, testTransform(62, 2))
+		Style: sprite.Style{StrokeWidth: 4, Blend: visual.BlendNormal}}, testTransform(62, 2))
 	frame, _ := s.collect(1)
 	if len(frame.Rectangles) != 1 || len(frame.Ellipses) != 1 || len(frame.Lines) != 1 {
 		t.Fatalf("shapes = %+v", frame)
 	}
-	if got := frame.Rectangles[frame.Order[0].Index]; got.Size != (geom.Vector2{X: 4, Y: 8}) || got.Style.Color != (color.RGBA{A: 255}) || got.Style.Outline {
+	if got := frame.Rectangles[frame.Order[0].Index]; got.Size != (geom.Vector2{X: 4, Y: 8}) ||
+		got.Style.Color != (color.RGBA{A: 255}) || got.Style.Outline || got.Style.Blend != visual.BlendAdditive {
 		t.Errorf("rectangle = %+v", got)
 	}
 	tint.R = 1
 	if got := frame.Ellipses[frame.Order[1].Index]; got.Radii != (geom.Vector2{X: 3, Y: 5}) ||
-		got.Style.Color != (color.RGBA{R: 20, G: 40, B: 60, A: 128}) || !got.Style.Outline || got.Style.StrokeWidth != 2 {
+		got.Style.Color != (color.RGBA{R: 20, G: 40, B: 60, A: 128}) || !got.Style.Outline ||
+		got.Style.StrokeWidth != 2 || got.Style.Blend != visual.BlendScreen {
 		t.Errorf("circle = %+v", got)
 	}
-	if got := frame.Lines[frame.Order[2].Index]; got.From != (geom.Vector2{X: -20}) || got.To != (geom.Vector2{X: -10}) || got.Style.StrokeWidth != 4 {
+	if got := frame.Lines[frame.Order[2].Index]; got.From != (geom.Vector2{X: -20}) ||
+		got.To != (geom.Vector2{X: -10}) || got.Style.StrokeWidth != 4 || got.Style.Blend != visual.BlendNormal {
 		t.Errorf("offset line = %+v", got)
 	}
 }

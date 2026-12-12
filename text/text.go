@@ -7,7 +7,7 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/builtin"
-	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/visual"
 )
 
 // Text describes the content, font, layout, and drawing style of an entity's
@@ -19,7 +19,7 @@ type Text struct {
 	Content string `json:"content,omitempty"`
 	// Size is the font size in pixels. It must be positive and finite when Font or Content is set.
 	Size       float64      `json:"textSize,omitempty"`
-	Style      sprite.Style `json:"style"`
+	Style      visual.Style `json:"style"`
 	TextLayout TextLayout   `json:"textLayout"`
 }
 

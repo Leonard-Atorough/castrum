@@ -6,7 +6,7 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/geom"
-	"github.com/Leonard-Atorough/castrum/sprite"
+	"github.com/Leonard-Atorough/castrum/visual"
 )
 
 // Animator is a per-entity animation component with serializable desired state.
@@ -20,7 +20,7 @@ type Animator struct {
 	// Paused controls whether playback is paused.
 	Paused bool `json:"paused,omitempty"`
 	// Style controls the appearance of the animation.
-	Style sprite.Style `json:"style,omitempty"`
+	Style visual.Style `json:"style,omitempty"`
 
 	current  string       // state actually playing
 	tracks   []trackState // runtime, one per track of the current entry

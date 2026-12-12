@@ -4,7 +4,7 @@
 // relative to that entity. Centered shapes use the entity's local origin;
 // line endpoints are local coordinates. The render collector applies the
 // transform and emits a separate draw item for each component. Components use
-// [sprite.Style] for visibility, appearance, and draw ordering.
+// [visual.Style] for visibility, appearance, and draw ordering.
 //
 // Each component implements [core.Validatable]. Entity APIs validate geometry
 // and style when adding or updating components; see [core.Validatable] for

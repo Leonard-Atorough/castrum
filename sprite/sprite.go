@@ -14,60 +14,10 @@ package sprite
 
 import (
 	"fmt"
-	"image/color"
 
 	"github.com/Leonard-Atorough/castrum/asset"
-	"github.com/Leonard-Atorough/castrum/geom"
+	"github.com/Leonard-Atorough/castrum/visual"
 )
-
-// Style controls the appearance, visibility, and draw order of sprites, text,
-// primitives, and animations. Its zero value is visible on layer 0, with
-// default colors and no texture flips or shape outlines.
-type Style struct {
-	// Outline strokes a rectangle or ellipse instead of filling it. It requires
-	// a positive StrokeWidth. Lines are always stroked; textures and text
-	// ignore Outline.
-	Outline bool `json:"outline,omitempty"`
-	// StrokeWidth is the width of primitive outlines and lines in world units.
-	// It must be finite and non-negative, and positive when Outline is set.
-	StrokeWidth float64 `json:"strokeWidth,omitempty"`
-	// Color tints texture pixels or sets the text or primitive color. Its RGB
-	// components are premultiplied by alpha. A nil value leaves textures
-	// untinted, defaults text to white, and defaults primitives to black; an
-	// RGBA with zero alpha is explicitly transparent.
-	Color *color.RGBA `json:"color,omitempty"`
-	// Layer orders visuals from back to front, from 0 through 31.
-	Layer uint8 `json:"layer,omitempty"`
-	// SortOrder orders visuals within a layer; higher values draw on top.
-	// Equal values are ordered by interpolated world Y, with higher Y on top.
-	SortOrder int8 `json:"sortOrder,omitempty"`
-	// Hidden excludes the component from collection.
-	Hidden bool `json:"hidden,omitempty"`
-	// FlipH mirrors a sprite or animation texture horizontally around its
-	// center. Text and primitives are not flipped.
-	FlipH bool `json:"flipH,omitempty"`
-	// FlipV mirrors a sprite or animation texture vertically around its center.
-	// Text and primitives are not flipped.
-	FlipV bool `json:"flipV,omitempty"`
-}
-
-// Validate returns an error if Layer is outside 0 through 31, StrokeWidth is
-// negative or non-finite, or Outline is set without a positive StrokeWidth.
-func (st Style) Validate() error {
-	if st.Layer > 31 {
-		return fmt.Errorf("castrum: sprite: Style.Validate: layer must be 0-31")
-	}
-	if !geom.IsFinite(st.StrokeWidth) {
-		return fmt.Errorf("castrum: sprite: Style.Validate: stroke width must be finite")
-	}
-	if st.Outline && st.StrokeWidth <= 0 {
-		return fmt.Errorf("castrum: sprite: Style.Validate: outline requires a positive stroke width")
-	}
-	if st.StrokeWidth < 0 {
-		return fmt.Errorf("castrum: sprite: Style.Validate: stroke width must not be negative")
-	}
-	return nil
-}
 
 // Sprite draws an image centered on the entity's position. Asset names a
 // texture when Region is empty, or a sheet document when Region is set.
@@ -82,7 +32,7 @@ type Sprite struct {
 	// texture named by Asset.
 	Region string `json:"region,omitempty"`
 	// Style controls appearance, visibility, and draw order.
-	Style Style `json:"style"`
+	Style visual.Style `json:"style"`
 }
 
 // Authored returns an error if Asset is empty. File loading applies this

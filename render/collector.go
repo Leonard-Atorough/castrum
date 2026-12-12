@@ -15,6 +15,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/primitive"
 	"github.com/Leonard-Atorough/castrum/sprite"
 	"github.com/Leonard-Atorough/castrum/text"
+	"github.com/Leonard-Atorough/castrum/visual"
 )
 
 const initialFrameCap = 16
@@ -38,7 +39,7 @@ type Collector struct {
 
 // NewCollector creates a collector bound to world.
 func NewCollector(world *core.World) *Collector {
-	hidden := func(s sprite.Style) bool {
+	hidden := func(s visual.Style) bool {
 		return s.Hidden
 	}
 	userCamera, engineCamera := primaryCameraQueries(world)
@@ -144,8 +145,9 @@ func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
 
 		idx := len(c.frame.Textures)
 		c.frame.Textures = append(c.frame.Textures, TextureItem{
-			Transformation: t, Tint: textureTint(spr.Style.Color), Opacity: 1, Texture: id, Rect: rect,
-			FlipH: spr.Style.FlipH, FlipV: spr.Style.FlipV,
+			Transformation: t, Tint: textureTint(spr.Style.Color), Opacity: 1, Texture: id,
+			Rect: rect, FlipH: spr.Style.FlipH, FlipV: spr.Style.FlipV, Blend: spr.Style.Blend,
+			Filter: spr.Style.Filter,
 		})
 		c.frame.Order = append(c.frame.Order, OrderKey{
 			Layer: spr.Style.Layer, SortOrder: spr.Style.SortOrder, WorldY: t.T.Y,
@@ -169,8 +171,9 @@ func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 
 		idx := len(c.frame.Texts)
 		c.frame.Texts = append(c.frame.Texts, TextItem{
-			Transformation: t, Lines: slices.Clone(layout.Lines), Color: styleTint(src.Style.Color, color.White),
-			Bounds: layout.Bounds, Size: src.Size, Font: src.ResolvedFont(),
+			Transformation: t, Lines: slices.Clone(layout.Lines),
+			Color: styleTint(src.Style.Color, color.White), Bounds: layout.Bounds,
+			Size: src.Size, Font: src.ResolvedFont(), Blend: src.Style.Blend,
 		})
 		c.frame.Order = append(c.frame.Order, OrderKey{
 			Layer: src.Style.Layer, SortOrder: src.Style.SortOrder, WorldY: t.T.Y,
@@ -252,7 +255,7 @@ func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha flo
 			idx := len(c.frame.Textures)
 			c.frame.Textures = append(c.frame.Textures, TextureItem{
 				Transformation: t, Tint: textureTint(style.Color), Opacity: f.Weight, Texture: id, Rect: rect,
-				FlipH: style.FlipH, FlipV: style.FlipV,
+				FlipH: style.FlipH, FlipV: style.FlipV, Blend: style.Blend, Filter: style.Filter,
 			})
 			c.frame.Order = append(c.frame.Order, OrderKey{
 				Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.T.Y,
@@ -367,22 +370,25 @@ func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C
 		})
 }
 
-func shapeExpand(style sprite.Style, line bool) float64 {
+func shapeExpand(style visual.Style, line bool) float64 {
 	if line || style.Outline {
 		return style.StrokeWidth / 2
 	}
 	return 0
 }
 
-func snapshotShapeStyle(style sprite.Style) ShapeStyle {
+func snapshotShapeStyle(style visual.Style) ShapeStyle {
 	clr := color.RGBA{A: 255}
 	if style.Color != nil {
 		clr = *style.Color
 	}
-	return ShapeStyle{Color: clr, Outline: style.Outline, StrokeWidth: style.StrokeWidth}
+	return ShapeStyle{
+		Color: clr, Outline: style.Outline, StrokeWidth: style.StrokeWidth,
+		Blend: style.Blend,
+	}
 }
 
-func shapeOrder(style sprite.Style, t geom.Transformation2D, bucket uint8, index int) OrderKey {
+func shapeOrder(style visual.Style, t geom.Transformation2D, bucket uint8, index int) OrderKey {
 	return OrderKey{Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.T.Y, Bucket: bucket, Index: uint32(index)}
 }
 
