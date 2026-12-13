@@ -1,9 +1,8 @@
 package collision
 
 import (
-	"fmt"
-
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/internal/spatial"
 )
@@ -35,7 +34,7 @@ type broadphase struct {
 func newBroadphase() (*broadphase, error) {
 	grid, err := spatial.NewGrid(cellSize)
 	if err != nil {
-		return nil, fmt.Errorf("castrum: collision: newBroadphase: create spatial index: %w", err)
+		return nil, errs.Wrapf("collision", "newBroadphase", err, "create spatial index")
 	}
 	return &broadphase{
 		grid:    grid,
@@ -48,7 +47,7 @@ func newBroadphase() (*broadphase, error) {
 // validation or grid-batch error leaves the published proxies and tick intact.
 func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, error) {
 	if b.world != nil && b.world != world {
-		return nil, fmt.Errorf("castrum: collision: broadphase.Sync: Queries resource is already bound to another world")
+		return nil, errs.Newf("collision", "broadphase.Sync", "Queries resource is already bound to another world")
 	}
 	if b.query == nil {
 		b.world = world
@@ -71,7 +70,7 @@ func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, erro
 		shape, ok := transformShape(collider.shape, collider.Offset, transform)
 		if !ok {
 			b.query.Rewind()
-			return nil, fmt.Errorf("castrum: collision: broadphase.Sync: entity %d has no usable collider shape", id)
+			return nil, errs.Newf("collision", "broadphase.Sync", "entity %d has no usable collider shape", id)
 		}
 
 		next := proxy{
@@ -98,7 +97,7 @@ func (b *broadphase) Sync(world *core.World, tick uint64) ([]core.EntityID, erro
 
 	if err := b.grid.ApplyBatch(b.changes); err != nil {
 		b.query.Rewind()
-		return nil, fmt.Errorf("castrum: collision: broadphase.Sync: apply spatial index changes: %w", err)
+		return nil, errs.Wrapf("collision", "broadphase.Sync", err, "apply spatial index changes")
 	}
 	for _, update := range b.updates {
 		if current := b.proxies[update.id]; current != nil {

@@ -39,7 +39,7 @@ CI is the final check. It runs formatting, vetting, tests and coverage checks, b
 
 - Add a regression test for a bug fix and tests for new behavior.
 - For public APIs, write Go documentation that explains caller-visible behavior and errors.
-- Prefix operation errors as `castrum: <package>: <operation>: <detail>`. Keep sentinels context-neutral and wrap them with `%w` at operation sites; preserve sentinel and typed error identity.
+- Use `errs.Newf` when creating an error, and `errs.Wrap` or `errs.Wrapf` to add context to an error returned by another method in our code. Include the package and operation so the rendered error shows where it traveled, one step per line. Keep sentinel errors generic; add context where they occur so callers can still recognize them with `errors.Is` or `errors.As`.
 - Update affected examples and documentation when a change alters a public workflow.
 - For rendering, input, or window-related changes, verify the behavior in a running game where practical; headless tests cannot show every platform or device issue.
 - Support performance claims with before-and-after results from the

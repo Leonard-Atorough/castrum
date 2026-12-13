@@ -13,9 +13,8 @@
 package sprite
 
 import (
-	"fmt"
-
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/visual"
 )
 
@@ -39,7 +38,7 @@ type Sprite struct {
 // requirement in addition to validation; runtime components may omit Asset.
 func (s Sprite) Authored() error {
 	if s.Asset == "" {
-		return fmt.Errorf("castrum: sprite: Sprite.Authored: authored sprite requires an asset")
+		return errs.Newf("sprite", "Sprite.Authored", "authored sprite requires an asset")
 	}
 	return nil
 }
@@ -50,13 +49,13 @@ func (s Sprite) Authored() error {
 // nothing.
 func (s Sprite) Validate() error {
 	if err := s.Style.Validate(); err != nil {
-		return fmt.Errorf("castrum: sprite: Sprite.Validate: style: %w", err)
+		return errs.Wrapf("sprite", "Sprite.Validate", err, "style")
 	}
 	if s.Asset == "" {
 		if s.Region != "" {
 			// A region names something in a sheet; without an asset it is
 			// configuration nonsense, not a drawable.
-			return fmt.Errorf("castrum: sprite: Sprite.Validate: region %q without an asset", s.Region)
+			return errs.Newf("sprite", "Sprite.Validate", "region %q without an asset", s.Region)
 		}
 		// Style without a picture: legal, not drawn.
 		return nil
@@ -65,7 +64,7 @@ func (s Sprite) Validate() error {
 		return nil
 	}
 	if err := asset.FileSheet(s.Asset).Validate(); err != nil {
-		return fmt.Errorf("castrum: sprite: Sprite.Validate: sheet source: %w", err)
+		return errs.Wrapf("sprite", "Sprite.Validate", err, "sheet source")
 	}
 	return nil
 }

@@ -3,12 +3,12 @@ package ebitrun
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/audio"
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	ebitaudio "github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/audio/mp3"
 	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
@@ -105,7 +105,7 @@ func registerAudioCodecs(codecs *asset.Codecs, sampleRate int) error {
 			return drain(stream, sampleRate)
 		})
 		if err != nil {
-			return fmt.Errorf("castrum: ebitrun: registerAudioCodecs: audio: register codec %s: %w", format, err)
+			return errs.Wrapf("ebitrun", "registerAudioCodecs", err, "audio: register codec %s", format)
 		}
 	}
 	return nil
@@ -117,7 +117,7 @@ func registerAudioCodecs(codecs *asset.Codecs, sampleRate int) error {
 func drain(s audioStream, sampleRate int) (asset.AudioData, error) {
 	pcm, err := io.ReadAll(s)
 	if err != nil {
-		return asset.AudioData{}, fmt.Errorf("castrum: ebitrun: drain: read decoded audio: %w", err)
+		return asset.AudioData{}, errs.Wrapf("ebitrun", "drain", err, "read decoded audio")
 	}
 	return asset.AudioData{PCM: pcm, SampleRate: sampleRate, Length: s.Length()}, nil
 }
@@ -134,7 +134,7 @@ func drain(s audioStream, sampleRate int) (asset.AudioData, error) {
 // than 1 is an error. Errors name the audio source.
 func (a *audioProvider) Sync(entityID core.EntityID, source asset.ID, want audio.Playback) (live bool, err error) {
 	if want.Rate != 1 {
-		return false, fmt.Errorf("castrum: ebitrun: audioProvider.Sync: audio: source %q: playback rate %v is not supported by this runner", source, want.Rate)
+		return false, errs.Newf("ebitrun", "audioProvider.Sync", "audio: source %q: playback rate %v is not supported by this runner", source, want.Rate)
 	}
 	s, exists := a.players[entityID]
 
@@ -145,7 +145,7 @@ func (a *audioProvider) Sync(entityID core.EntityID, source asset.ID, want audio
 
 	if exists && (want.Restart || want.Loop != s.loop || want.Load != s.load) {
 		if err := s.release(); err != nil {
-			return false, fmt.Errorf("castrum: ebitrun: audioProvider.Sync: audio: release source %q: %w", source, err)
+			return false, errs.Wrapf("ebitrun", "audioProvider.Sync", err, "audio: release source %q", source)
 		}
 		delete(a.players, entityID)
 		exists = false
@@ -170,7 +170,7 @@ func (a *audioProvider) Sync(entityID core.EntityID, source asset.ID, want audio
 	}
 
 	if err := s.balance.setBalance(want.Balance); err != nil {
-		return false, fmt.Errorf("castrum: ebitrun: audioProvider.Sync: audio: source %q: %w", source, err)
+		return false, errs.Wrapf("ebitrun", "audioProvider.Sync", err, "audio: source %q", source)
 	}
 
 	if !want.Playing {
@@ -189,7 +189,7 @@ func (a *audioProvider) Sync(entityID core.EntityID, source asset.ID, want audio
 
 	if !s.player.IsPlaying() {
 		if err := s.release(); err != nil {
-			return false, fmt.Errorf("castrum: ebitrun: audioProvider.Sync: audio: complete source %q: %w", source, err)
+			return false, errs.Wrapf("ebitrun", "audioProvider.Sync", err, "audio: complete source %q", source)
 		}
 		return false, nil
 	}
@@ -210,7 +210,7 @@ func (a *audioProvider) Sweep() error {
 			continue
 		}
 		if err := s.release(); err != nil {
-			return fmt.Errorf("castrum: ebitrun: audioProvider.Sweep: audio: sweep: release entity %d: %w", id, err)
+			return errs.Wrapf("ebitrun", "audioProvider.Sweep", err, "audio: sweep: release entity %d", id)
 		}
 		delete(a.players, id)
 	}
@@ -226,7 +226,7 @@ func (a *audioProvider) createPlayer(source asset.ID, want audio.Playback) (_ *a
 	defer func() {
 		if err != nil && session.source != nil {
 			if closeErr := session.source.Close(); closeErr != nil {
-				err = errors.Join(err, fmt.Errorf("castrum: ebitrun: audioProvider.createPlayer: audio: close source %q: %w", source, closeErr))
+				err = errors.Join(err, errs.Wrapf("ebitrun", "audioProvider.createPlayer", closeErr, "audio: close source %q", source))
 			}
 		}
 	}()
@@ -237,42 +237,42 @@ func (a *audioProvider) createPlayer(source asset.ID, want audio.Playback) (_ *a
 	case audio.LoadEager:
 		data, err := a.loader.Load[asset.AudioData](string(source))
 		if err != nil {
-			return nil, fmt.Errorf("castrum: ebitrun: audioProvider.createPlayer: audio: load eager audio: %w", err)
+			return nil, errs.Wrapf("ebitrun", "audioProvider.createPlayer", err, "audio: load eager audio")
 		}
 		reader = bytes.NewReader(data.PCM)
 		length = int64(len(data.PCM))
 	case audio.LoadStream:
 		file, format, err := a.loader.Open(string(source))
 		if err != nil {
-			return nil, fmt.Errorf("castrum: ebitrun: audioProvider.createPlayer: audio: open stream source: %w", err)
+			return nil, errs.Wrapf("ebitrun", "audioProvider.createPlayer", err, "audio: open stream source")
 		}
 		session.source = file
 		decode, ok := streamDecoders[format]
 		if !ok {
-			return nil, fmt.Errorf("castrum: ebitrun: audioProvider.createPlayer: audio: no stream decoder for format %q", format)
+			return nil, errs.Newf("ebitrun", "audioProvider.createPlayer", "audio: no stream decoder for format %q", format)
 		}
 		if _, ok := file.(io.Seeker); !ok {
-			return nil, fmt.Errorf("castrum: ebitrun: audioProvider.createPlayer: audio: stream source %q is not seekable", source)
+			return nil, errs.Newf("ebitrun", "audioProvider.createPlayer", "audio: stream source %q is not seekable", source)
 		}
 		decoded, err := decode(a.audioCtx.SampleRate(), file)
 		if err != nil {
-			return nil, fmt.Errorf("castrum: ebitrun: audioProvider.createPlayer: audio: decode stream: %w", err)
+			return nil, errs.Wrapf("ebitrun", "audioProvider.createPlayer", err, "audio: decode stream")
 		}
 		reader = decoded
 		length = decoded.Length()
 	default:
-		return nil, fmt.Errorf("castrum: ebitrun: audioProvider.createPlayer: audio: invalid load mode %d for source %q", want.Load, source)
+		return nil, errs.Newf("ebitrun", "audioProvider.createPlayer", "audio: invalid load mode %d for source %q", want.Load, source)
 	}
 	if want.Loop == audio.LoopTrack {
 		reader = ebitaudio.NewInfiniteLoop(reader, length)
 	}
 	session.balance, err = newBalanceReader(reader, want.Balance)
 	if err != nil {
-		return nil, fmt.Errorf("castrum: ebitrun: audioProvider.createPlayer: audio: source %q: %w", source, err)
+		return nil, errs.Wrapf("ebitrun", "audioProvider.createPlayer", err, "audio: source %q", source)
 	}
 	session.player, err = a.audioCtx.NewPlayer(session.balance)
 	if err != nil {
-		return nil, fmt.Errorf("castrum: ebitrun: audioProvider.createPlayer: audio: create player for source %q: %w", source, err)
+		return nil, errs.Wrapf("ebitrun", "audioProvider.createPlayer", err, "audio: create player for source %q", source)
 	}
 	session.player.SetVolume(want.Volume)
 	return session, nil

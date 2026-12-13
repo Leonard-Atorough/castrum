@@ -2,7 +2,7 @@ package text
 
 import (
 	"encoding/json"
-	"fmt"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"math"
 )
 
@@ -23,25 +23,25 @@ type TextLayout struct {
 // Validate checks the alignment, wrapping, anchors, line spacing, and width.
 func (ts TextLayout) Validate() error {
 	if ts.Align.String() == "" {
-		return fmt.Errorf("castrum: text: TextLayout.Validate: invalid alignment %d", ts.Align)
+		return errs.Newf("text", "TextLayout.Validate", "invalid alignment %d", ts.Align)
 	}
 	if ts.Wrap.String() == "" {
-		return fmt.Errorf("castrum: text: TextLayout.Validate: invalid wrap mode %d", ts.Wrap)
+		return errs.Newf("text", "TextLayout.Validate", "invalid wrap mode %d", ts.Wrap)
 	}
 	if ts.AnchorX.String() == "" {
-		return fmt.Errorf("castrum: text: TextLayout.Validate: invalid horizontal anchor %d", ts.AnchorX)
+		return errs.Newf("text", "TextLayout.Validate", "invalid horizontal anchor %d", ts.AnchorX)
 	}
 	if ts.AnchorY.String() == "" {
-		return fmt.Errorf("castrum: text: TextLayout.Validate: invalid vertical anchor %d", ts.AnchorY)
+		return errs.Newf("text", "TextLayout.Validate", "invalid vertical anchor %d", ts.AnchorY)
 	}
 	if math.IsNaN(ts.LineSpacing) || ts.LineSpacing < 0 || ts.LineSpacing > MaxLineSpacing {
-		return fmt.Errorf("castrum: text: TextLayout.Validate: invalid line spacing")
+		return errs.Newf("text", "TextLayout.Validate", "invalid line spacing")
 	}
 	if ts.Wrap == WrapWord && (ts.MaxWidth <= 0 || math.IsNaN(ts.MaxWidth) || math.IsInf(ts.MaxWidth, 0)) {
-		return fmt.Errorf("castrum: text: TextLayout.Validate: word wrap requires a positive finite max width")
+		return errs.Newf("text", "TextLayout.Validate", "word wrap requires a positive finite max width")
 	}
 	if ts.MaxWidth > MaxLineWidth {
-		return fmt.Errorf("castrum: text: TextLayout.Validate: max width too large")
+		return errs.Newf("text", "TextLayout.Validate", "max width too large")
 	}
 	return nil
 }
@@ -70,7 +70,7 @@ func (a Align) String() string {
 
 func (a Align) MarshalJSON() ([]byte, error) {
 	if a.String() == "" {
-		return nil, fmt.Errorf("castrum: text: Align.MarshalJSON: invalid alignment %d", a)
+		return nil, errs.Newf("text", "Align.MarshalJSON", "invalid alignment %d", a)
 	}
 	return json.Marshal(a.String())
 }
@@ -88,7 +88,7 @@ func (a *Align) UnmarshalJSON(b []byte) error {
 	case "right":
 		*a = AlignRight
 	default:
-		return fmt.Errorf("castrum: text: Align.UnmarshalJSON: invalid alignment %q", s)
+		return errs.Newf("text", "Align.UnmarshalJSON", "invalid alignment %q", s)
 	}
 	return nil
 }
@@ -118,7 +118,7 @@ func (w Wrap) String() string {
 // MarshalJSON encodes the wrap mode as its string name and rejects unknown values.
 func (w Wrap) MarshalJSON() ([]byte, error) {
 	if w.String() == "" {
-		return nil, fmt.Errorf("castrum: text: Wrap.MarshalJSON: invalid wrap mode %d", w)
+		return nil, errs.Newf("text", "Wrap.MarshalJSON", "invalid wrap mode %d", w)
 	}
 	return json.Marshal(w.String())
 }
@@ -135,7 +135,7 @@ func (w *Wrap) UnmarshalJSON(b []byte) error {
 	case "word":
 		*w = WrapWord
 	default:
-		return fmt.Errorf("castrum: text: Wrap.UnmarshalJSON: invalid wrap mode %q", s)
+		return errs.Newf("text", "Wrap.UnmarshalJSON", "invalid wrap mode %q", s)
 	}
 	return nil
 }
@@ -165,7 +165,7 @@ func (ax AnchorX) String() string {
 // MarshalJSON encodes the horizontal anchor as its string name and rejects unknown values.
 func (ax AnchorX) MarshalJSON() ([]byte, error) {
 	if ax.String() == "" {
-		return nil, fmt.Errorf("castrum: text: AnchorX.MarshalJSON: invalid horizontal anchor %d", ax)
+		return nil, errs.Newf("text", "AnchorX.MarshalJSON", "invalid horizontal anchor %d", ax)
 	}
 	return json.Marshal(ax.String())
 }
@@ -184,7 +184,7 @@ func (ax *AnchorX) UnmarshalJSON(b []byte) error {
 	case "right":
 		*ax = AnchorXRight
 	default:
-		return fmt.Errorf("castrum: text: AnchorX.UnmarshalJSON: invalid horizontal anchor %q", s)
+		return errs.Newf("text", "AnchorX.UnmarshalJSON", "invalid horizontal anchor %q", s)
 	}
 	return nil
 }
@@ -214,7 +214,7 @@ func (ay AnchorY) String() string {
 // MarshalJSON encodes the vertical anchor as its string name and rejects unknown values.
 func (ay AnchorY) MarshalJSON() ([]byte, error) {
 	if ay.String() == "" {
-		return nil, fmt.Errorf("castrum: text: AnchorY.MarshalJSON: invalid vertical anchor %d", ay)
+		return nil, errs.Newf("text", "AnchorY.MarshalJSON", "invalid vertical anchor %d", ay)
 	}
 	return json.Marshal(ay.String())
 }
@@ -233,7 +233,7 @@ func (ay *AnchorY) UnmarshalJSON(b []byte) error {
 	case "bottom":
 		*ay = AnchorYBottom
 	default:
-		return fmt.Errorf("castrum: text: AnchorY.UnmarshalJSON: invalid vertical anchor %q", s)
+		return errs.Newf("text", "AnchorY.UnmarshalJSON", "invalid vertical anchor %q", s)
 	}
 	return nil
 }

@@ -75,7 +75,7 @@ func TestRequests(t *testing.T) {
 	if !errors.Is(requestErr, ErrTransitionPending) {
 		t.Fatalf("conflicting request error = %v, want ErrTransitionPending", requestErr)
 	}
-	if got, want := requestErr.Error(), "castrum: state: Machine.Request: state transition already pending: pending play, requested done"; got != want {
+	if got, want := requestErr.Error(), "package: state, call: Machine.Request, message: pending play, requested done\nstate transition already pending"; got != want {
 		t.Fatalf("conflicting request error = %q, want %q", got, want)
 	}
 	if next, ok := m.Pending(); !ok || next != "play" {
@@ -125,7 +125,7 @@ func TestRestartReentersCurrentState(t *testing.T) {
 	if !errors.Is(requestErr, ErrTransitionPending) {
 		t.Fatalf("conflicting request error = %v, want ErrTransitionPending", requestErr)
 	}
-	if got, want := requestErr.Error(), "castrum: state: Machine.Request: state transition already pending: pending 1, requested 2"; got != want {
+	if got, want := requestErr.Error(), "package: state, call: Machine.Request, message: pending 1, requested 2\nstate transition already pending"; got != want {
 		t.Fatalf("conflicting request error = %q, want %q", got, want)
 	}
 	if pending, ok := m.Pending(); !ok || pending != 1 {
@@ -155,7 +155,7 @@ func TestRestartReentersCurrentState(t *testing.T) {
 	if !errors.Is(restartErr, ErrTransitionPending) {
 		t.Fatalf("conflicting request error = %v, want ErrTransitionPending", restartErr)
 	}
-	if got, want := restartErr.Error(), "castrum: state: Machine.Restart: state transition already pending: pending 2"; got != want {
+	if got, want := restartErr.Error(), "package: state, call: Machine.Restart, message: pending 2\nstate transition already pending"; got != want {
 		t.Fatalf("conflicting restart error = %q, want %q", got, want)
 	}
 }

@@ -2,8 +2,8 @@ package animation
 
 import (
 	"encoding/json"
-	"fmt"
 
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
@@ -16,14 +16,14 @@ type Sets struct {
 // set or a set whose name does not match its key.
 func (ss Sets) Validate() error {
 	if len(ss.sets) == 0 {
-		return fmt.Errorf("castrum: animation: Sets.Validate: sets must have at least one set")
+		return errs.Newf("animation", "Sets.Validate", "sets must have at least one set")
 	}
 	for name, set := range ss.sets {
 		if set.Name != name {
-			return fmt.Errorf("castrum: animation: Sets.Validate: set key %q has mismatched name %q", name, set.Name)
+			return errs.Newf("animation", "Sets.Validate", "set key %q has mismatched name %q", name, set.Name)
 		}
 		if err := set.Validate(); err != nil {
-			return fmt.Errorf("castrum: animation: Sets.Validate: set %q: %w", name, err)
+			return errs.Wrapf("animation", "Sets.Validate", err, "set %q", name)
 		}
 	}
 	return nil
@@ -35,10 +35,10 @@ func NewSets(sets map[string]Set) (Sets, error) {
 	out := Sets{sets: make(map[string]Set, len(sets))}
 	for name, set := range sets {
 		if set.Name != name {
-			return Sets{}, fmt.Errorf("castrum: animation: NewSets: set key %q has mismatched name %q", name, set.Name)
+			return Sets{}, errs.Newf("animation", "NewSets", "set key %q has mismatched name %q", name, set.Name)
 		}
 		if err := set.Validate(); err != nil {
-			return Sets{}, fmt.Errorf("castrum: animation: NewSets: set %q: %w", name, err)
+			return Sets{}, errs.Wrapf("animation", "NewSets", err, "set %q", name)
 		}
 		out.sets[name] = set.clone()
 	}
@@ -96,21 +96,21 @@ func NewSet() Set {
 // Validate returns an error if the set, its states, or their transitions are invalid.
 func (s Set) Validate() error {
 	if s.Name == "" {
-		return fmt.Errorf("castrum: animation: Set.Validate: set name cannot be empty")
+		return errs.Newf("animation", "Set.Validate", "set name cannot be empty")
 	}
 	if len(s.States) == 0 {
-		return fmt.Errorf("castrum: animation: Set.Validate: set %q must have at least one state", s.Name)
+		return errs.Newf("animation", "Set.Validate", "set %q must have at least one state", s.Name)
 	}
 	for name, entry := range s.States {
 		if entry.Name != name {
-			return fmt.Errorf("castrum: animation: Set.Validate: state key %q has mismatched name %q", name, entry.Name)
+			return errs.Newf("animation", "Set.Validate", "state key %q has mismatched name %q", name, entry.Name)
 		}
 		if err := entry.Validate(); err != nil {
-			return fmt.Errorf("castrum: animation: Set.Validate: state %q: %w", name, err)
+			return errs.Wrapf("animation", "Set.Validate", err, "state %q", name)
 		}
 		if entry.Next != "" {
 			if _, ok := s.States[entry.Next]; !ok {
-				return fmt.Errorf("castrum: animation: Set.Validate: state %q transitions to unknown state %q", name, entry.Next)
+				return errs.Newf("animation", "Set.Validate", "state %q transitions to unknown state %q", name, entry.Next)
 			}
 		}
 	}
@@ -146,30 +146,30 @@ type State struct {
 // Validate returns an error if the state or its tracks are invalid.
 func (e State) Validate() error {
 	if e.Name == "" {
-		return fmt.Errorf("castrum: animation: State.Validate: entry name cannot be empty")
+		return errs.Newf("animation", "State.Validate", "entry name cannot be empty")
 	}
 	if len(e.Tracks) == 0 {
-		return fmt.Errorf("castrum: animation: State.Validate: entry must have at least one track")
+		return errs.Newf("animation", "State.Validate", "entry must have at least one track")
 	}
 	seen := make(map[string]bool, len(e.Tracks))
 	for _, track := range e.Tracks {
 		if seen[track.Name] {
-			return fmt.Errorf("castrum: animation: State.Validate: duplicate track name %q", track.Name)
+			return errs.Newf("animation", "State.Validate", "duplicate track name %q", track.Name)
 		}
 		seen[track.Name] = true
 		if err := track.Validate(); err != nil {
-			return fmt.Errorf("castrum: animation: State.Validate: track %q: %w", track.Name, err)
+			return errs.Wrapf("animation", "State.Validate", err, "track %q", track.Name)
 		}
 	}
 	if e.Loop != LoopOnce && e.Loop != Loop && e.Loop != LoopPingPong {
-		return fmt.Errorf("castrum: animation: State.Validate: invalid loop mode")
+		return errs.Newf("animation", "State.Validate", "invalid loop mode")
 	}
 	if !geom.IsFinite(e.EnterBlend) || e.EnterBlend < 0 {
-		return fmt.Errorf("castrum: animation: State.Validate: invalid enter blend value")
+		return errs.Newf("animation", "State.Validate", "invalid enter blend value")
 	}
 	if e.BlendEase != "" {
 		if _, ok := geom.EaseByName(e.BlendEase); !ok {
-			return fmt.Errorf("castrum: animation: State.Validate: unknown blend ease %q", e.BlendEase)
+			return errs.Newf("animation", "State.Validate", "unknown blend ease %q", e.BlendEase)
 		}
 	}
 	return nil

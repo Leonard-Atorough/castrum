@@ -1,9 +1,8 @@
 package input
 
 import (
-	"fmt"
-
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 // NewFrameSystem returns the updater that resolves one frame of
@@ -15,7 +14,7 @@ func NewFrameSystem(am *ActionMap) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		snapshot, err := ctx.World.Resource[*Snapshot]()
 		if err != nil {
-			return fmt.Errorf("castrum: input: NewFrameSystem: frame system: resolve snapshot: %w", err)
+			return errs.Wrapf("input", "NewFrameSystem", err, "frame system: resolve snapshot")
 		}
 		am.Update(snapshot, ctx.DeltaTime.Seconds())
 		return nil

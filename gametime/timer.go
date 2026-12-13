@@ -9,13 +9,13 @@ package gametime
 
 import (
 	"encoding/json"
-	"fmt"
 	"maps"
 	"math"
 	"slices"
 	"time"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
@@ -60,10 +60,10 @@ func NewTimer(duration time.Duration, repeating bool) Timer {
 // negative.
 func (t Timer) Validate() error {
 	if t.Duration <= 0 {
-		return fmt.Errorf("castrum: gametime: Timer.Validate: timer duration must be positive, got %v", t.Duration)
+		return errs.Newf("gametime", "Timer.Validate", "timer duration must be positive, got %v", t.Duration)
 	}
 	if t.Elapsed < 0 {
-		return fmt.Errorf("castrum: gametime: Timer.Validate: timer elapsed time must not be negative, got %v", t.Elapsed)
+		return errs.Newf("gametime", "Timer.Validate", "timer elapsed time must not be negative, got %v", t.Elapsed)
 	}
 	return nil
 }
@@ -147,15 +147,15 @@ func (g *Groups) MarshalJSON() ([]byte, error) {
 func (g *Groups) UnmarshalJSON(data []byte) error {
 	var in []jsonGroup
 	if err := json.Unmarshal(data, &in); err != nil {
-		return fmt.Errorf("castrum: gametime: Groups.UnmarshalJSON: timer groups: %w", err)
+		return errs.Wrapf("gametime", "Groups.UnmarshalJSON", err, "timer groups")
 	}
 	groups := make(map[string]*groupState, len(in))
 	for _, jg := range in {
 		if jg.Name == "" {
-			return fmt.Errorf("castrum: gametime: Groups.UnmarshalJSON: timer groups: group name must not be empty")
+			return errs.Newf("gametime", "Groups.UnmarshalJSON", "timer groups: group name must not be empty")
 		}
 		if jg.Scale <= 0 {
-			return fmt.Errorf("castrum: gametime: Groups.UnmarshalJSON: timer groups: group %q scale %v, want > 0", jg.Name, jg.Scale)
+			return errs.Newf("gametime", "Groups.UnmarshalJSON", "timer groups: group %q scale %v, want > 0", jg.Name, jg.Scale)
 		}
 		groups[jg.Name] = &groupState{paused: jg.Paused, scale: jg.Scale}
 	}
@@ -212,13 +212,13 @@ func (g *Groups) Scale(name string) float64 {
 // a scale that is not a positive finite number; use Pause to stop a group.
 func (g *Groups) SetScale(name string, scale float64) error {
 	if name == "" {
-		return fmt.Errorf("castrum: gametime: Groups.SetScale: timer group name cannot be empty")
+		return errs.Newf("gametime", "Groups.SetScale", "timer group name cannot be empty")
 	}
 	if math.IsNaN(scale) || math.IsInf(scale, 0) {
-		return fmt.Errorf("castrum: gametime: Groups.SetScale: timer group scale must be finite, got %v", scale)
+		return errs.Newf("gametime", "Groups.SetScale", "timer group scale must be finite, got %v", scale)
 	}
 	if scale <= 0 {
-		return fmt.Errorf("castrum: gametime: Groups.SetScale: timer group scale must be positive, got %v; use Pause to stop the group", scale)
+		return errs.Newf("gametime", "Groups.SetScale", "timer group scale must be positive, got %v; use Pause to stop the group", scale)
 	}
 
 	g.write(name).scale = scale
@@ -253,14 +253,14 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 	if s.groups == nil {
 		groups, err := ctx.World.Resource[*Groups]()
 		if err != nil {
-			return fmt.Errorf("castrum: gametime: timerSystem.Update: timer system: resolve timer groups: %w; provide *gametime.Groups to the world, typically gametime.NewGroups() through World.Provide", err)
+			return errs.Wrapf("gametime", "timerSystem.Update", err, "timer system: resolve timer groups; provide *gametime.Groups to the world, typically gametime.NewGroups() through World.Provide")
 		}
 		s.groups = groups
 	}
 	if s.hub == nil {
 		hub, err := ctx.World.Resource[*signal.Hub]()
 		if err != nil {
-			return fmt.Errorf("castrum: gametime: timerSystem.Update: timer system: resolve signal hub: %w; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New", err)
+			return errs.Wrapf("gametime", "timerSystem.Update", err, "timer system: resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 		}
 		s.hub = hub
 	}
@@ -290,7 +290,7 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 				contribution := float64(dt) * scale
 				if math.IsNaN(contribution) || math.IsInf(contribution, 0) ||
 					contribution >= -float64(math.MinInt64) || contribution < float64(math.MinInt64) {
-					groupErr = fmt.Errorf("castrum: gametime: timerSystem.Update: timer group %q scale %v: tick contribution %v is not representable",
+					groupErr = errs.Newf("gametime", "timerSystem.Update", "timer group %q scale %v: tick contribution %v is not representable",
 						t.Group, scale, contribution)
 					continue
 				}

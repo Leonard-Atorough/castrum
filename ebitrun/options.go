@@ -1,6 +1,8 @@
 package ebitrun
 
-import "fmt"
+import (
+	"github.com/Leonard-Atorough/castrum/errs"
+)
 
 // Options configures the Ebitengine window, logical render size, and audio
 // context.
@@ -100,13 +102,13 @@ func WithDebugOverlay() option {
 
 func (o *Options) validate() error {
 	if o.Window.Width <= 0 || o.Window.Height <= 0 {
-		return fmt.Errorf("castrum: ebitrun: Options.validate: window size %dx%d is not positive", o.Window.Width, o.Window.Height)
+		return errs.Newf("ebitrun", "Options.validate", "window size %dx%d is not positive", o.Window.Width, o.Window.Height)
 	}
 	if o.Logical.Width <= 0 || o.Logical.Height <= 0 {
-		return fmt.Errorf("castrum: ebitrun: Options.validate: logical size %dx%d is not positive", o.Logical.Width, o.Logical.Height)
+		return errs.Newf("ebitrun", "Options.validate", "logical size %dx%d is not positive", o.Logical.Width, o.Logical.Height)
 	}
 	if o.SampleRate <= 0 {
-		return fmt.Errorf("castrum: ebitrun: Options.validate: audio sample rate %d is not positive", o.SampleRate)
+		return errs.Newf("ebitrun", "Options.validate", "audio sample rate %d is not positive", o.SampleRate)
 	}
 	return nil
 }

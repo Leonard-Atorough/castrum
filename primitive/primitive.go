@@ -1,8 +1,7 @@
 package primitive
 
 import (
-	"fmt"
-
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/visual"
 )
@@ -18,10 +17,10 @@ type Rectangle struct {
 // Validate returns an error if Size is not positive and finite or Style is invalid.
 func (r Rectangle) Validate() error {
 	if err := r.Style.Validate(); err != nil {
-		return fmt.Errorf("castrum: primitive: Rectangle.Validate: style: %w", err)
+		return errs.Wrapf("primitive", "Rectangle.Validate", err, "style")
 	}
 	if !r.Size.IsFinite() || r.Size.X <= 0 || r.Size.Y <= 0 {
-		return fmt.Errorf("castrum: primitive: Rectangle.Validate: rectangle size must be positive and finite")
+		return errs.Newf("primitive", "Rectangle.Validate", "rectangle size must be positive and finite")
 	}
 	return nil
 }
@@ -37,10 +36,10 @@ type Ellipse struct {
 // Validate returns an error if either radius is not positive and finite or Style is invalid.
 func (e Ellipse) Validate() error {
 	if err := e.Style.Validate(); err != nil {
-		return fmt.Errorf("castrum: primitive: Ellipse.Validate: style: %w", err)
+		return errs.Wrapf("primitive", "Ellipse.Validate", err, "style")
 	}
 	if !e.Radii.IsFinite() || e.Radii.X <= 0 || e.Radii.Y <= 0 {
-		return fmt.Errorf("castrum: primitive: Ellipse.Validate: ellipse radii must be positive and finite")
+		return errs.Newf("primitive", "Ellipse.Validate", "ellipse radii must be positive and finite")
 	}
 	return nil
 }
@@ -59,13 +58,13 @@ type Line struct {
 // are equal, or Style is invalid.
 func (l Line) Validate() error {
 	if err := l.Style.Validate(); err != nil {
-		return fmt.Errorf("castrum: primitive: Line.Validate: style: %w", err)
+		return errs.Wrapf("primitive", "Line.Validate", err, "style")
 	}
 	if !l.From.IsFinite() || !l.To.IsFinite() {
-		return fmt.Errorf("castrum: primitive: Line.Validate: line endpoints must be finite")
+		return errs.Newf("primitive", "Line.Validate", "line endpoints must be finite")
 	}
 	if l.From == l.To {
-		return fmt.Errorf("castrum: primitive: Line.Validate: line endpoints must be distinct")
+		return errs.Newf("primitive", "Line.Validate", "line endpoints must be distinct")
 	}
 	return nil
 }

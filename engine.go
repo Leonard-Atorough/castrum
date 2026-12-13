@@ -1,8 +1,6 @@
 package castrum
 
 import (
-	"fmt"
-
 	"github.com/Leonard-Atorough/castrum/animation"
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/audio"
@@ -10,6 +8,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/collision"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/debug"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/gametime"
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/render"
@@ -26,24 +25,24 @@ func (g *Game) wireEngine(options *Options) error {
 		LogicalWidth: 1280, LogicalHeight: 720,
 		WindowWidth: 1280, WindowHeight: 720,
 	})); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: set static window: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "set static window")
 	}
 
 	sim := gametime.NewSimulation(options.fixedDT)
 	if err := g.world.InsertResource(sim); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: set simulation time: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "set simulation time")
 	}
 	g.sim = sim
 
 	// The runner overwrites the snapshot resource before each Advance. The
 	// zero value reads as no input until the first poll.
 	if err := g.world.InsertResource(&input.Snapshot{}); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert input snapshot: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert input snapshot")
 	}
 
 	real := gametime.NewReal(options.MaxFrameTime)
 	if err := g.world.InsertResource(real); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert real time: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert real time")
 	}
 	g.real = real
 
@@ -55,27 +54,27 @@ func (g *Game) wireEngine(options *Options) error {
 		Codecs: codecs,
 	})
 	if err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: create asset loader: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "create asset loader")
 	}
 	if err := g.world.InsertProtectedResource(loader); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert asset loader: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert asset loader")
 	}
 	if err := g.world.InsertProtectedResource(codecs); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert asset codecs: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert asset codecs")
 	}
 
 	reg := serialization.NewRegistry(g.world)
 	if err := gametime.RegisterBlueprints(reg); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: engine blueprints: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "engine blueprints")
 	}
 	if err := registerEngine(reg); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: engine components: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "engine components")
 	}
 	if err := registerAssets(reg); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: engine assets: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "engine assets")
 	}
 	if err := g.world.InsertResource(reg); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert blueprint registry: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert blueprint registry")
 	}
 
 	tick, frame := g.schedule.Tick, g.schedule.Frame
@@ -87,45 +86,45 @@ func (g *Game) wireEngine(options *Options) error {
 
 	scheduler := gametime.NewScheduler(g.world)
 	if err := g.world.InsertResource(scheduler); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert scheduler: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert scheduler")
 	}
 	tick.Prepare.System(gametime.SchedulerSystemName, scheduler.System())
 
 	if err := g.world.InsertResource(gametime.NewGroups()); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert timer groups: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert timer groups")
 	}
 	tick.Prepare.System(gametime.TimerSystemName, gametime.NewTimerSystem())
 	tick.Update.System(animation.SystemName, animation.Animate)
 	if err := g.world.ProvideEager(func(*core.World) (*collision.Queries, error) {
 		return collision.NewQueries()
 	}); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: provide collision queries: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "provide collision queries")
 	}
 	tick.Resolve.System(collision.SystemName, collision.NewSystem()).After(core.GlobalTransformSystemName)
 	tick.Resolve.System(render.CameraFollowSystemName, render.CameraFollowSystem)
 
 	hub := signal.NewHub()
 	if err := g.world.InsertResource(hub); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert signal hub: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert signal hub")
 	}
 	g.hub = hub
 	frame.Present.System("engine.text-layout", text.TextLayoutSystem)
 
 	panel := debug.NewPanel()
 	if err := g.world.InsertResource(panel); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert debug panel: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert debug panel")
 	}
 
 	mixer := audio.NewMixer()
 	if err := g.world.InsertResource(mixer); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert audio mixer: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert audio mixer")
 	}
 	if err := g.world.InsertResource(&audio.Listener{}); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert audio listener: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert audio listener")
 	}
 	backend := &audio.Backend{}
 	if err := g.world.InsertResource(backend); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireEngine: insert audio backend: %w", err)
+		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert audio backend")
 	}
 	reconciler := audio.NewAudioSystem(nil)
 	attached := false
@@ -149,14 +148,14 @@ func (g *Game) wireEngine(options *Options) error {
 func (g *Game) wireInput(bindings input.Bindings, deadzone float64) error {
 	am, err := input.New(bindings, deadzone)
 	if err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireInput: input bindings: %w", err)
+		return errs.Wrapf("castrum", "Game.wireInput", err, "input bindings")
 	}
 
 	if err := g.world.InsertResource[input.Actions](am); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireInput: insert action map: %w", err)
+		return errs.Wrapf("castrum", "Game.wireInput", err, "insert action map")
 	}
 	if err := g.world.InsertResource[input.Edges](am); err != nil {
-		return fmt.Errorf("castrum: castrum: Game.wireInput: insert input edges: %w", err)
+		return errs.Wrapf("castrum", "Game.wireInput", err, "insert input edges")
 	}
 
 	g.schedule.Frame.Prepare.System(input.FrameSystemName, input.NewFrameSystem(am))

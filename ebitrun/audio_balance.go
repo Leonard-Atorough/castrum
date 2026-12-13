@@ -2,7 +2,7 @@ package ebitrun
 
 import (
 	"encoding/binary"
-	"fmt"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"io"
 	"math"
 	"sync/atomic"
@@ -49,7 +49,7 @@ func newBalanceReader(source io.Reader, balance float64) (balanceStream, error) 
 
 func (r *balanceReader) setBalance(balance float64) error {
 	if math.IsNaN(balance) || balance < -1 || balance > 1 {
-		return fmt.Errorf("castrum: ebitrun: balanceReader.setBalance: audio: balance must be finite and in [-1, 1], got %v", balance)
+		return errs.Newf("ebitrun", "balanceReader.setBalance", "audio: balance must be finite and in [-1, 1], got %v", balance)
 	}
 	r.balance.Store(math.Float64bits(balance))
 	return nil
@@ -86,7 +86,7 @@ func (r *balanceReader) Read(p []byte) (int, error) {
 		r.tail = total % stereoFrameBytes
 		r.err = err
 		if err == io.EOF && r.tail != 0 {
-			r.err = fmt.Errorf("castrum: ebitrun: balanceReader.Read: audio: incomplete stereo PCM frame: %w", io.ErrUnexpectedEOF)
+			r.err = errs.Wrapf("ebitrun", "balanceReader.Read", io.ErrUnexpectedEOF, "audio: incomplete stereo PCM frame")
 		}
 		if balance != 0 {
 			for i := 0; i < r.end; i += stereoFrameBytes {
@@ -119,7 +119,7 @@ func (r *seekableBalanceReader) Seek(offset int64, whence int) (int64, error) {
 	// scaling stays correct, then discard the prefix before the requested byte.
 	if prefix := position % stereoFrameBytes; prefix != 0 {
 		if _, err := r.seeker.Seek(-prefix, io.SeekCurrent); err != nil {
-			r.err = fmt.Errorf("castrum: ebitrun: seekableBalanceReader.Seek: audio: align balance reader seek: %w", err)
+			r.err = errs.Wrapf("ebitrun", "seekableBalanceReader.Seek", err, "audio: align balance reader seek")
 			return position, r.err
 		}
 		r.skip = int(prefix)

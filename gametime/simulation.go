@@ -1,7 +1,7 @@
 package gametime
 
 import (
-	"fmt"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"math"
 	"time"
 )
@@ -49,13 +49,13 @@ func (s *Simulation) Resume() {
 // if scale is invalid.
 func (s *Simulation) SetScale(scale float64) error {
 	if math.IsNaN(scale) {
-		return fmt.Errorf("castrum: gametime: Simulation.SetScale: simulation scale must not be NaN")
+		return errs.Newf("gametime", "Simulation.SetScale", "simulation scale must not be NaN")
 	}
 	if math.IsInf(scale, 0) {
-		return fmt.Errorf("castrum: gametime: Simulation.SetScale: simulation scale must be finite, got %v", scale)
+		return errs.Newf("gametime", "Simulation.SetScale", "simulation scale must be finite, got %v", scale)
 	}
 	if scale <= 0 {
-		return fmt.Errorf("castrum: gametime: Simulation.SetScale: simulation scale %v, want > 0; use Pause to stop the simulation", scale)
+		return errs.Newf("gametime", "Simulation.SetScale", "simulation scale %v, want > 0; use Pause to stop the simulation", scale)
 	}
 	s.Scale = scale
 	return nil

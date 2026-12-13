@@ -4,9 +4,9 @@
 package core
 
 import (
-	"fmt"
 	"reflect"
 
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/internal/ecs"
 )
 
@@ -47,7 +47,7 @@ func (w *World) NewEntity(components ...any) (Entity, error) {
 	components = createTransformComponents(components)
 
 	if err := validateComponents(components); err != nil {
-		return Entity{}, fmt.Errorf("castrum: core: World.NewEntity: %w", err)
+		return Entity{}, errs.Wrap("core", "World.NewEntity", err)
 	}
 	id, err := w.archetypes.Create(componentTypes(components), components)
 	if err != nil {
@@ -63,12 +63,12 @@ func (w *World) NewEntity(components ...any) (Entity, error) {
 // [World.NewEntity].
 func (w *World) NewEntities(count int, components ...any) ([]Entity, error) {
 	if count <= 0 {
-		return nil, fmt.Errorf("castrum: core: World.NewEntities: count must be positive, got %d", count)
+		return nil, errs.Newf("core", "World.NewEntities", "count must be positive, got %d", count)
 	}
 
 	components = createTransformComponents(components)
 	if err := validateComponents(components); err != nil {
-		return nil, fmt.Errorf("castrum: core: World.NewEntities: %w", err)
+		return nil, errs.Wrap("core", "World.NewEntities", err)
 	}
 	ids, err := w.archetypes.CreateBatch(count, componentTypes(components), components)
 	if err != nil {
@@ -141,14 +141,14 @@ func createTransformComponents(components []any) []any {
 func validateComponents(components []any) error {
 	for i, c := range components {
 		if c == nil {
-			return fmt.Errorf("castrum: core: validateComponents: component at index %d is nil", i)
+			return errs.Newf("core", "validateComponents", "component at index %d is nil", i)
 		}
 		if err := validateComponentPointer(c); err != nil {
-			return fmt.Errorf("castrum: core: validateComponents: component at index %d: %w", i, err)
+			return errs.Wrapf("core", "validateComponents", err, "component at index %d", i)
 		}
 		if v, ok := c.(Validatable); ok {
 			if err := v.Validate(); err != nil {
-				return fmt.Errorf("castrum: core: validateComponents: component at index %d (%T): %w", i, c, err)
+				return errs.Wrapf("core", "validateComponents", err, "component at index %d (%T)", i, c)
 			}
 		}
 	}
@@ -157,7 +157,7 @@ func validateComponents(components []any) error {
 
 func validateComponentPointer(component any) error {
 	if typ := reflect.TypeOf(component); typ != nil && typ.Kind() == reflect.Pointer {
-		return fmt.Errorf("castrum: core: validateComponentPointer: component %T is a pointer", component)
+		return errs.Newf("core", "validateComponentPointer", "component %T is a pointer", component)
 	}
 	return nil
 }

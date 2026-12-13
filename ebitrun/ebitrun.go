@@ -4,7 +4,6 @@
 package ebitrun
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -14,6 +13,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/audio"
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/signal"
@@ -75,10 +75,10 @@ func Run(g *castrum.Game, opts ...option) {
 func (r *Runner) bind(g *castrum.Game) error {
 	backend, err := g.World().Resource[*audio.Backend]()
 	if err != nil {
-		return fmt.Errorf("castrum: ebitrun: Runner.bind: resolve audio backend: %w", err)
+		return errs.Wrapf("ebitrun", "Runner.bind", err, "resolve audio backend")
 	}
 	if backend.Controller() != nil {
-		return fmt.Errorf("castrum: ebitrun: Runner.bind: audio controller already attached")
+		return errs.Newf("ebitrun", "Runner.bind", "audio controller already attached")
 	}
 	loader := g.World().MustResource[*asset.Loader]()
 	codecs := g.World().MustResource[*asset.Codecs]()
@@ -94,7 +94,7 @@ func (r *Runner) bind(g *castrum.Game) error {
 	if err := g.World().ProvideEager(func(*core.World) (*TextureProvider, error) {
 		return provider, nil
 	}); err != nil {
-		return fmt.Errorf("castrum: ebitrun: Runner.bind: provide texture provider: %w", err)
+		return errs.Wrapf("ebitrun", "Runner.bind", err, "provide texture provider")
 	}
 	win := &window{
 		vp: render.Viewport{
@@ -115,14 +115,14 @@ func (r *Runner) bind(g *castrum.Game) error {
 	r.win = win
 	r.hub = g.World().MustResource[*signal.Hub]()
 	if err := g.World().ReplaceResource[render.Window](win); err != nil {
-		return fmt.Errorf("castrum: ebitrun: Runner.bind: set render window: %w", err)
+		return errs.Wrapf("ebitrun", "Runner.bind", err, "set render window")
 	}
 
 	fonts := newFontProvider(loader)
 	if err := g.World().ProvideEager(func(*core.World) (*FontProvider, error) {
 		return fonts, nil
 	}); err != nil {
-		return fmt.Errorf("castrum: ebitrun: Runner.bind: provide font provider: %w", err)
+		return errs.Wrapf("ebitrun", "Runner.bind", err, "provide font provider")
 	}
 
 	r.collector = render.NewCollector(g.World())
@@ -133,7 +133,7 @@ func (r *Runner) bind(g *castrum.Game) error {
 		r.AddDraw(overlay.draw)
 	}
 	if err := backend.Attach(controller); err != nil {
-		return fmt.Errorf("castrum: ebitrun: Runner.bind: attach audio controller: %w", err)
+		return errs.Wrapf("ebitrun", "Runner.bind", err, "attach audio controller")
 	}
 	r.g = g
 	r.last = time.Now()
@@ -221,11 +221,11 @@ func (r *Runner) Draw(screen *ebiten.Image) {
 	alpha := r.g.Alpha()
 
 	if err := r.engineDraw(ctx, screen, alpha); err != nil && r.drawErr == nil {
-		r.drawErr = fmt.Errorf("castrum: ebitrun: Runner.Draw: engine draw: %w", err)
+		r.drawErr = errs.Wrapf("ebitrun", "Runner.Draw", err, "engine draw")
 	}
 	for _, f := range r.draws {
 		if err := f(ctx, screen, alpha); err != nil && r.drawErr == nil {
-			r.drawErr = fmt.Errorf("castrum: ebitrun: Runner.Draw: %w", err)
+			r.drawErr = errs.Wrap("ebitrun", "Runner.Draw", err)
 		}
 	}
 }

@@ -2,7 +2,7 @@ package asset
 
 import (
 	"encoding/json"
-	"fmt"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"io"
 	"reflect"
 )
@@ -16,7 +16,7 @@ import (
 // validation, defaults, and migration remain the caller's responsibility.
 func (c *Codecs) SetJSON[T any]() error {
 	if c == nil {
-		return fmt.Errorf("castrum: asset: Codecs.SetJSON: codecs cannot be nil")
+		return errs.Newf("asset", "Codecs.SetJSON", "codecs cannot be nil")
 	}
 	key := codecKey{reflect.TypeFor[T](), FormatJSON}
 	c.mu.Lock()
@@ -45,7 +45,7 @@ func decodeJSON[T any](reader io.Reader) (T, error) {
 		if err != nil {
 			return value, err
 		}
-		return value, fmt.Errorf("castrum: asset: decodeJSON: unexpected additional JSON value")
+		return value, errs.Newf("asset", "decodeJSON", "unexpected additional JSON value")
 	}
 	return value, nil
 }
