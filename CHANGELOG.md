@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **breaking:** Castrum renderer v2 (#343)
 
 ### Changed
+- Implment breadcrumb error chains via new errs package (#367)
 - Read WorldTransform for world-space queries (#365)
 - Replace Transform with Transformation in rendering logic and tests (#364)
 - Refactor error messages to new standard format (#363)
