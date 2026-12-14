@@ -15,6 +15,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/sprite"
 	"github.com/Leonard-Atorough/castrum/text"
+	"github.com/Leonard-Atorough/castrum/visual"
 	"github.com/hajimehoshi/ebiten/v2"
 	"golang.org/x/image/font/gofont/goregular"
 )
@@ -34,11 +35,13 @@ func TestRunnerEngineDraw(t *testing.T) {
 		sprite.Sprite{Asset: "sprites.json", Region: "player"},
 		text.Text{Font: "fonts/go.ttf", Content: "score\nready", Size: 16},
 		text.Text{Font: "fonts/go.ttf", Content: "hello world", Size: 16, TextLayout: text.TextLayout{Wrap: text.WrapWord, MaxWidth: 1}},
-		primitive.Rectangle{Size: geom.Vector2{X: 10, Y: 20}},
+		primitive.Rectangle{Size: geom.Vector2{X: 10, Y: 20}, Style: sprite.Style{Blend: visual.BlendScreen}},
 		primitive.Rectangle{Size: geom.Vector2{X: 10, Y: 20}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
 		primitive.Ellipse{Radii: geom.Vector2{X: 15, Y: 5}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
 		primitive.Ellipse{Radii: geom.Vector2{X: 15, Y: 5}},
-		primitive.Line{To: geom.Vector2{X: 30}, Style: sprite.Style{Outline: true, StrokeWidth: 2}},
+		primitive.Line{To: geom.Vector2{X: 30}, Style: sprite.Style{
+			Outline: true, StrokeWidth: 2, Blend: visual.BlendAdditive,
+		}},
 	} {
 		if _, err := g.World().NewEntity(visual, core.Transform{Rotation: math.Pi / 4}); err != nil {
 			t.Fatal(err)
@@ -181,5 +184,38 @@ func TestShapeScreenPathEllipseCurve(t *testing.T) {
 
 	if len(vertices) < 4 || !foundDiagonal {
 		t.Fatal("ellipse has too few boundary points or no diagonal point")
+	}
+}
+
+func TestMapBlend(t *testing.T) {
+	tests := []struct {
+		name  string
+		input visual.Blend
+		want  ebiten.Blend
+	}{
+		{"normal", visual.BlendNormal, ebiten.BlendSourceOver},
+		{"additive", visual.BlendAdditive, ebiten.BlendLighter},
+		{"screen", visual.BlendScreen, ebiten.Blend{
+			BlendFactorSourceRGB:        ebiten.BlendFactorOne,
+			BlendFactorSourceAlpha:      ebiten.BlendFactorOne,
+			BlendFactorDestinationRGB:   ebiten.BlendFactorOneMinusSourceColor,
+			BlendFactorDestinationAlpha: ebiten.BlendFactorOneMinusSourceAlpha,
+			BlendOperationRGB:           ebiten.BlendOperationAdd,
+			BlendOperationAlpha:         ebiten.BlendOperationAdd,
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := mapBlend(tc.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("mapBlend(%v) = %+v, want %+v", tc.input, got, tc.want)
+			}
+		})
+	}
+	if _, err := mapBlend(visual.Blend(99)); err == nil {
+		t.Fatal("invalid blend mode accepted")
 	}
 }

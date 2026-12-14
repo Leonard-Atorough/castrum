@@ -7,6 +7,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/text"
+	"github.com/Leonard-Atorough/castrum/visual"
 )
 
 // TextureItem describes a texture or sheet region to draw.
@@ -25,6 +26,10 @@ type TextureItem struct {
 	FlipH bool
 	// FlipV mirrors the texture vertically.
 	FlipV bool
+	// Blend specifies the blending mode for the texture.
+	Blend visual.Blend
+	// Filter specifies the texture filtering mode.
+	Filter visual.Filter
 }
 
 // TextItem describes measured text to draw.
@@ -42,6 +47,8 @@ type TextItem struct {
 	// Bounds is the anchor-relative logical layout box before scaling; glyph
 	// ink may extend beyond it.
 	Bounds geom.Rect
+	// Blend specifies the blending mode for the text.
+	Blend visual.Blend
 }
 
 // ShapeStyle describes a shape's color and stroke.
@@ -52,6 +59,8 @@ type ShapeStyle struct {
 	Outline bool
 	// StrokeWidth is the line or outline width in world units.
 	StrokeWidth float64
+	// Blend specifies the blending mode for the shape.
+	Blend visual.Blend
 }
 
 // RectangleItem describes a rectangle to draw.

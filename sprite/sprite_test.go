@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/visual"
 )
 
 func newSpriteWorld(t *testing.T) *core.World {
@@ -60,7 +61,9 @@ func TestWire(t *testing.T) {
 		}{
 			"texture": {Sprite{Asset: "tex.png"}, `{"asset":"tex.png","style":{}}`},
 			"sheet":   {Sprite{Asset: "sprites.json", Region: "player"}, `{"asset":"sprites.json","region":"player","style":{}}`},
-			"styled":  {Sprite{Asset: "sprites.json", Region: "player", Style: Style{Layer: 3}}, ""},
+			"styled": {Sprite{Asset: "sprites.json", Region: "player", Style: Style{
+				Layer: 3, Blend: visual.BlendScreen, Filter: visual.FilterLinear,
+			}}, ""},
 		} {
 			data, err := json.Marshal(tc.value)
 			if err != nil {
@@ -121,5 +124,6 @@ func sameStyle(a, b Style) bool {
 	}
 	return a.Outline == b.Outline && a.StrokeWidth == b.StrokeWidth &&
 		a.Layer == b.Layer && a.SortOrder == b.SortOrder &&
-		a.Hidden == b.Hidden && a.FlipH == b.FlipH && a.FlipV == b.FlipV
+		a.Hidden == b.Hidden && a.FlipH == b.FlipH && a.FlipV == b.FlipV &&
+		a.Blend == b.Blend && a.Filter == b.Filter
 }
