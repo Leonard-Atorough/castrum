@@ -10,7 +10,7 @@ We'll pick up where [Creating your first ECS](../../getting%20started/creating-y
 
 We could check for the spacebar directly, but the square doesn't really care which key we press. All it needs to know is when to change its style. In Castrum we can give that instruction a name, called an _action_, and choose which key triggers it.
 
-Add `"github.com/Leonard-Atorough/castrum/input"` and `"github.com/Leonard-Atorough/castrum/primitive"` to the imports, then declare our action outside `main`:
+Add `"github.com/Leonard-Atorough/castrum/input"` to the imports, then declare our action outside `main`:
 
 ```go
 const toggleStyle input.Action = "toggle_style"
@@ -36,7 +36,7 @@ Our rotation system can carry on as before. We'll add a second system that chang
 In `main`, just after registering the rotation system, add the following frame system:
 
 ```go
-if err := g.AddSystem(core.PhaseFrame, "toggle box style", func(ctx *core.Context) error {
+g.Schedule().Frame.Prepare.System("toggle box style", func(ctx *core.Context) error {
 	actions := ctx.World.MustResource[input.Actions]()
 	if !actions.JustPressed(toggleStyle) {
 		return nil
@@ -50,14 +50,12 @@ if err := g.AddSystem(core.PhaseFrame, "toggle box style", func(ctx *core.Contex
 			p.Style.Color = &color.RGBA{G: 255, A: 255}
 		}
 	})
-}); err != nil {
-	panic(err)
-}
+}).After(input.FrameSystemName)
 ```
 
 Run `go run .` again, focus the game window, and hold down Space. The square should turn into a blue outline and keep spinning. Let go and it stays outlined. Give Space another tap and you're back to the solid green square.
 
-That's why we used `JustPressed`: our system runs every frame, but we only want to change the square on the frame the press begins. With `Held`, even a short press could flip the style several times before you lift your finger.
+`.After(input.FrameSystemName)` makes the system read actions after the engine updates them in `Frame.Prepare`. `JustPressed` changes the square only on the frame the press begins. With `Held`, even a short press could flip the style several times before you lift your finger.
 
 ## Try a different key
 
