@@ -211,6 +211,23 @@ func TestTypedQueryMarkChangedStampsAllRowTypes(t *testing.T) {
 	}
 }
 
+func TestTypedQueryMarkChangedTStampsOnlyT(t *testing.T) {
+	w := NewWorld()
+	e := mustQueryEntity(t, w, trackHealth{Amount: 1}, trackMana{Amount: 2})
+	w.AdvanceTick()
+	for _, row := range NewQuery2[trackHealth, trackMana](w).Execute() {
+		row.MarkChangedT[trackHealth]()
+	}
+	_, hChanged, _ := e.ChangedOn[trackHealth](w)
+	_, mChanged, _ := e.ChangedOn[trackMana](w)
+	if hChanged != w.Tick() {
+		t.Fatalf("trackHealth changed tick = %d, want %d", hChanged, w.Tick())
+	}
+	if mChanged == w.Tick() {
+		t.Fatalf("trackMana changed tick = %d, want untouched (MarkChangedT stamps only T)", mChanged)
+	}
+}
+
 func countRows(q *Query2[trackHealth, trackMana]) int {
 	n := 0
 	for range q.Execute() {
