@@ -2,10 +2,10 @@ package audio
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
@@ -115,14 +115,14 @@ func (s *system) Update(ctx *core.Context) error {
 
 	mixer, err := ctx.World.Resource[*Mixer]()
 	if err != nil {
-		return fmt.Errorf("castrum: audio: system.Update: resolve *Mixer: %w", err)
+		return errs.Wrapf("audio", "system.Update", err, "resolve *Mixer")
 	}
 	if mixer == nil {
-		return fmt.Errorf("castrum: audio: system.Update: *Mixer resource not found")
+		return errs.Newf("audio", "system.Update", "*Mixer resource not found")
 	}
 
 	if err := mixer.update(ctx.DeltaTime); err != nil {
-		return fmt.Errorf("castrum: audio: system.Update: advance mixer: %w", err)
+		return errs.Wrapf("audio", "system.Update", err, "advance mixer")
 	}
 
 	if s.controller == nil {
@@ -140,7 +140,7 @@ func (s *system) Update(ctx *core.Context) error {
 	if s.hub == nil {
 		resolved, err := ctx.World.Resource[*signal.Hub]()
 		if err != nil {
-			return fmt.Errorf("castrum: audio: system.Update: resolve signal hub: %w; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New", err)
+			return errs.Wrapf("audio", "system.Update", err, "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 		}
 		s.hub = resolved
 	}
@@ -149,10 +149,10 @@ func (s *system) Update(ctx *core.Context) error {
 	for e, row := range s.players.Execute() {
 		p := row.A
 		if err := p.Settings.Validate(); err != nil {
-			return fmt.Errorf("castrum: audio: system.Update: entity %d: %w", e.ID(), err)
+			return errs.Wrapf("audio", "system.Update", err, "entity %d", e.ID())
 		}
 		if p.Index < 0 || p.Index >= p.Source.Len() {
-			return fmt.Errorf("castrum: audio: system.Update: entity %d: track index %d out of range for %d tracks", e.ID(), p.Index, p.Source.Len())
+			return errs.Newf("audio", "system.Update", "entity %d: track index %d out of range for %d tracks", e.ID(), p.Index, p.Source.Len())
 		}
 		audio := p.Source.At(p.Index)
 
@@ -168,14 +168,14 @@ func (s *system) Update(ctx *core.Context) error {
 			want.Playing = false
 			want.Restart = false
 			if _, err := s.controller.Sync(e.ID(), audio, want); err != nil {
-				return fmt.Errorf("castrum: audio: system.Update: entity %d: %w", e.ID(), err)
+				return errs.Wrapf("audio", "system.Update", err, "entity %d", e.ID())
 			}
 			continue
 		}
 		want.Restart = restart
 		live, err := s.controller.Sync(e.ID(), audio, want)
 		if err != nil {
-			return fmt.Errorf("castrum: audio: system.Update: entity %d: %w", e.ID(), err)
+			return errs.Wrapf("audio", "system.Update", err, "entity %d", e.ID())
 		}
 
 		if restart {
@@ -204,12 +204,12 @@ func (s *system) Update(ctx *core.Context) error {
 	}
 	for _, entity := range done {
 		if err := ctx.World.DestroyEntity(entity); err != nil {
-			return fmt.Errorf("castrum: audio: system.Update: destroy one-shot: %w", err)
+			return errs.Wrapf("audio", "system.Update", err, "destroy one-shot")
 		}
 	}
 
 	if err := s.controller.Sweep(); err != nil {
-		return errors.Join(spatialErr, fmt.Errorf("castrum: audio: system.Update: sweep: %w", err))
+		return errors.Join(spatialErr, errs.Wrapf("audio", "system.Update", err, "sweep"))
 	}
 	return spatialErr
 }

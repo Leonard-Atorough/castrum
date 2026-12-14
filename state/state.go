@@ -4,11 +4,11 @@ package state
 
 import (
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
@@ -124,7 +124,7 @@ func (m *Machine[S]) Request(next S) error {
 		if m.pending == next {
 			return nil
 		}
-		return fmt.Errorf("castrum: state: Machine.Request: %w: pending %v, requested %v", ErrTransitionPending, m.pending, next)
+		return errs.Wrapf("state", "Machine.Request", ErrTransitionPending, "pending %v, requested %v", m.pending, next)
 	}
 	m.pending = next
 	m.hasPending = true
@@ -141,7 +141,7 @@ func (m *Machine[S]) Restart() error {
 		if m.pending == m.current {
 			return nil
 		}
-		return fmt.Errorf("castrum: state: Machine.Restart: %w: pending %v", ErrTransitionPending, m.pending)
+		return errs.Wrapf("state", "Machine.Restart", ErrTransitionPending, "pending %v", m.pending)
 	}
 	m.pending = m.current
 	m.hasPending = true
@@ -179,10 +179,10 @@ func (m *Machine[S]) apply(ctx *core.Context, hub *signal.Hub) error {
 func runHooks[S comparable](action string, value S, hooks []core.SystemFunc, ctx *core.Context) error {
 	for _, hook := range hooks {
 		if hook == nil {
-			return fmt.Errorf("castrum: state: runHooks: %s hook for %v: hook must not be nil", action, value)
+			return errs.Newf("state", "runHooks", "%s hook for %v: hook must not be nil", action, value)
 		}
 		if err := hook(ctx); err != nil {
-			return fmt.Errorf("castrum: state: runHooks: %s hook for %v: %w", action, value, err)
+			return errs.Wrapf("state", "runHooks", err, "%s hook for %v", action, value)
 		}
 	}
 	return nil
@@ -216,18 +216,18 @@ func NewSystem[S comparable](machine *Machine[S]) core.SystemFunc {
 	var hub *signal.Hub
 	return func(ctx *core.Context) error {
 		if machine == nil {
-			return errors.New("castrum: state: NewSystem: machine must not be nil")
+			return errs.Newf("state", "NewSystem", "machine must not be nil")
 		}
 		if hub == nil {
 			if ctx == nil || ctx.World == nil {
-				return errors.New("castrum: state: NewSystem: resolve signal hub: context and world must not be nil")
+				return errs.Newf("state", "NewSystem", "resolve signal hub: context and world must not be nil")
 			}
 			resolved, err := ctx.World.Resource[*signal.Hub]()
 			if err != nil {
-				return fmt.Errorf("castrum: state: NewSystem: resolve signal hub: %w; provide *signal.Hub to the world through World.Provide, or construct the game with castrum.New", err)
+				return errs.Wrapf("state", "NewSystem", err, "resolve signal hub; provide *signal.Hub to the world through World.Provide, or construct the game with castrum.New")
 			}
 			if resolved == nil {
-				return errors.New("castrum: state: NewSystem: resolve signal hub: provided *signal.Hub must not be nil")
+				return errs.Newf("state", "NewSystem", "resolve signal hub: provided *signal.Hub must not be nil")
 			}
 			hub = resolved
 		}

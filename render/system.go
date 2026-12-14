@@ -1,10 +1,10 @@
 package render
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
@@ -48,7 +48,7 @@ func CameraFollowSystem(ctx *core.Context) error {
 		}
 		transform.Position = position
 		if err := e.SetComponent(world, *transform); err != nil {
-			return fmt.Errorf("castrum: render: CameraFollowSystem: camera follow: entity %d: store transform: %w", e.ID(), err)
+			return errs.Wrapf("render", "CameraFollowSystem", err, "camera follow: entity %d: store transform", e.ID())
 		}
 	}
 	return nil

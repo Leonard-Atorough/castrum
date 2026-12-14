@@ -2,11 +2,11 @@ package text
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 // TextLayoutSystem maintains [ComputedText] for entities with [Text] and
@@ -22,7 +22,7 @@ func TextLayoutSystem(ctx *core.Context) error {
 	world := ctx.World
 	loader, err := world.Resource[*asset.Loader]()
 	if err != nil {
-		return fmt.Errorf("castrum: text: TextLayoutSystem: layout: resolve asset loader: %w", err)
+		return errs.Wrapf("text", "TextLayoutSystem", err, "layout: resolve asset loader")
 	}
 	epoch := loader.Epoch()
 
@@ -31,12 +31,12 @@ func TextLayoutSystem(ctx *core.Context) error {
 		computed ComputedText
 	}
 	var updates []update
-	var errs []error
+	var errList []error
 	for entity, row := range core.NewQuery2[Text, ComputedText](world).Execute() {
 		computed, changed, err := reconcileText(entity, *row.A, row.B, loader, epoch)
 		if err != nil {
 			*row.B = ComputedText{}
-			errs = append(errs, err)
+			errList = append(errList, err)
 		} else if changed {
 			*row.B = computed
 		}
@@ -44,7 +44,7 @@ func TextLayoutSystem(ctx *core.Context) error {
 	for entity, row := range core.NewQuery1[Text](world).Exclude[ComputedText]().Execute() {
 		computed, _, err := reconcileText(entity, *row.A, nil, loader, epoch)
 		if err != nil {
-			errs = append(errs, err)
+			errList = append(errList, err)
 		} else if computed.valid {
 			updates = append(updates, update{entity: entity, computed: computed})
 		}
@@ -69,20 +69,20 @@ func TextLayoutSystem(ctx *core.Context) error {
 			continue
 		}
 		if err := item.entity.AddComponent(world, item.computed); err != nil {
-			errs = append(errs, fmt.Errorf("castrum: text: TextLayoutSystem: layout: entity %d: store computed text: %w", item.entity.ID(), err))
+			errList = append(errList, errs.Wrapf("text", "TextLayoutSystem", err, "layout: entity %d: store computed text", item.entity.ID()))
 		}
 	}
 	for _, entity := range orphans {
 		if err := entity.RemoveComponent[ComputedText](world); err != nil {
-			errs = append(errs, fmt.Errorf("castrum: text: TextLayoutSystem: layout: entity %d: remove computed text: %w", entity.ID(), err))
+			errList = append(errList, errs.Wrapf("text", "TextLayoutSystem", err, "layout: entity %d: remove computed text", entity.ID()))
 		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(errList...)
 }
 
 func reconcileText(entity core.Entity, src Text, previous *ComputedText, loader *asset.Loader, epoch uint64) (ComputedText, bool, error) {
 	if err := src.Validate(); err != nil {
-		return ComputedText{}, false, fmt.Errorf("castrum: text: reconcileText: layout: entity %d: %w", entity.ID(), err)
+		return ComputedText{}, false, errs.Wrapf("text", "reconcileText", err, "layout: entity %d", entity.ID())
 	}
 
 	inputs := layoutInputs{}
@@ -110,7 +110,7 @@ func reconcileText(entity core.Entity, src Text, previous *ComputedText, loader 
 		}
 		computed, err = ComputeText(&font, src)
 		if err != nil {
-			return ComputedText{}, false, fmt.Errorf("castrum: text: reconcileText: layout: entity %d: compute text: %w", entity.ID(), err)
+			return ComputedText{}, false, errs.Wrapf("text", "reconcileText", err, "layout: entity %d: compute text", entity.ID())
 		}
 	}
 	computed.inputs = inputs

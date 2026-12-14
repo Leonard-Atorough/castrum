@@ -7,11 +7,11 @@ package audio
 
 import (
 	"encoding/json"
-	"fmt"
 	"math"
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
@@ -73,11 +73,11 @@ func (s Source) At(i int) asset.ID { return s.tracks[i] }
 // empty.
 func (s Source) Validate() error {
 	if len(s.tracks) == 0 {
-		return fmt.Errorf("castrum: audio: Source.Validate: source must have at least one track")
+		return errs.Newf("audio", "Source.Validate", "source must have at least one track")
 	}
 	for i, track := range s.tracks {
 		if track == "" {
-			return fmt.Errorf("castrum: audio: Source.Validate: track at index %d is empty", i)
+			return errs.Newf("audio", "Source.Validate", "track at index %d is empty", i)
 		}
 	}
 	return nil
@@ -132,26 +132,26 @@ func DefaultSettings() Settings {
 // Validate reports an error for invalid numeric or enum settings.
 func (s Settings) Validate() error {
 	if math.IsNaN(s.Volume) || s.Volume < 0 || s.Volume > 1 {
-		return fmt.Errorf("castrum: audio: Settings.Validate: settings volume must be finite and in [0, 1], got %v", s.Volume)
+		return errs.Newf("audio", "Settings.Validate", "settings volume must be finite and in [0, 1], got %v", s.Volume)
 	}
 	if math.IsNaN(s.PlaybackMultiplier) || math.IsInf(s.PlaybackMultiplier, 0) || s.PlaybackMultiplier < 0 {
-		return fmt.Errorf("castrum: audio: Settings.Validate: settings playback multiplier must be finite and not negative (0 is the normal rate), got %v", s.PlaybackMultiplier)
+		return errs.Newf("audio", "Settings.Validate", "settings playback multiplier must be finite and not negative (0 is the normal rate), got %v", s.PlaybackMultiplier)
 	}
 	if s.Loop != LoopNone && s.Loop != LoopTrack && s.Loop != LoopAll {
-		return fmt.Errorf("castrum: audio: Settings.Validate: invalid loop mode %d", s.Loop)
+		return errs.Newf("audio", "Settings.Validate", "invalid loop mode %d", s.Loop)
 	}
 	if s.Pause != PauseHolds && s.Pause != PauseContinues {
-		return fmt.Errorf("castrum: audio: Settings.Validate: invalid pause mode %d", s.Pause)
+		return errs.Newf("audio", "Settings.Validate", "invalid pause mode %d", s.Pause)
 	}
 	if s.Load != LoadEager && s.Load != LoadStream {
-		return fmt.Errorf("castrum: audio: Settings.Validate: invalid load mode %d", s.Load)
+		return errs.Newf("audio", "Settings.Validate", "invalid load mode %d", s.Load)
 	}
 	if math.IsNaN(s.Balance) || s.Balance < -1 || s.Balance > 1 {
-		return fmt.Errorf("castrum: audio: Settings.Validate: settings balance must be finite and in [-1, 1], got %v", s.Balance)
+		return errs.Newf("audio", "Settings.Validate", "settings balance must be finite and in [-1, 1], got %v", s.Balance)
 	}
 	if s.Attenuation != "" {
 		if _, ok := geom.EaseByName(s.Attenuation); !ok {
-			return fmt.Errorf("castrum: audio: Settings.Validate: settings attenuation %q is not a registered geom ease", s.Attenuation)
+			return errs.Newf("audio", "Settings.Validate", "settings attenuation %q is not a registered geom ease", s.Attenuation)
 		}
 	}
 	return nil
@@ -211,7 +211,7 @@ func (p Player) Validate() error {
 		return err
 	}
 	if p.Index < 0 || p.Index >= p.Source.Len() {
-		return fmt.Errorf("castrum: audio: Player.Validate: track index %d out of range for %d tracks", p.Index, p.Source.Len())
+		return errs.Newf("audio", "Player.Validate", "track index %d out of range for %d tracks", p.Index, p.Source.Len())
 	}
 	return nil
 }
@@ -286,7 +286,7 @@ type oneshot struct{}
 // playback. Use [OneShotAt] for spatial playback.
 func OneShot(world *core.World, src Source, s Settings) (core.Entity, error) {
 	if s.Spatial {
-		return core.Entity{}, fmt.Errorf("castrum: audio: OneShot: spatial one-shot requires OneShotAt")
+		return core.Entity{}, errs.Newf("audio", "OneShot", "spatial one-shot requires OneShotAt")
 	}
 	return oneShot(world, src, s, geom.Vector2{})
 }
@@ -300,7 +300,7 @@ func OneShotAt(world *core.World, src Source, s Settings, pos geom.Vector2) (cor
 
 func oneShot(world *core.World, src Source, s Settings, pos geom.Vector2) (core.Entity, error) {
 	if s.Loop == LoopTrack || s.Loop == LoopAll {
-		return core.Entity{}, fmt.Errorf("castrum: audio: oneShot: one-shot must not loop")
+		return core.Entity{}, errs.Newf("audio", "oneShot", "one-shot must not loop")
 	}
 	player, err := NewPlayer(src, s)
 	if err != nil {

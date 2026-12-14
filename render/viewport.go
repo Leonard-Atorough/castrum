@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
@@ -65,10 +66,10 @@ func (v Viewport) ToWindow(p geom.Vector2) geom.Vector2 {
 
 func (v Viewport) validate() error {
 	if v.LogicalWidth <= 0 || v.LogicalHeight <= 0 {
-		return fmt.Errorf("castrum: render: Viewport.validate: logical dimensions must be positive")
+		return errs.Newf("render", "Viewport.validate", "logical dimensions must be positive")
 	}
 	if v.WindowWidth <= 0 || v.WindowHeight <= 0 {
-		return fmt.Errorf("castrum: render: Viewport.validate: window dimensions must be positive")
+		return errs.Newf("render", "Viewport.validate", "window dimensions must be positive")
 	}
 	return nil
 }

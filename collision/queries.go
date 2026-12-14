@@ -1,10 +1,10 @@
 package collision
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
@@ -132,7 +132,7 @@ func (q *Queries) candidates(bounds geom.Rect) []core.EntityID {
 
 func (q *Queries) sync(world *core.World, tick uint64) ([]core.EntityID, error) {
 	if q == nil || q.broadphase == nil {
-		return nil, fmt.Errorf("castrum: collision: Queries.sync: invalid Queries resource; provide a value from NewQueries")
+		return nil, errs.Newf("collision", "Queries.sync", "invalid Queries resource; provide a value from NewQueries")
 	}
 	return q.broadphase.Sync(world, tick)
 }

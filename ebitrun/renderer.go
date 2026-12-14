@@ -2,10 +2,10 @@ package ebitrun
 
 import (
 	"errors"
-	"fmt"
 	"image/color"
 	"math"
 
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/render"
 	"github.com/Leonard-Atorough/castrum/visual"
@@ -38,16 +38,16 @@ func newEngineRenderer(textures *TextureProvider, fonts *FontProvider) *EngineRe
 func (r *EngineRenderer) Render(frame *render.Frame, camera render.Camera, target render.Target) error {
 	screen, ok := target.(ScreenTarget)
 	if !ok {
-		return fmt.Errorf("castrum: ebitrun: EngineRenderer.Render: target is %T, want ScreenTarget", target)
+		return errs.Newf("ebitrun", "EngineRenderer.Render", "target is %T, want ScreenTarget", target)
 	}
 
 	view, ok := camera.ViewMatrix()
 	if !ok {
-		return errors.New("castrum: ebitrun: EngineRenderer.Render: without a framed camera")
+		return errs.Newf("ebitrun", "EngineRenderer.Render", "without a framed camera")
 	}
 	zoom, _ := camera.Zoom()
 
-	var errs []error
+	var errList []error
 	for _, key := range frame.Order {
 		var err error
 		switch key.Bucket {
@@ -75,22 +75,22 @@ func (r *EngineRenderer) Render(frame *render.Frame, camera render.Camera, targe
 			err = fillOrStroke(screen.Image, &path, item.Style.Color, true,
 				item.Style.StrokeWidth*zoom, item.Style.Blend)
 		default:
-			err = fmt.Errorf("castrum: ebitrun: EngineRenderer.Render: unknown bucket %d", key.Bucket)
+			err = errs.Newf("ebitrun", "EngineRenderer.Render", "unknown bucket %d", key.Bucket)
 		}
 		if err != nil {
-			errs = append(errs, err)
+			errList = append(errList, err)
 		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(errList...)
 }
 
 func (r *EngineRenderer) drawTexture(target *ebiten.Image, view geom.Transformation2D, item render.TextureItem) error {
 	if math.IsNaN(item.Opacity) || item.Opacity < 0 || item.Opacity > 1 {
-		return fmt.Errorf("castrum: ebitrun: EngineRenderer.drawTexture: render: texture %q opacity %v is outside [0, 1]", item.Texture, item.Opacity)
+		return errs.Newf("ebitrun", "EngineRenderer.drawTexture", "render: texture %q opacity %v is outside [0, 1]", item.Texture, item.Opacity)
 	}
 	blend, err := mapBlend(item.Blend)
 	if err != nil {
-		return fmt.Errorf("castrum: ebitrun: EngineRenderer.drawTexture: render: texture %q blend: %w", item.Texture, err)
+		return errs.Wrapf("ebitrun", "EngineRenderer.drawTexture", err, "render: texture %q blend", item.Texture)
 	}
 	var img *ebiten.Image
 	var w, h float64
@@ -110,7 +110,7 @@ func (r *EngineRenderer) drawTexture(target *ebiten.Image, view geom.Transformat
 		h = float64(item.Rect.Dy())
 	}
 	if img == nil {
-		return fmt.Errorf("castrum: ebitrun: EngineRenderer.drawTexture: render: texture %q unavailable", item.Texture)
+		return errs.Newf("ebitrun", "EngineRenderer.drawTexture", "render: texture %q unavailable", item.Texture)
 	}
 
 	// model: image-local → world. Flips mirror the axes around the center.
@@ -140,7 +140,7 @@ func (r *EngineRenderer) drawText(target *ebiten.Image, view geom.Transformation
 	}
 	blend, err := mapBlend(item.Blend)
 	if err != nil {
-		return fmt.Errorf("castrum: ebitrun: EngineRenderer.drawText: render:blend: %w", err)
+		return errs.Wrapf("ebitrun", "EngineRenderer.drawText", err, "render:blend")
 	}
 
 	model := item.Transformation
@@ -244,6 +244,6 @@ func mapBlend(blend visual.Blend) (ebiten.Blend, error) {
 			BlendOperationAlpha:         ebiten.BlendOperationAdd,
 		}, nil
 	default:
-		return ebiten.Blend{}, fmt.Errorf("castrum: ebitrun: mapBlend: invalid blend mode %d", blend)
+		return ebiten.Blend{}, errs.Newf("ebitrun", "mapBlend", "invalid blend mode %d", blend)
 	}
 }

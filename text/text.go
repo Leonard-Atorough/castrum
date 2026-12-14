@@ -1,12 +1,12 @@
 package text
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/builtin"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/visual"
 )
 
@@ -40,19 +40,19 @@ func (t Text) ResolvedFont() asset.ID {
 // Validate checks the style, layout, size, and text content.
 func (t Text) Validate() error {
 	if err := t.Style.Validate(); err != nil {
-		return fmt.Errorf("castrum: text: Text.Validate: style: %w", err)
+		return errs.Wrapf("text", "Text.Validate", err, "style")
 	}
 	if err := t.TextLayout.Validate(); err != nil {
-		return fmt.Errorf("castrum: text: Text.Validate: textLayout: %w", err)
+		return errs.Wrapf("text", "Text.Validate", err, "textLayout")
 	}
 	if t.Font == "" && t.Content == "" {
 		return nil
 	}
 	if t.Size <= 0 || math.IsNaN(t.Size) || math.IsInf(t.Size, 0) {
-		return fmt.Errorf("castrum: text: Text.Validate: text size must be a positive number of pixels")
+		return errs.Newf("text", "Text.Validate", "text size must be a positive number of pixels")
 	}
 	if strings.Contains(t.Content, "\r") {
-		return fmt.Errorf("castrum: text: Text.Validate: text may not contain carriage returns; use \\n")
+		return errs.Newf("text", "Text.Validate", "text may not contain carriage returns; use \\\\n")
 	}
 	return nil
 }

@@ -3,10 +3,10 @@ package gametime
 import (
 	"container/heap"
 	"errors"
-	"fmt"
 	"math"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 type entry struct {
@@ -78,7 +78,7 @@ func (s *Scheduler) Once(name string, delay uint64, sys core.SystemFunc) error {
 	}
 	now := s.world.Tick()
 	if delay > math.MaxUint64-now {
-		return fmt.Errorf("castrum: gametime: Scheduler.Once: delay too large")
+		return errs.Newf("gametime", "Scheduler.Once", "delay too large")
 	}
 	s.insert(&entry{name: name, dueTick: now + delay, seq: s.nextSeq, action: sys})
 	return nil
@@ -94,12 +94,12 @@ func (s *Scheduler) Every(name string, interval uint64, sys core.SystemFunc) err
 		return err
 	}
 	if interval == 0 {
-		return fmt.Errorf("castrum: gametime: Scheduler.Every: interval must be positive")
+		return errs.Newf("gametime", "Scheduler.Every", "interval must be positive")
 	}
 
 	now := s.world.Tick()
 	if interval > math.MaxUint64-now {
-		return fmt.Errorf("castrum: gametime: Scheduler.Every: interval too large")
+		return errs.Newf("gametime", "Scheduler.Every", "interval too large")
 	}
 	s.insert(&entry{name: name, dueTick: now + interval, seq: s.nextSeq, action: sys, interval: interval})
 	return nil
@@ -114,7 +114,7 @@ func (s *Scheduler) AtTick(name string, tick uint64, sys core.SystemFunc) error 
 	}
 	now := s.world.Tick()
 	if tick < now {
-		return fmt.Errorf("castrum: gametime: Scheduler.AtTick: tick is in the past")
+		return errs.Newf("gametime", "Scheduler.AtTick", "tick is in the past")
 	}
 	s.insert(&entry{name: name, dueTick: tick, seq: s.nextSeq, action: sys})
 	return nil
@@ -124,7 +124,7 @@ func (s *Scheduler) AtTick(name string, tick uint64, sys core.SystemFunc) error 
 func (s *Scheduler) Cancel(name string) error {
 	e, exists := s.byName[name]
 	if !exists {
-		return fmt.Errorf("castrum: gametime: Scheduler.Cancel: scheduler Cancel: unknown entry %q", name)
+		return errs.Newf("gametime", "Scheduler.Cancel", "scheduler Cancel: unknown entry %q", name)
 	}
 
 	for i, entry := range *s.entries {
@@ -148,13 +148,13 @@ func (s *Scheduler) NextDue(name string) (uint64, bool) {
 
 func (s *Scheduler) validate(name string, sys core.SystemFunc, source string) error {
 	if name == "" {
-		return fmt.Errorf("castrum: gametime: Scheduler.validate: %s: name must not be empty", source)
+		return errs.Newf("gametime", "Scheduler.validate", "%s: name must not be empty", source)
 	}
 	if sys == nil {
-		return fmt.Errorf("castrum: gametime: Scheduler.validate: %s: system must not be nil", source)
+		return errs.Newf("gametime", "Scheduler.validate", "%s: system must not be nil", source)
 	}
 	if _, exists := s.byName[name]; exists {
-		return fmt.Errorf("castrum: gametime: Scheduler.validate: %s: duplicate entry name", source)
+		return errs.Newf("gametime", "Scheduler.validate", "%s: duplicate entry name", source)
 	}
 	return nil
 }
@@ -184,14 +184,14 @@ func (s *Scheduler) System() core.SystemFunc {
 		for s.entries.Len() > 0 && (*s.entries)[0].dueTick <= now {
 			due = append(due, heap.Pop(s.entries).(*entry))
 		}
-		var errs []error
+		var errList []error
 		for _, e := range due {
 			if s.byName[e.name] != e {
 				continue
 			}
 			if err := e.action(ctx); err != nil {
 
-				errs = append(errs, fmt.Errorf("castrum: gametime: Scheduler.System: scheduler system: failed to execute entry %q: %w", e.name, err))
+				errList = append(errList, errs.Wrapf("gametime", "Scheduler.System", err, "scheduler system: failed to execute entry %q", e.name))
 				if s.byName[e.name] == e {
 					heap.Push(s.entries, e)
 				}
@@ -215,6 +215,6 @@ func (s *Scheduler) System() core.SystemFunc {
 				}
 			}
 		}
-		return errors.Join(errs...)
+		return errors.Join(errList...)
 	}
 }

@@ -2,10 +2,10 @@ package collision
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
@@ -91,14 +91,14 @@ func (s *system) Update(ctx *core.Context) error {
 	if s.hub == nil {
 		hub, err := ctx.World.Resource[*signal.Hub]()
 		if err != nil {
-			return fmt.Errorf("castrum: collision: system.Update: resolve signal hub: %w; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New", err)
+			return errs.Wrapf("collision", "system.Update", err, "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 		}
 		s.hub = hub
 	}
 	if s.queries == nil {
 		queries, err := ctx.World.Resource[*Queries]()
 		if err != nil {
-			return fmt.Errorf("castrum: collision: system.Update: resolve queries: %w; provide *collision.Queries using collision.NewQueries, or construct the game with castrum.WithCollision", err)
+			return errs.Wrapf("collision", "system.Update", err, "resolve queries; provide *collision.Queries using collision.NewQueries, or construct the game with castrum.WithCollision")
 		}
 		s.queries = queries
 	}
@@ -133,7 +133,7 @@ func (s *system) reconcileContacts(world *core.World) error {
 	}
 	for _, entity := range s.attachEntities {
 		if err := entity.AddComponent(world, Contacts{}); err != nil {
-			return fmt.Errorf("castrum: collision: system.reconcileContacts: attach contacts to entity %d: %w", entity.ID(), err)
+			return errs.Wrapf("collision", "system.reconcileContacts", err, "attach contacts to entity %d", entity.ID())
 		}
 		delete(s.contacts, entity.ID())
 	}
@@ -148,7 +148,7 @@ func (s *system) reconcileContacts(world *core.World) error {
 	{
 		for _, entity := range s.attachEntities {
 			if err := entity.RemoveComponent[Contacts](world); err != nil {
-				return fmt.Errorf("castrum: collision: system.reconcileContacts: detach contacts from entity %d: %w", entity.ID(), err)
+				return errs.Wrapf("collision", "system.reconcileContacts", err, "detach contacts from entity %d", entity.ID())
 			}
 			delete(s.contacts, entity.ID())
 		}
@@ -246,7 +246,7 @@ func (s *system) writeContacts(world *core.World, tick uint64) error {
 			continue
 		}
 		if err := entity.SetComponent(world, Contacts{Current: current, Previous: previous}); err != nil {
-			return fmt.Errorf("castrum: collision: system.writeContacts: write contacts to entity %d: %w", id, err)
+			return errs.Wrapf("collision", "system.writeContacts", err, "write contacts to entity %d", id)
 		}
 		s.emitEdges(id, current, previous, tick)
 		buffers.spare = buffers.previous

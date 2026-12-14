@@ -8,6 +8,7 @@ import (
 	"reflect"
 
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 // FromAespriteJSON creates a sheet from Aseprite JSON Hash frame rectangles.
@@ -97,13 +98,13 @@ type aespriteJSON struct {
 
 func frameRegionsJSON(doc aespriteJSON) (map[string]asset.SheetRegion, error) {
 	regions := make(map[string]asset.SheetRegion)
-	var errs []error
+	var errList []error
 	i := 0
 	for name, frame := range doc.Frames {
 		var err error
 		if err = frame.Frame.validate(); err != nil {
-			err = fmt.Errorf("castrum: spritesheet: frameRegionsJSON: frame %s: %w", name, err)
-			errs = append(errs, err)
+			err = errs.Wrapf("spritesheet", "frameRegionsJSON", err, "frame %s", name)
+			errList = append(errList, err)
 			continue
 		}
 		regions[name] = asset.SheetRegion{
@@ -114,7 +115,7 @@ func frameRegionsJSON(doc aespriteJSON) (map[string]asset.SheetRegion, error) {
 		}
 		i++
 	}
-	return regions, errors.Join(errs...)
+	return regions, errors.Join(errList...)
 }
 
 type aespriteArray struct {
@@ -126,12 +127,12 @@ type aespriteArray struct {
 
 func frameRegionsArray(doc aespriteArray) (map[string]asset.SheetRegion, error) {
 	regions := make(map[string]asset.SheetRegion)
-	var errs []error
+	var errList []error
 	for i, frame := range doc.Frames {
 		var err error
 		if err = frame.Frame.validate(); err != nil {
-			err = fmt.Errorf("castrum: spritesheet: frameRegionsArray: frame %d: %w", i, err)
-			errs = append(errs, err)
+			err = errs.Wrapf("spritesheet", "frameRegionsArray", err, "frame %d", i)
+			errList = append(errList, err)
 			continue
 		}
 		name := frame.Filename
@@ -139,7 +140,7 @@ func frameRegionsArray(doc aespriteArray) (map[string]asset.SheetRegion, error) 
 			name = fmt.Sprintf("%d", i)
 		}
 		if _, exists := regions[name]; exists {
-			errs = append(errs, fmt.Errorf("castrum: spritesheet: frameRegionsArray: frame %d: duplicate region name %q", i, name))
+			errList = append(errList, errs.Newf("spritesheet", "frameRegionsArray", "frame %d: duplicate region name %q", i, name))
 			continue
 		}
 		regions[name] = asset.SheetRegion{
@@ -149,7 +150,7 @@ func frameRegionsArray(doc aespriteArray) (map[string]asset.SheetRegion, error) 
 			H: frame.Frame.H,
 		}
 	}
-	return regions, errors.Join(errs...)
+	return regions, errors.Join(errList...)
 }
 
 type rectJSON struct {
@@ -165,10 +166,10 @@ type rectJSON struct {
 
 func (r rectJSON) validate() error {
 	if r.X < 0 || r.Y < 0 {
-		return fmt.Errorf("castrum: spritesheet: rectJSON.validate: negative coordinates (%d, %d)", r.X, r.Y)
+		return errs.Newf("spritesheet", "rectJSON.validate", "negative coordinates (%d, %d)", r.X, r.Y)
 	}
 	if r.W <= 0 || r.H <= 0 {
-		return fmt.Errorf("castrum: spritesheet: rectJSON.validate: non-positive dimensions (%d, %d)", r.W, r.H)
+		return errs.Newf("spritesheet", "rectJSON.validate", "non-positive dimensions (%d, %d)", r.W, r.H)
 	}
 	return nil
 }
@@ -190,7 +191,7 @@ func decodeAesprite(data io.Reader, doc any) error {
 		if err != nil {
 			return err
 		}
-		return fmt.Errorf("castrum: spritesheet: decodeAesprite: unexpected additional JSON value")
+		return errs.Newf("spritesheet", "decodeAesprite", "unexpected additional JSON value")
 	}
 	return nil
 }
@@ -200,9 +201,9 @@ func wrapDecodeError(err error) error {
 	if errors.As(err, &typeErr) && typeErr.Field == "frames" {
 		switch {
 		case typeErr.Value == "array" && typeErr.Type.Kind() == reflect.Map:
-			return fmt.Errorf("castrum: spritesheet: wrapDecodeError: frames use json-array; use FromAespriteArray or export as json-hash: %w", err)
+			return errs.Wrapf("spritesheet", "wrapDecodeError", err, "frames use json-array; use FromAespriteArray or export as json-hash")
 		case typeErr.Value == "object" && typeErr.Type.Kind() == reflect.Slice:
-			return fmt.Errorf("castrum: spritesheet: wrapDecodeError: frames use json-hash; use FromAespriteJSON or export as json-array: %w", err)
+			return errs.Wrapf("spritesheet", "wrapDecodeError", err, "frames use json-hash; use FromAespriteJSON or export as json-array")
 		}
 	}
 	return err

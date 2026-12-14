@@ -2,6 +2,7 @@ package asset
 
 import (
 	"fmt"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"io"
 	"io/fs"
 	"strings"
@@ -39,7 +40,7 @@ type SaverOptions struct {
 // pointer returns an error.
 func NewSaver(store SaveStore, opts SaverOptions) (*Saver, error) {
 	if store != nil && isNilPointer(store) {
-		return nil, fmt.Errorf("castrum: asset: NewSaver: store cannot be typed nil")
+		return nil, errs.Newf("asset", "NewSaver", "store cannot be typed nil")
 	}
 	codecs := opts.Codecs
 	if codecs == nil {

@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"github.com/Leonard-Atorough/castrum/errs"
 	"reflect"
 )
 
@@ -45,7 +46,7 @@ func (w *World) ProvideEager[T any](ctor func(*World) (T, error)) error {
 func (w *World) provide[T any](ctor func(*World) (T, error), eager bool) error {
 	typ := reflect.TypeFor[T]()
 	if _, exists := w.entries[typ]; exists {
-		return fmt.Errorf("castrum: core: World.provide: resource of type %s is already registered", typ)
+		return errs.Newf("core", "World.provide", "resource of type %s is already registered", typ)
 	}
 
 	w.entries[typ] = &resourceEntry[any]{
@@ -110,7 +111,7 @@ func (w *World) insertResource[T any](value T, protected bool) error {
 		return err
 	}
 	if _, exists := w.entries[typ]; exists {
-		return fmt.Errorf("castrum: core: World.insertResource: resource of type %s is already registered", typ)
+		return errs.Newf("core", "World.insertResource", "resource of type %s is already registered", typ)
 	}
 	w.entries[typ] = &resourceEntry[any]{state: stateResolved, instance: value, protected: protected}
 	return nil
@@ -127,13 +128,13 @@ func (w *World) ReplaceResource[T any](value T) error {
 	}
 	entry, exists := w.entries[typ]
 	if !exists {
-		return fmt.Errorf("castrum: core: World.ReplaceResource: resource of type %s is not registered", typ)
+		return errs.Newf("core", "World.ReplaceResource", "resource of type %s is not registered", typ)
 	}
 	if entry.protected {
-		return fmt.Errorf("castrum: core: World.ReplaceResource: %w: type %s", ErrResourceProtected, typ)
+		return errs.Wrapf("core", "World.ReplaceResource", ErrResourceProtected, "type %s", typ)
 	}
 	if entry.state == stateResolving {
-		return fmt.Errorf("castrum: core: World.ReplaceResource: cannot replace resource of type %s while it is being resolved", typ)
+		return errs.Newf("core", "World.ReplaceResource", "cannot replace resource of type %s while it is being resolved", typ)
 	}
 	w.entries[typ] = &resourceEntry[any]{state: stateResolved, instance: value}
 	return nil
@@ -161,7 +162,7 @@ func (w *World) ResolveEager() error {
 func (w *World) resolve(key reflect.Type) error {
 	entry, exists := w.entries[key]
 	if !exists {
-		return fmt.Errorf("castrum: core: World.resolve: %w: type %s", ErrResourceNotRegistered, key)
+		return errs.Wrapf("core", "World.resolve", ErrResourceNotRegistered, "type %s", key)
 	}
 
 	switch entry.state {
@@ -185,7 +186,7 @@ func (w *World) resolve(key reflect.Type) error {
 		entry.instance = instance
 		entry.state = stateResolved
 	case stateResolving:
-		return fmt.Errorf("castrum: core: World.resolve: circular dependency detected for resource of type %s", key)
+		return errs.Newf("core", "World.resolve", "circular dependency detected for resource of type %s", key)
 	case stateResolved:
 		// already resolved, do nothing
 	}
@@ -195,10 +196,10 @@ func (w *World) resolve(key reflect.Type) error {
 
 func validateResource(typ reflect.Type, value any) error {
 	if value == nil {
-		return fmt.Errorf("castrum: core: validateResource: resource of type %s is nil", typ)
+		return errs.Newf("core", "validateResource", "resource of type %s is nil", typ)
 	}
 	if reflect.ValueOf(value).Kind() == reflect.Pointer && reflect.ValueOf(value).IsNil() {
-		return fmt.Errorf("castrum: core: validateResource: resource of type %s is a nil pointer", typ)
+		return errs.Newf("core", "validateResource", "resource of type %s is a nil pointer", typ)
 	}
 	return validateInstance(typ, value)
 }
@@ -209,7 +210,7 @@ func validateInstance(typ reflect.Type, value any) error {
 	}
 	if v, ok := value.(Validatable); ok {
 		if err := v.Validate(); err != nil {
-			return fmt.Errorf("castrum: core: validateInstance: resource of type %s is invalid: %w", typ, err)
+			return errs.Wrapf("core", "validateInstance", err, "resource of type %s is invalid", typ)
 		}
 	}
 	return nil

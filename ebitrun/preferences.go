@@ -1,8 +1,7 @@
 package ebitrun
 
 import (
-	"fmt"
-
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/settings"
 )
 
@@ -28,7 +27,7 @@ func NewDisplayPreferences() (*settings.Group[DisplayPreferences], error) {
 // Validate reports an error if the window size is not positive.
 func (p DisplayPreferences) Validate() error {
 	if p.Window.Width <= 0 || p.Window.Height <= 0 {
-		return fmt.Errorf("castrum: ebitrun: DisplayPreferences.Validate: window size %dx%d is not positive", p.Window.Width, p.Window.Height)
+		return errs.Newf("ebitrun", "DisplayPreferences.Validate", "window size %dx%d is not positive", p.Window.Width, p.Window.Height)
 	}
 	return nil
 }

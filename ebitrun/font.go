@@ -2,12 +2,12 @@ package ebitrun
 
 import (
 	"bytes"
-	"fmt"
 	"sync"
 
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 // FontProvider caches Ebitengine drawing faces for loaded fonts. The engine
@@ -58,14 +58,14 @@ func (p *FontProvider) Face(font asset.ID, size float64) (*text.GoTextFace, erro
 				if p.loader.Epoch() != epoch {
 					continue
 				}
-				return nil, fmt.Errorf("castrum: ebitrun: FontProvider.Face: font %q: %w", font, err)
+				return nil, errs.Wrapf("ebitrun", "FontProvider.Face", err, "font %q", font)
 			}
 			source, err = text.NewGoTextFaceSource(bytes.NewReader(data.Raw))
 			if err != nil {
 				if p.loader.Epoch() != epoch {
 					continue
 				}
-				return nil, fmt.Errorf("castrum: ebitrun: FontProvider.Face: font %q: %w", font, err)
+				return nil, errs.Wrapf("ebitrun", "FontProvider.Face", err, "font %q", font)
 			}
 		}
 

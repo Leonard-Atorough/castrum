@@ -5,12 +5,12 @@ package builtin
 
 import (
 	"embed"
-	"fmt"
 	"io/fs"
 	"os"
 	"strings"
 
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 //go:embed fonts/GoRegular.ttf
@@ -36,10 +36,10 @@ func WithFilesystem(filesystem fs.FS) fs.FS {
 // [WithFilesystem].
 func Register(loader *asset.Loader) error {
 	if loader == nil {
-		return fmt.Errorf("castrum: builtin: Register: loader cannot be nil")
+		return errs.Newf("builtin", "Register", "loader cannot be nil")
 	}
 	if _, err := loader.Load[asset.FontData](Font); err != nil {
-		return fmt.Errorf("castrum: builtin: Register: register font: %w", err)
+		return errs.Wrapf("builtin", "Register", err, "register font")
 	}
 	return nil
 }

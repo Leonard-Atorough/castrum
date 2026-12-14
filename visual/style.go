@@ -1,9 +1,9 @@
 package visual
 
 import (
-	"fmt"
 	"image/color"
 
+	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
@@ -47,22 +47,22 @@ type Style struct {
 // Blend or Filter is invalid.
 func (st Style) Validate() error {
 	if st.Layer > 31 {
-		return fmt.Errorf("castrum: visual: Style.Validate: layer must be 0-31")
+		return errs.Newf("visual", "Style.Validate", "layer must be 0-31")
 	}
 	if !geom.IsFinite(st.StrokeWidth) {
-		return fmt.Errorf("castrum: visual: Style.Validate: stroke width must be finite")
+		return errs.Newf("visual", "Style.Validate", "stroke width must be finite")
 	}
 	if st.Outline && st.StrokeWidth <= 0 {
-		return fmt.Errorf("castrum: visual: Style.Validate: outline requires a positive stroke width")
+		return errs.Newf("visual", "Style.Validate", "outline requires a positive stroke width")
 	}
 	if st.StrokeWidth < 0 {
-		return fmt.Errorf("castrum: visual: Style.Validate: stroke width must not be negative")
+		return errs.Newf("visual", "Style.Validate", "stroke width must not be negative")
 	}
 	if !st.Blend.IsValid() {
-		return fmt.Errorf("castrum: visual: Style.Validate: invalid blend mode %v", st.Blend)
+		return errs.Newf("visual", "Style.Validate", "invalid blend mode %v", st.Blend)
 	}
 	if !st.Filter.IsValid() {
-		return fmt.Errorf("castrum: visual: Style.Validate: invalid filter mode %v", st.Filter)
+		return errs.Newf("visual", "Style.Validate", "invalid filter mode %v", st.Filter)
 	}
 	return nil
 }
