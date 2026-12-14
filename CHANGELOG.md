@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Introduce visual blending modes and styles (#366)
 - Implement affine represented global transformation component (#359)
 - Add camera follow opt-in setting (#355)
 - **breaking:** Implement v2 scheduler (#354)
