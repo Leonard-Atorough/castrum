@@ -47,27 +47,22 @@ Now we have an entity handle with a component that holds some data. We just need
 
 ## Systems
 
-A system is a function that matches the system function signature. Systems are executed in `Phases`. A `Phase` defines a stage in the engine's execution lifecycle and will be covered in more detail in a future guide.
-
-Define a system by writing a function that conforms to the system function signature. Add the following system to your project:
+A system is a function that takes a `*core.Context` and returns an error. Add this system to your project:
 
 ```go
 func Rotate(ctx *core.Context) error {
-// logic implemented here
-return nil
+    // We'll rotate the box here.
+    return nil
 }
-
 ```
 
-We'll add some logic to this system in the next section. In the meantime, register the system in the game like this:
+Before running the game, choose when the system runs by adding it to a stage of the game's schedule:
 
 ```go
-if err := g.AddSystem(core.PhaseFrame, "box-rotation", Rotate); err != nil {
-    panic(err)
-}
+g.Schedule().Frame.Prepare.Add(Rotate)
 ```
 
-Note the phase. The `PhaseFrame` phase means the system runs at the framerate, not on a fixed tick. When we do something in this phase like rotate the box, we will have to smooth the action out by multiplying by the `DeltaTime`
+`Frame.Prepare` runs once per frame, before any fixed simulation ticks. Frames can have different durations, so we'll multiply the rotation speed by `ctx.DeltaTime.Seconds()` to turn the box at a steady rate.
 
 Now that a system is registered and our entity has a component, we're ready to rotate it. To do this we'll need to learn how to query for entities with specific components and update their data within a system.
 
