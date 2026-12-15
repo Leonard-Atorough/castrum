@@ -11,15 +11,6 @@ import (
 	"strings"
 )
 
-// defaultMainPkg is the game's main package in the starter layout.
-const (
-	defaultMainPkg = "./cmd/game"
-	defaultOut     = "dist/web"
-	defaultTitle   = "Castrum Game"
-	defaultWidth   = 1280
-	defaultHeight  = 720
-)
-
 type webOptions struct {
 	Main   string
 	Out    string
@@ -30,23 +21,50 @@ type webOptions struct {
 
 func cmdBuildWeb(args []string) error {
 	flags := flag.NewFlagSet("build web", flag.ContinueOnError)
-	main := flags.String("main", defaultMainPkg, "game main package to build")
-	out := flags.String("out", defaultOut, "output directory for the web build")
-	title := flags.String("title", defaultTitle, "page title of the generated index.html")
-	width := flags.Int("width", defaultWidth, "canvas width in pixels")
-	height := flags.Int("height", defaultHeight, "canvas height in pixels")
+	main := flags.String("main", "", "game main package (default: castrum.toml [game] main, else ./cmd/game)")
+	out := flags.String("out", "", "output directory (default: dist/web)")
+	title := flags.String("title", "", "page title (default: castrum.toml [game] title, else \"Castrum Game\")")
+	width := flags.Int("width", 0, "canvas width in pixels (default: 1280)")
+	height := flags.Int("height", 0, "canvas height in pixels (default: 720)")
 	flags.Usage = func() {
-		fmt.Fprint(flags.Output(), "Usage: castrum build web [flags]\n\nBuilds the game for the browser as a wasm binary plus an index.html shell.\n\nFlags:\n")
+		fmt.Fprint(flags.Output(), "Usage: castrum build web [flags]\n\nBuilds the game for the browser as a wasm binary plus an index.html shell.\nValues come from castrum.toml when present; flags override it.\n\nFlags:\n")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	o := webOptions{Main: *main, Out: *out, Title: *title, Width: *width, Height: *height}
 	if flags.NArg() != 0 {
 		flags.Usage()
 		return fmt.Errorf("expected no positional arguments")
 	}
+
+	cfg, err := configOrDefault(configPath)
+	if err != nil {
+		return err
+	}
+	o := webOptions{
+		Main:   cfg.Game.Main,
+		Out:    defaultOut,
+		Title:  cfg.Game.Title,
+		Width:  defaultWidth,
+		Height: defaultHeight,
+	}
+	// Apply only the flags the user actually set, so defaults don't clobber
+	// values from castrum.toml.
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "main":
+			o.Main = *main
+		case "out":
+			o.Out = *out
+		case "title":
+			o.Title = *title
+		case "width":
+			o.Width = *width
+		case "height":
+			o.Height = *height
+		}
+	})
 	if o.Width <= 0 || o.Height <= 0 {
 		return fmt.Errorf("canvas size %dx%d is not positive", o.Width, o.Height)
 	}
