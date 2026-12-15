@@ -7,11 +7,8 @@ import "embed"
 // FS holds the starter template files. They live in _template so the go
 // tool ignores the Go sources inside; the all: prefix makes embed include
 // the underscore directory anyway. go.mod and go.sum are deliberately not
-// embedded: the CLI generates go.mod with the caller's module path and the
-// released engine version, and go mod tidy produces go.sum.
-//
-// The template is a copy of templates/starter; sync_test.go fails if the
-// two drift apart.
+// embedded: the CLI generates go.mod with the caller's module path, and
+// go mod tidy produces go.sum and resolves the engine dependency.
 //
 //go:embed all:_template
 var FS embed.FS

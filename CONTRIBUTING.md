@@ -23,12 +23,11 @@ go vet ./...
 go test ./...
 ```
 
-Examples and the starter are separate Go modules, so root-level commands do not check them. To run examples against your checkout, create a local Go workspace from the repository root:
+Examples are separate Go modules, so root-level commands do not check them. To run examples against your checkout, create a local Go workspace from the repository root:
 
 ```sh
 go work init .
 go work use -r ./examples
-go work use ./templates/starter
 ```
 
 If `go.work` already exists, skip `go work init .`. The workspace is ignored by Git; do not commit `go.work` or `go.work.sum`. Run `go test ./...` from an individual example's directory, or `go run .` to try its game. The full example check is `bash ./.github/scripts/check-examples.sh`; it needs Linux windowing dependencies and Xvfb.

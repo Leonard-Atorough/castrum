@@ -46,13 +46,12 @@ jobs:
       - name: Run tests
         run: xvfb-run -a go test -race ./...
 
-      - name: Use checkout for examples and starter
+      - name: Use checkout for examples
         run: |
           go work init .
           go work use -r ./examples
-          go work use ./templates/starter
 
-      - name: Build, vet and test examples and starter
+      - name: Build, vet and test examples
         run: bash ./.github/scripts/check-examples.sh
 
   platform-build:
@@ -71,11 +70,6 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Use checkout for starter module
-        run: |
-          go work init .
-          go work use ./templates/starter
-
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -85,14 +79,6 @@ jobs:
 
       - name: Build Castrum packages
         run: go build ./...
-
-      - name: Test starter module
-        working-directory: templates/starter
-        run: go test ./...
-
-      - name: Vet starter module
-        working-directory: templates/starter
-        run: go vet ./...
 
   release:
     name: Publish Release
@@ -201,7 +187,7 @@ jobs:
         run: |
           git-cliff --latest --skip-tags 'v0\.0\.' > /tmp/preview.md
           cat /tmp/preview.md >> "$GITHUB_STEP_SUMMARY"
-          git diff -- examples templates/starter
+          git diff -- examples
           echo "Dry run complete - no commit, tag or release created."
 
       - name: Commit release metadata, create and push tag
@@ -212,7 +198,7 @@ jobs:
           git config user.name "github-castrum[bot]"
           git config user.email "41898282+github-castrum[bot]@users.noreply.github.com"
           git add CHANGELOG.md
-          find examples templates/starter -name go.mod -print0 | xargs -0 git add --
+          find examples -name go.mod -print0 | xargs -0 git add --
           git commit -m "chore(release): ${{ steps.version.outputs.version }}"
           git tag "${{ steps.version.outputs.version }}"
           git push "https://x-access-token:${APP_TOKEN}@github.com/${{ github.repository }}.git" main --tags
@@ -272,3 +258,15 @@ jobs:
 
       - name: Build, vet and test without checkout replacements
         run: bash ./.github/scripts/check-examples.sh "${VERSION}"
+
+      - name: Smoke-test the castrum CLI against the published module
+        run: |
+          cd cmd/castrum && go build -o /tmp/castrum .
+          /tmp/castrum new /tmp/cli-smoke --module example.com/cli-smoke
+          cd /tmp/cli-smoke
+          go get "github.com/Leonard-Atorough/castrum@${VERSION}"
+          go mod tidy
+          go build ./...
+          go vet ./...
+          grep -q "module example.com/cli-smoke" go.mod
+          grep -q "example.com/cli-smoke/internal/game" cmd/game/main.go

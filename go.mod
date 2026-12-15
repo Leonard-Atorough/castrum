@@ -3,7 +3,6 @@ module github.com/Leonard-Atorough/castrum
 go 1.27.2
 
 require (
-	github.com/BurntSushi/toml v1.6.0
 	github.com/go-text/typesetting v0.3.5
 	github.com/hajimehoshi/ebiten/v2 v2.10.6
 	golang.org/x/image v0.46.0

@@ -5,10 +5,15 @@ Castrum is an ECS framework for building 2D games in Go. Its built on Ebitengine
 ## Documentation
 
 - [Documentation](https://leonard-atorough.github.io/castrum/docs/introduction) - guides for the latest release.
-- [Starter project](templates/starter/README.md) - copyable, asset-free project with a runnable Castrum game.
+- [Command-line tool](cmd/castrum) - scaffold, build and publish games: `go install github.com/Leonard-Atorough/castrum/cmd/castrum@latest` then `castrum new mygame`. See below for the PATH step.
 - [Migration notes](https://leonard-atorough.github.io/castrum/docs/migrations) - upgrade guidance between releases.
 - [Examples](examples/README.md) - standalone example projects for reference.
 - [API reference](https://pkg.go.dev/github.com/Leonard-Atorough/castrum) - browse exported types and methods for this release.
+
+`go install` places the `castrum` binary in Go's bin directory; add it to your `PATH` to run it from anywhere:
+
+- Unix/macOS: `export PATH="$PATH:$(go env GOPATH)/bin"`
+- Windows (PowerShell): `$env:PATH += ";$env:USERPROFILE\go\bin"`
 
 ## Status
 

@@ -85,16 +85,24 @@ jobs:
         run: |
           xvfb-run -a go test -v -race -coverprofile=coverage.out $(go list ./... | grep -vE '/internal/render|/(cmd|examples)(/|$)')
 
-      - name: Use checkout for examples and starter
+      - name: Test and smoke-test the castrum CLI
+        working-directory: cmd/castrum
+        run: |
+          go test ./...
+          go build -o /tmp/castrum .
+          /tmp/castrum new /tmp/cli-smoke --module example.com/cli-smoke
+          test -f /tmp/cli-smoke/cmd/game/main.go
+          test -f /tmp/cli-smoke/castrum.toml
+
+      - name: Use checkout for examples
         run: |
           go work init .
-          go work use ./templates/starter
           go work use -r ./examples
 
       - name: Test shared example assets
         run: go test ./examples/audio
 
-      - name: Build, vet and test examples and starter
+      - name: Build, vet and test examples
         run: bash ./.github/scripts/check-examples.sh
 
       - name: Check coverage threshold
@@ -135,11 +143,6 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Use checkout for starter module
-        run: |
-          go work init .
-          go work use ./templates/starter
-
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -151,11 +154,3 @@ jobs:
 
       - name: Test directory persistence
         run: go test ./asset -run '^TestDirectory' -count=1 -timeout=60s
-
-      - name: Test starter module
-        working-directory: templates/starter
-        run: go test ./...
-
-      - name: Vet starter module
-        working-directory: templates/starter
-        run: go vet ./...
