@@ -23,6 +23,8 @@ func run(args []string) error {
 		return cmdNew(args[1:])
 	case "build":
 		return cmdBuild(args[1:])
+	case "push":
+		return cmdPush(args[1:])
 	case "help", "-h", "--help":
 		printUsage()
 		return nil
@@ -41,6 +43,7 @@ Usage:
 Commands:
   new <directory>   Create a new Castrum game project from the starter template
   build web         Build the game for the browser (wasm + index.html)
+  push web          Push dist/web to itch.io via butler
   help              Show this help
 
 Run "castrum <command> -h" for command-specific flags.
