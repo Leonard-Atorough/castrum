@@ -85,14 +85,22 @@ jobs:
         run: |
           xvfb-run -a go test -v -race -coverprofile=coverage.out $(go list ./... | grep -vE '/internal/render|/(cmd|examples)(/|$)')
 
+      - name: Build engine for wasm
+        run: GOOS=js GOARCH=wasm go build ./...
+
       - name: Test and smoke-test the castrum CLI
         working-directory: cmd/castrum
         run: |
           go test ./...
           go build -o /tmp/castrum .
-          /tmp/castrum new /tmp/cli-smoke --module example.com/cli-smoke
+          /tmp/castrum new --module example.com/cli-smoke /tmp/cli-smoke
           test -f /tmp/cli-smoke/cmd/game/main.go
           test -f /tmp/cli-smoke/castrum.toml
+          cd /tmp/cli-smoke
+          go mod edit -replace github.com/Leonard-Atorough/castrum="${GITHUB_WORKSPACE}"
+          go mod tidy
+          /tmp/castrum build web
+          test "$(head -c 4 dist/web/game.wasm | od -An -tx1 | tr -d ' \n')" = "0061736d"
 
       - name: Use checkout for examples
         run: |

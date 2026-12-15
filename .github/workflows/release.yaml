@@ -262,7 +262,7 @@ jobs:
       - name: Smoke-test the castrum CLI against the published module
         run: |
           cd cmd/castrum && go build -o /tmp/castrum .
-          /tmp/castrum new /tmp/cli-smoke --module example.com/cli-smoke
+          /tmp/castrum new --module example.com/cli-smoke /tmp/cli-smoke
           cd /tmp/cli-smoke
           go get "github.com/Leonard-Atorough/castrum@${VERSION}"
           go mod tidy
@@ -270,3 +270,7 @@ jobs:
           go vet ./...
           grep -q "module example.com/cli-smoke" go.mod
           grep -q "example.com/cli-smoke/internal/game" cmd/game/main.go
+          /tmp/castrum build web
+          test -f dist/web/index.html
+          test -f dist/web/wasm_exec.js
+          test "$(head -c 4 dist/web/game.wasm | od -An -tx1 | tr -d ' \n')" = "0061736d"
