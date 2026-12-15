@@ -9,22 +9,20 @@ import (
 
 func cmdPush(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		fmt.Print("Usage: castrum push <target>\n\nTargets:\n  web   Push dist/web to the itch.io channel from castrum.toml\n")
+		fmt.Print("Usage: castrum push <target>\n\nTargets:\n  web       Push dist/web to the itch.io channel from castrum.toml\n  windows   Push dist/windows (same for linux, macos)\n")
 		if len(args) == 0 {
 			return fmt.Errorf("no push target given")
 		}
 		return nil
 	}
 	switch args[0] {
-	case "web":
-		return pushTarget("web")
+	case "web", "windows", "linux", "macos":
+		return pushTarget(args[0])
 	default:
 		return fmt.Errorf("unknown push target %q", args[0])
 	}
 }
 
-// pushTarget uploads dist/<target> to the itch.io channel configured for
-// target in castrum.toml, using butler.
 func pushTarget(target string) error {
 	cfg, err := loadConfig(configPath)
 	if err != nil {

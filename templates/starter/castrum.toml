@@ -9,4 +9,7 @@ main  = "./cmd/game"
 # project = "my-game"
 #
 # [itch.channels]
-# web = "html5"
+# web     = "html5"
+# windows = "windows"
+# linux   = "linux"
+# macos   = "macos"
