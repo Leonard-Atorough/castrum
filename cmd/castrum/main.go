@@ -21,6 +21,8 @@ func run(args []string) error {
 	switch args[0] {
 	case "new":
 		return cmdNew(args[1:])
+	case "build":
+		return cmdBuild(args[1:])
 	case "help", "-h", "--help":
 		printUsage()
 		return nil
@@ -38,6 +40,7 @@ Usage:
 
 Commands:
   new <directory>   Create a new Castrum game project from the starter template
+  build web         Build the game for the browser (wasm + index.html)
   help              Show this help
 
 Run "castrum <command> -h" for command-specific flags.
