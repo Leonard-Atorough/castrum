@@ -1,0 +1,15 @@
+[game]
+title = "My Game"
+main  = "./cmd/game"
+
+# Publishing on itch.io uses butler. Fill these in and uncomment, then run
+# `castrum push web` to upload dist/web to your itch page.
+# [itch]
+# user    = "your-itch-username"
+# project = "my-game"
+#
+# [itch.channels]
+# web     = "html5"
+# windows = "windows"
+# linux   = "linux"
+# macos   = "macos"

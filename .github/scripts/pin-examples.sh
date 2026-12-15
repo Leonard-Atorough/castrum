@@ -15,4 +15,4 @@ while IFS= read -r -d '' module_file; do
     go mod edit "-require=github.com/Leonard-Atorough/castrum@${version}" \
       "-dropreplace=github.com/Leonard-Atorough/castrum"
   )
-done < <(find examples templates/starter -name go.mod -print0)
+done < <(find examples -name go.mod -print0)

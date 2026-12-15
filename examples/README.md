@@ -8,7 +8,7 @@ Source on `main` follows the engine's development API. Release tags preserve sou
 
 | Project | What it teaches | What to try or observe | Before reading |
 | --- | --- | --- | --- |
-| [Starter](../templates/starter) | Minimal project structure, input bindings, fixed-tick movement, and the runner | Move the blue square with WASD; use this as your project scaffold | Basic Go |
+| Starter (via `castrum new`) | Minimal project structure, input bindings, fixed-tick movement, and the runner | Move the blue square with WASD; use this as your project scaffold | Basic Go |
 | [Your first game](your-first-game) | The capstone tutorial game: movement, aiming, combat, audio, timers, collision, camera, and a state machine with restart | Drive and aim the tank, survive enemy waves; SPACE starts and restarts runs | All getting-started chapters |
 
 The tutorial is a complete game, not the shortest introduction to each API it uses. Use the focused examples below when you only need one feature.
@@ -75,7 +75,6 @@ From the repository root, create a local Go workspace:
 ```sh
 go work init .
 go work use -r ./examples
-go work use ./templates/starter
 ```
 
 If the workspace already exists, skip `init` and run the `use` commands to include new modules. The ignored workspace resolves Castrum to the checkout without changing each module's dependency requirement.
