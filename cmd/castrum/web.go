@@ -11,6 +11,14 @@ import (
 	"strings"
 )
 
+// Web build defaults.
+const (
+	defaultOut    = "dist/web"
+	defaultTitle  = "Castrum Game"
+	defaultWidth  = 1280
+	defaultHeight = 720
+)
+
 type webOptions struct {
 	Main   string
 	Out    string

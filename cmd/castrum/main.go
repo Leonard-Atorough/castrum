@@ -43,7 +43,8 @@ Usage:
 Commands:
   new <directory>   Create a new Castrum game project from the starter template
   build web         Build the game for the browser (wasm + index.html)
-  push web          Push dist/web to itch.io via butler
+  build desktop     Cross-compile for windows, linux and macos
+  push web          Push dist/web to itch.io via butler (also: windows, linux, macos, all)
   help              Show this help
 
 Run "castrum <command> -h" for command-specific flags.
