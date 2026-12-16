@@ -11,7 +11,7 @@ type destroyCommand struct {
 }
 
 func (c destroyCommand) apply(w *World) error {
-	return w.DestroyEntity(c.entity)
+	return w.TryDestroyEntity(c.entity)
 }
 
 type addCommand[T any] struct {
@@ -20,7 +20,7 @@ type addCommand[T any] struct {
 }
 
 func (c addCommand[T]) apply(w *World) error {
-	return c.entity.AddComponent(w, c.value)
+	return c.entity.TryAddComponent(w, c.value)
 }
 
 type removeCommand[T any] struct {
@@ -28,7 +28,7 @@ type removeCommand[T any] struct {
 }
 
 func (c removeCommand[T]) apply(w *World) error {
-	return c.entity.RemoveComponent[T](w)
+	return c.entity.TryRemoveComponent[T](w)
 }
 
 type spawnResult struct {
@@ -42,7 +42,7 @@ type spawnCommand struct {
 }
 
 func (c spawnCommand) apply(w *World) error {
-	entity, err := w.NewEntity(c.components...)
+	entity, err := w.TryNewEntity(c.components...)
 	if err != nil {
 		return err
 	}

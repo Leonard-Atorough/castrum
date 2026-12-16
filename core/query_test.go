@@ -184,9 +184,7 @@ func TestTypedQueryChangedSeesWriteAfterAdvanceTickDuringPass(t *testing.T) {
 	// Stamp a write after the pass tick.
 	for range q.Execute() {
 		w.AdvanceTick()
-		if err := e.SetComponent(w, trackHealth{Amount: 2}); err != nil {
-			t.Fatal(err)
-		}
+		e.SetComponent(w, trackHealth{Amount: 2})
 	}
 	if n := count(); n != 1 {
 		t.Fatalf("pass after mid-pass write matched %d rows, want 1 (stamp at a later tick must not be hidden by the archetype skip)", n)
@@ -251,7 +249,7 @@ func TestTypedQueryWhereStructuralChangePanics(t *testing.T) {
 	mustQueryEntity(t, w, queryPos{X: 1})
 	other := mustQueryEntity(t, w, queryPos{X: 2})
 	q := NewQuery1[queryPos](w).Where(func(ent Entity, p *queryPos) bool {
-		_ = w.DestroyEntity(other)
+		w.DestroyEntity(other)
 		return false
 	})
 	defer func() {
