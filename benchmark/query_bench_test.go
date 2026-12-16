@@ -23,9 +23,7 @@ func BenchmarkQueryPosVel(b *testing.B) {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
-				if _, err := world.NewEntity(benchPos{X: 1, Y: 1}, benchVel{X: 2, Y: 2}); err != nil {
-					b.Fatal(err)
-				}
+				world.NewEntity(benchPos{X: 1, Y: 1}, benchVel{X: 2, Y: 2})
 			}
 			query := core.NewQuery2[benchPos, benchVel](world)
 			for range query.Execute() { // warm-up, excluded from timing
@@ -47,9 +45,7 @@ func BenchmarkQuery1(b *testing.B) {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
-				if _, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 1}}); err != nil {
-					b.Fatal(err)
-				}
+				world.NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 1}})
 			}
 			query := core.NewQuery1[core.Transform](world)
 			for range query.Execute() { // warm-up, excluded from timing
@@ -78,9 +74,7 @@ func BenchmarkQueryWhere(b *testing.B) {
 			components = append(components,
 				primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}})
 		}
-		if _, err := world.NewEntity(components...); err != nil {
-			b.Fatal(err)
-		}
+		world.NewEntity(components...)
 	}
 	query := core.NewQuery3[core.Transform, spr.Sprite, primitive.Ellipse](world).Where(func(_ core.Entity, _ *core.Transform, _ *spr.Sprite, e *primitive.Ellipse) bool {
 		return e.Radii.X > 0
@@ -106,9 +100,7 @@ func BenchmarkQueryWhere(b *testing.B) {
 func BenchmarkQueryConstruct(b *testing.B) {
 	world := core.NewWorld()
 	for range 1000 {
-		if _, err := world.NewEntity(core.Transform{}, spr.Sprite{}); err != nil {
-			b.Fatal(err)
-		}
+		world.NewEntity(core.Transform{}, spr.Sprite{})
 	}
 	b.ReportAllocs()
 
@@ -125,12 +117,10 @@ func BenchmarkTypedQuery2(b *testing.B) {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
-				if _, err := world.NewEntity(
+				world.NewEntity(
 					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
 					primitive.Ellipse{Radii: geom.Vector2{X: 2, Y: 2}},
-				); err != nil {
-					b.Fatal(err)
-				}
+				)
 			}
 			query := core.NewQuery2[core.Transform, primitive.Ellipse](world)
 			for range query.Execute() { // warm-up, excluded from timing
@@ -152,12 +142,10 @@ func BenchmarkTypedQuery2Write(b *testing.B) {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
-				if _, err := world.NewEntity(
+				world.NewEntity(
 					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
 					primitive.Ellipse{Radii: geom.Vector2{X: 2, Y: 2}},
-				); err != nil {
-					b.Fatal(err)
-				}
+				)
 			}
 			query := core.NewQuery2[core.Transform, primitive.Ellipse](world)
 			for range query.Execute() { // warm-up, excluded from timing
@@ -179,13 +167,11 @@ func BenchmarkTypedQuery3(b *testing.B) {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
-				if _, err := world.NewEntity(
+				world.NewEntity(
 					core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
 					primitive.Ellipse{Radii: geom.Vector2{X: 2, Y: 2}},
 					benchTag{},
-				); err != nil {
-					b.Fatal(err)
-				}
+				)
 			}
 			query := core.NewQuery3[core.Transform, primitive.Ellipse, benchTag](world)
 			for range query.Execute() { // warm-up, excluded from timing
@@ -208,9 +194,7 @@ func BenchmarkQueryChanged(b *testing.B) {
 		b.Run(intName(n), func(b *testing.B) {
 			world := core.NewWorld()
 			for range n {
-				if _, err := world.NewEntity(benchTracked{Value: 1}); err != nil {
-					b.Fatal(err)
-				}
+				world.NewEntity(benchTracked{Value: 1})
 			}
 			query := core.NewQuery1[benchTracked](world).Changed()
 			b.ReportAllocs()
@@ -233,11 +217,7 @@ func BenchmarkQueryChangedWithWrite(b *testing.B) {
 			world := core.NewWorld()
 			pool := make([]core.Entity, 0, n)
 			for range n {
-				e, err := world.NewEntity(benchTracked{Value: 1})
-				if err != nil {
-					b.Fatal(err)
-				}
-				pool = append(pool, e)
+				pool = append(pool, world.NewEntity(benchTracked{Value: 1}))
 			}
 			query := core.NewQuery1[benchTracked](world).Changed()
 			for range query.Execute() {
@@ -247,9 +227,7 @@ func BenchmarkQueryChangedWithWrite(b *testing.B) {
 			b.ResetTimer()
 			for i := range b.N {
 				world.AdvanceTick()
-				if err := pool[i%n].SetComponent(world, benchTracked{Value: float64(i)}); err != nil {
-					b.Fatal(err)
-				}
+				pool[i%n].SetComponent(world, benchTracked{Value: float64(i)})
 				for range query.Execute() {
 					sinkI++
 				}

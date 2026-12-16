@@ -117,12 +117,10 @@ func spriteWorld(b *testing.B, n int, shape bool, viewportFraction float64) (*co
 	}); err != nil {
 		b.Fatal(err)
 	}
-	if _, err := world.NewEntity(
+	world.NewEntity(
 		core.Transform{Position: geom.Vector2{X: 640, Y: 360}, Scale: geom.Vector2{X: 1, Y: 1}},
 		render.Camera{Primary: true},
-	); err != nil {
-		b.Fatal(err)
-	}
+	)
 	for i := range n {
 		x := float64(i%64) * 20
 		y := float64(i/64) * 20
@@ -137,12 +135,10 @@ func spriteWorld(b *testing.B, n int, shape bool, viewportFraction float64) (*co
 		} else {
 			drawable = spr.Sprite{Asset: "tex.png", Style: style}
 		}
-		if _, err := world.NewEntity(
+		world.NewEntity(
 			core.Transform{Position: geom.Vector2{X: x, Y: y}},
 			drawable,
-		); err != nil {
-			b.Fatal(err)
-		}
+		)
 	}
 	if !shape {
 		if _, err := loader.Load[asset.TextureData]("tex.png"); err != nil {

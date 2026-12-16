@@ -41,14 +41,10 @@ func colliderWorld(b *testing.B, n int) (*core.World, []core.Entity) {
 		}
 		collider.Layers = layers
 		collider.Mask = mask
-		e, err := world.NewEntity(
+		entities = append(entities, world.NewEntity(
 			core.Transform{Position: geom.Vector2{X: float64(i%64) * 24, Y: float64(i/64) * 24}},
 			collider,
-		)
-		if err != nil {
-			b.Fatal(err)
-		}
-		entities = append(entities, e)
+		))
 	}
 	return world, entities
 }
@@ -79,9 +75,7 @@ func BenchmarkCollisionTickColliderOnly(b *testing.B) {
 		b.Run(intName(n), func(b *testing.B) {
 			world, entities := colliderWorld(b, n)
 			for _, e := range entities {
-				if err := e.RemoveComponent[core.Transform](world); err != nil {
-					b.Fatal(err)
-				}
+				e.RemoveComponent[core.Transform](world)
 			}
 			collisionTicks(b, world, nil, false)
 		})
@@ -104,11 +98,9 @@ func BenchmarkCollisionTickContacts(b *testing.B) {
 		b.Run(intName(n), func(b *testing.B) {
 			world, entities := colliderWorld(b, n)
 			for _, e := range entities {
-				if err := e.Update(world, func(t *core.Transform) {
+				e.Update(world, func(t *core.Transform) {
 					t.Position = t.Position.Mul(0.5)
-				}); err != nil {
-					b.Fatal(err)
-				}
+				})
 			}
 			collisionTicks(b, world, nil, false)
 		})
@@ -143,11 +135,9 @@ func collisionTicks(b *testing.B, world *core.World, moving []core.Entity, detec
 		world.AdvanceTick()
 		ctx.Tick++
 		for _, e := range moving {
-			if err := e.Update(world, func(t *core.Transform) {
+			e.Update(world, func(t *core.Transform) {
 				t.Position.X += 0.5
-			}); err != nil {
-				b.Fatal(err)
-			}
+			})
 		}
 		if detectorOnly {
 			b.StartTimer()

@@ -43,9 +43,7 @@ func BenchmarkAdvanceSimpleSystem(b *testing.B) {
 			g := castrum.New()
 			world := g.World()
 			for range n {
-				if _, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 1}}); err != nil {
-					b.Fatal(err)
-				}
+				world.NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 1}})
 			}
 			var moveQuery *core.Query1[core.Transform]
 			move := func(ctx *core.Context) error {

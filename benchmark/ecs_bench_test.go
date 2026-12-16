@@ -19,9 +19,7 @@ func BenchmarkSpawnEntity(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if _, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 2}}); err != nil {
-			b.Fatal(err)
-		}
+		world.NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 2}})
 	}
 }
 
@@ -32,13 +30,11 @@ func BenchmarkSpawnEntityThreeComponents(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if _, err := world.NewEntity(
+		world.NewEntity(
 			core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
 			primitive.Ellipse{Radii: geom.Vector2{X: 4, Y: 4}},
 			benchTag{},
-		); err != nil {
-			b.Fatal(err)
-		}
+		)
 	}
 }
 
@@ -48,9 +44,7 @@ func BenchmarkSpawnEntitiesBatch(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if _, err := world.NewEntities(100, core.Transform{Position: geom.Vector2{X: 1, Y: 2}}); err != nil {
-			b.Fatal(err)
-		}
+		world.NewEntities(100, core.Transform{Position: geom.Vector2{X: 1, Y: 2}})
 	}
 }
 
@@ -65,11 +59,7 @@ func BenchmarkDestroyEntity(b *testing.B) {
 		pool = pool[:0]
 		next = 0
 		for range cap(pool) {
-			e, err := world.NewEntity(core.Transform{})
-			if err != nil {
-				b.Fatal(err)
-			}
-			pool = append(pool, e)
+			pool = append(pool, world.NewEntity(core.Transform{}))
 		}
 	}
 	refill()
@@ -81,9 +71,7 @@ func BenchmarkDestroyEntity(b *testing.B) {
 			refill()
 			b.StartTimer()
 		}
-		if err := world.DestroyEntity(pool[next]); err != nil {
-			b.Fatal(err)
-		}
+		world.DestroyEntity(pool[next])
 		next++
 	}
 }
@@ -92,11 +80,7 @@ func BenchmarkComponentRead(b *testing.B) {
 	world := core.NewWorld()
 	pool := make([]core.Entity, 0, 10000)
 	for range 10000 {
-		e, err := world.NewEntity(core.Transform{Position: geom.Vector2{X: 3, Y: 4}})
-		if err != nil {
-			b.Fatal(err)
-		}
-		pool = append(pool, e)
+		pool = append(pool, world.NewEntity(core.Transform{Position: geom.Vector2{X: 3, Y: 4}}))
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -109,19 +93,12 @@ func BenchmarkComponentRead(b *testing.B) {
 // BenchmarkComponentAddRemove measures a pair of archetype migrations.
 func BenchmarkComponentAddRemove(b *testing.B) {
 	world := core.NewWorld()
-	e, err := world.NewEntity(core.Transform{})
-	if err != nil {
-		b.Fatal(err)
-	}
+	e := world.NewEntity(core.Transform{})
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if err := e.AddComponent(world, spr.Sprite{}); err != nil {
-			b.Fatal(err)
-		}
-		if err := e.RemoveComponent[spr.Sprite](world); err != nil {
-			b.Fatal(err)
-		}
+		e.AddComponent(world, spr.Sprite{})
+		e.RemoveComponent[spr.Sprite](world)
 	}
 }
 
@@ -137,24 +114,17 @@ func BenchmarkSpawnEntityTrackedComponent(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if _, err := world.NewEntity(benchTracked{Value: 1}); err != nil {
-			b.Fatal(err)
-		}
+		world.NewEntity(benchTracked{Value: 1})
 	}
 }
 
 func BenchmarkComponentSetTracked(b *testing.B) {
 	world := core.NewWorld()
-	e, err := world.NewEntity(benchTracked{})
-	if err != nil {
-		b.Fatal(err)
-	}
+	e := world.NewEntity(benchTracked{})
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if err := e.SetComponent(world, benchTracked{Value: float64(sinkI)}); err != nil {
-			b.Fatal(err)
-		}
+		e.SetComponent(world, benchTracked{Value: float64(sinkI)})
 	}
 }
 
