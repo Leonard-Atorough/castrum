@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Implement command pattern for entity operations (#370)
 - Add castrum CLI for scaffolding, building and publishing games (#369)
 - Introduce visual blending modes and styles (#366)
 - Implement affine represented global transformation component (#359)
