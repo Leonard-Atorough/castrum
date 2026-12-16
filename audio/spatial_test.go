@@ -34,9 +34,7 @@ func TestSpatialPlayback(t *testing.T) {
 			settings := Settings{Volume: 0.8, Bus: "sfx", Spatial: true, Balance: tc.bias, Attenuation: tc.curve}
 			h := newAudioHarness(t)
 			entity := h.spawn(Track("sound.wav"), settings)
-			if err := entity.AddComponent(h.world, core.Transform{Position: tc.position}); err != nil {
-				t.Fatal(err)
-			}
+			entity.AddComponent(h.world, core.Transform{Position: tc.position})
 			*h.listener = Listener{Enabled: true, Mode: FixedPosition, Range: 100}
 			if err := h.mixer.SetMasterVolume(0.5); err != nil {
 				t.Fatal(err)
@@ -60,16 +58,12 @@ func TestSpatialPlayback(t *testing.T) {
 func TestSpatialLiveUpdatesAndPause(t *testing.T) {
 	h := newAudioHarness(t)
 	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Balance: -0.25, Spatial: true})
-	if err := entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}}); err != nil {
-		t.Fatal(err)
-	}
+	entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}})
 	*h.listener = Listener{Enabled: true, Mode: FixedPosition, Range: 100}
 	h.update()
 
 	h.mixer.PauseAll()
-	if err := entity.Update(h.world, func(tr *core.Transform) { tr.Position.X = -50 }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(tr *core.Transform) { tr.Position.X = -50 })
 	h.update()
 	got := h.lastSync(entity.ID()).want
 	if got.Playing || got.Restart || got.Volume != 0.5 || got.Balance != -0.75 {
@@ -82,9 +76,7 @@ func TestSpatialLiveUpdatesAndPause(t *testing.T) {
 	if !got.Playing || got.Restart || got.Volume != 0.75 || got.Balance != -0.5 {
 		t.Fatalf("moved listener = %+v", got)
 	}
-	if err := entity.Update(h.world, func(s *Player) { s.Settings.Attenuation = "easeInQuad" }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(s *Player) { s.Settings.Attenuation = "easeInQuad" })
 	h.update()
 	got = h.lastSync(entity.ID()).want
 	if got.Restart || got.Volume != 0.9375 || got.Balance != -0.5 {
@@ -97,20 +89,14 @@ func TestSpatialLiveUpdatesAndPause(t *testing.T) {
 		t.Fatalf("disabled listener = %+v", got)
 	}
 	h.listener.Enabled = true
-	if err := entity.Update(h.world, func(s *Player) { s.Settings.Spatial = false }); err != nil {
-		t.Fatal(err)
-	}
-	if err := entity.RemoveComponent[core.Transform](h.world); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(s *Player) { s.Settings.Spatial = false })
+	entity.RemoveComponent[core.Transform](h.world)
 	h.update()
 	got = h.lastSync(entity.ID()).want
 	if got.Restart || got.Volume != 1 || got.Balance != -0.25 {
 		t.Fatalf("disabled spatial source = %+v", got)
 	}
-	if err := entity.RemoveComponent[Player](h.world); err != nil {
-		t.Fatal(err)
-	}
+	entity.RemoveComponent[Player](h.world)
 	before := len(h.controller.syncs)
 	h.update()
 	if len(h.controller.syncs) != before || h.controller.sweeps != 7 {
@@ -130,35 +116,26 @@ func TestDisabledListenerDoesNotRequireTransform(t *testing.T) {
 func TestSpatialCameraFollow(t *testing.T) {
 	h := newAudioHarness(t)
 	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
-	if err := entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 100, Y: 150}}); err != nil {
-		t.Fatal(err)
-	}
+	entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 100, Y: 150}})
 	if _, err := render.SpawnEngineCamera(h.world); err != nil {
 		t.Fatal(err)
 	}
-	camera, err := h.world.NewEntity(
+	camera := h.world.NewEntity(
 		render.Camera{Primary: true},
 		core.Transform{Position: geom.Vector2{X: 300, Y: 100}, Rotation: math.Pi / 2},
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
 	*h.listener = Listener{Enabled: true, Range: 100}
 	h.update()
 	// The listener tracks the camera transform, not a bounds-clamped view.
 	// Rotation puts the source 50 units camera-right and 150 forward, past
 	// Range, so only the balance survives.
-	if err := entity.Update(h.world, func(tr *core.Transform) { tr.Position.X = 150 }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(tr *core.Transform) { tr.Position.X = 150 })
 	h.update()
 	got := h.lastSync(entity.ID()).want
 	if got.Volume != 0 || math.Abs(got.Balance-0.5) > 1e-12 || got.Restart {
 		t.Fatalf("camera-follow playback = %+v, want volume 0 and right balance 0.5", got)
 	}
-	if err := camera.Update(h.world, func(tr *core.Transform) { tr.Position.X = 100 }); err != nil {
-		t.Fatal(err)
-	}
+	camera.Update(h.world, func(tr *core.Transform) { tr.Position.X = 100 })
 	h.update()
 	got = h.lastSync(entity.ID()).want
 	if math.Abs(got.Volume-(1-math.Sqrt(0.5))) > 1e-12 || math.Abs(got.Balance-0.5) > 1e-12 {
@@ -172,9 +149,7 @@ func TestSpatialErrorKeepsHealthyPlaysSynced(t *testing.T) {
 	broken := h.spawn(Track("sfx/broken.wav"), Settings{Volume: 1, Spatial: true})
 	healthy := h.spawn(Track("sfx/healthy.wav"), Settings{Volume: 1, Spatial: true})
 	removed := h.spawn(Track("sfx/removed.wav"), DefaultSettings())
-	if err := healthy.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}}); err != nil {
-		t.Fatal(err)
-	}
+	healthy.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}})
 
 	err := h.step()
 	if err == nil || !strings.Contains(err.Error(), "requires a WorldTransform") {
@@ -194,9 +169,7 @@ func TestSpatialErrorKeepsHealthyPlaysSynced(t *testing.T) {
 		t.Fatalf("sweeps = %d, want one after a fully synced pass", h.controller.sweeps)
 	}
 
-	if err := h.world.DestroyEntity(removed); err != nil {
-		t.Fatal(err)
-	}
+	h.world.DestroyEntity(removed)
 	sweepErr := errors.New("sweep failed")
 	h.controller.sweepErr = sweepErr
 	err = h.step()
@@ -207,9 +180,7 @@ func TestSpatialErrorKeepsHealthyPlaysSynced(t *testing.T) {
 		t.Fatal("removed player was synced or error pass did not sweep")
 	}
 	h.controller.sweepErr = nil
-	if err := broken.AddComponent(h.world, core.Transform{}); err != nil {
-		t.Fatal(err)
-	}
+	broken.AddComponent(h.world, core.Transform{})
 	h.update()
 	if got := h.lastSync(healthy.ID()).want; got.Restart {
 		t.Fatalf("healthy playback restarted after recovery: %+v", got)
@@ -226,9 +197,7 @@ func TestSpatialErrorHoldsUntilRecovery(t *testing.T) {
 	h := newAudioHarness(t)
 	*h.listener = Listener{Enabled: true, Mode: FixedPosition, Range: 100}
 	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
-	if err := entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}}); err != nil {
-		t.Fatal(err)
-	}
+	entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}})
 	h.update()
 
 	h.listener.Range = 0
@@ -242,9 +211,7 @@ func TestSpatialErrorHoldsUntilRecovery(t *testing.T) {
 	}
 
 	h.listener.Range = 0
-	if err := entity.Update(h.world, func(p *Player) { p.Restart() }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(p *Player) { p.Restart() })
 	if err := h.step(); err == nil {
 		t.Fatal("Update() = nil, want range error")
 	}
@@ -258,23 +225,22 @@ func TestSpatialErrorHoldsUntilRecovery(t *testing.T) {
 func TestUnknownAttenuationRejected(t *testing.T) {
 	h := newAudioHarness(t)
 	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true, Attenuation: "easeInQuad"})
-	if err := entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}}); err != nil {
-		t.Fatal(err)
-	}
+	entity.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}})
 	*h.listener = Listener{Enabled: true, Mode: FixedPosition, Range: 100}
 	h.update()
 	if got := h.lastSync(entity.ID()).want; !got.Playing || got.Volume != 0.75 {
 		t.Fatalf("registered curve playback = %+v, want attenuation applied", got)
 	}
-	if err := entity.Update(h.world, func(p *Player) { p.Settings.Attenuation = "bogus" }); err == nil || !strings.Contains(err.Error(), "attenuation") {
-		t.Fatalf("Update() = %v, want unknown attenuation error", err)
+	if err := entity.TryUpdate(h.world, func(p *Player) { p.Settings.Attenuation = "bogus" }); err == nil || !strings.Contains(err.Error(), "attenuation") {
+		t.Fatalf("TryUpdate() = %v, want unknown attenuation error", err)
 	}
+	mustPanic(t, "Update", func() {
+		entity.Update(h.world, func(p *Player) { p.Settings.Attenuation = "bogus" })
+	})
 	if got := h.player(entity).Settings.Attenuation; got != "easeInQuad" {
 		t.Fatalf("rejected write changed attenuation to %q", got)
 	}
-	if err := entity.Update(h.world, func(p *Player) { p.Settings.Attenuation = "" }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(p *Player) { p.Settings.Attenuation = "" })
 	h.update()
 	if got := h.lastSync(entity.ID()).want; got.Volume != 0.5 || got.Restart {
 		t.Fatalf("linear default playback = %+v, want linear attenuation without restart", got)
@@ -322,12 +288,8 @@ func TestSpatialErrors(t *testing.T) {
 			*h.listener = *tc.listener
 			entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
 			if tc.transform != nil {
-				if err := entity.AddComponent(h.world, core.Transform{}); err != nil {
-					t.Fatal(err)
-				}
-				if err := entity.SetComponent(h.world, *tc.transform); err != nil {
-					t.Fatal(err)
-				}
+				entity.AddComponent(h.world, core.Transform{})
+				entity.SetComponent(h.world, *tc.transform)
 			}
 			err := h.step()
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

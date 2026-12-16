@@ -10,9 +10,7 @@ import (
 func TestSystemInitialSyncAndSelection(t *testing.T) {
 	h := newAudioHarness(t)
 	entity := h.spawn(Tracks("same", "same"), DefaultSettings())
-	if err := entity.Update(h.world, func(p *Player) { p.Paused = true }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(p *Player) { p.Paused = true })
 	h.update()
 	if got := h.lastSync(entity.ID()); got.source != "same" || !got.want.Restart || got.want.Playing {
 		t.Fatalf("initial paused sync = %+v", got)
@@ -21,9 +19,7 @@ func TestSystemInitialSyncAndSelection(t *testing.T) {
 	if got := h.lastSync(entity.ID()); got.want.Restart || got.want.Playing {
 		t.Fatalf("unchanged paused sync = %+v", got)
 	}
-	if err := entity.Update(h.world, func(p *Player) { p.Next() }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(p *Player) { p.Next() })
 	h.update()
 	if got := h.lastSync(entity.ID()); !got.want.Restart || got.want.Playing {
 		t.Fatalf("same-asset selection = %+v", got)
@@ -125,9 +121,7 @@ func TestSystemCompletionAndRestart(t *testing.T) {
 	if _, ok := reader.Next(); ok {
 		t.Fatal("completed player emitted another signal")
 	}
-	if err := entity.Update(h.world, func(p *Player) { p.Restart() }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(p *Player) { p.Restart() })
 	h.controller.setLive(entity.ID(), true)
 	h.update()
 	if got := h.lastSync(entity.ID()).want; !got.Restart || !got.Playing || h.player(entity).Completed() {
@@ -237,9 +231,7 @@ func TestSystemRetriesFailedSync(t *testing.T) {
 	h := newAudioHarness(t)
 	entity := h.spawn(Track("sound"), DefaultSettings())
 	h.update()
-	if err := entity.Update(h.world, func(p *Player) { p.Restart() }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(p *Player) { p.Restart() })
 	wantErr := errors.New("sync failed")
 	h.controller.err = wantErr
 	if err := h.step(); !errors.Is(err, wantErr) {
@@ -263,9 +255,7 @@ func TestSystemSetSourceContinuesPlayingTrack(t *testing.T) {
 	h := newAudioHarness(t)
 	entity := h.spawn(Tracks("a", "b"), DefaultSettings())
 	h.update()
-	if err := entity.Update(h.world, func(p *Player) { p.SetSource(Tracks("a", "c")) }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(p *Player) { p.SetSource(Tracks("a", "c")) })
 	h.update()
 	if got := h.lastSync(entity.ID()); got.want.Restart || got.source != "a" {
 		t.Fatalf("same leading track = %+v, want continuation without restart", got)
@@ -285,9 +275,7 @@ func TestSystemSetSourceRestartsOnLeadingTrackChange(t *testing.T) {
 	h := newAudioHarness(t)
 	entity := h.spawn(Tracks("a", "b"), DefaultSettings())
 	h.update()
-	if err := entity.Update(h.world, func(p *Player) { p.SetSource(Track("b")) }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(p *Player) { p.SetSource(Track("b")) })
 	h.update()
 	if got := h.lastSync(entity.ID()); !got.want.Restart || got.source != "b" {
 		t.Fatalf("leading track change = %+v, want restart on the new track", got)
@@ -303,9 +291,7 @@ func TestSystemSetSourceRestartsAfterCompletion(t *testing.T) {
 	if !h.player(entity).Completed() {
 		t.Fatal("test setup: player should be completed")
 	}
-	if err := entity.Update(h.world, func(p *Player) { p.SetSource(Track("a")) }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(h.world, func(p *Player) { p.SetSource(Track("a")) })
 	h.controller.setLive(entity.ID(), true)
 	h.update()
 	if got := h.lastSync(entity.ID()); !got.want.Restart || h.player(entity).Completed() {
