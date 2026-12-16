@@ -53,22 +53,53 @@ type Stage struct {
 }
 
 // Run calls this stage's systems sequentially using the most recently composed
-// plan. It checks each system's group immediately before calling it. Run returns
-// an error before composition and stops at the first system error, wrapping it
-// with the stage and system label.
+// plan. It checks each system's group immediately before calling it and flushes
+// their commands at the end of each flight. A system error discards commands
+// queued by that flight; a command error stops the stage and is wrapped with
+// the stage and system label.
 func (s *Stage) Run(ctx *core.Context) error {
 	if s.owner == nil || s.owner.plan == nil {
 		return errs.Newf("schedule", "Stage.Run", "cannot run %s before composition", stageNames[s.id])
 	}
+	type commandBatch struct {
+		label    string
+		commands core.Commands
+	}
+	var batches []commandBatch
+	defer func() {
+		clear(batches)
+		if ctx != nil {
+			ctx.Commands = core.Commands{}
+		}
+	}()
+
 	for _, flight := range s.owner.plan.stages[s.id] {
+		batches = batches[:0]
 		for _, step := range flight {
 			if step.gate != nil && !step.gate.enabled {
 				continue
 			}
+			if ctx != nil {
+				ctx.Commands = core.Commands{}
+			}
 			if err := step.run(ctx); err != nil {
 				return errs.Wrapf("schedule", "Stage.Run", err, "%s system %q", stageNames[s.id], step.label)
 			}
+			if ctx != nil {
+				commands := ctx.Commands
+				ctx.Commands = core.Commands{}
+				if commands.HasPending() {
+					batches = append(batches, commandBatch{label: step.label, commands: commands})
+				}
+			}
 		}
+		for i := range batches {
+			batch := &batches[i]
+			if err := batch.commands.Flush(ctx.World); err != nil {
+				return errs.Wrapf("schedule", "Stage.Run", err, "%s system %q", stageNames[s.id], batch.label)
+			}
+		}
+		clear(batches)
 	}
 	return nil
 }
