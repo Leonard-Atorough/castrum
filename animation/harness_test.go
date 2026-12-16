@@ -26,10 +26,8 @@ func runScenario(t *testing.T, sys core.SystemFunc, sets Sets, anim Animator, dt
 	if err := w.InsertResource(sets); err != nil {
 		t.Fatal(err)
 	}
-	entity, err := w.NewEntity(anim)
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := w.NewEntity(anim)
+
 	hub := w.MustResource[*signal.Hub]()
 	started := hub.NewReader[Started]()
 	completed := hub.NewReader[Completed]()
@@ -38,9 +36,7 @@ func runScenario(t *testing.T, sys core.SystemFunc, sets Sets, anim Animator, dt
 	traces := make([]tickTrace, 0, ticks)
 	for tick := 1; tick <= ticks; tick++ {
 		if mutate != nil {
-			if err := entity.Update(w, func(a *Animator) { mutate(tick, a) }); err != nil {
-				t.Fatal(err)
-			}
+			entity.Update(w, func(a *Animator) { mutate(tick, a) })
 		}
 		ctx.Tick = uint64(tick)
 		if err := sys(ctx); err != nil {

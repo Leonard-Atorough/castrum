@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"image/color"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
@@ -45,12 +46,29 @@ func TestValidate(t *testing.T) {
 
 func TestSpriteValidatedAtWorldBoundary(t *testing.T) {
 	w := newSpriteWorld(t)
-	if _, err := w.NewEntity(Sprite{Region: "player"}); err == nil {
+	if _, err := w.TryNewEntity(Sprite{Region: "player"}); err == nil {
 		t.Fatal("region without asset accepted")
 	}
-	if _, err := w.NewEntity(Sprite{Asset: "../sheets/sprites.json", Region: "player"}); err == nil {
+	if _, err := w.TryNewEntity(Sprite{Asset: "../sheets/sprites.json", Region: "player"}); err == nil {
 		t.Fatal("invalid sheet reference accepted")
 	}
+	mustPanic(t, "NewEntity", func() { w.NewEntity(Sprite{Region: "player"}) })
+	mustPanic(t, "NewEntity", func() { w.NewEntity(Sprite{Asset: "../sheets/sprites.json", Region: "player"}) })
+}
+
+func mustPanic(t *testing.T, call string, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Errorf("%s should panic", call)
+			return
+		}
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, call) {
+			t.Errorf("panic = %v, want a message naming %q", r, call)
+		}
+	}()
+	fn()
 }
 
 func TestWire(t *testing.T) {

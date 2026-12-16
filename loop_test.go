@@ -298,19 +298,17 @@ func TestStartupResolvesEagerBeforeSystems(t *testing.T) {
 
 func TestEngineRegistersPrevTransformCapture(t *testing.T) {
 	g := newTestGame(t)
-	entity, err := g.World().NewEntity(core.Transform{Position: geom.Vector2{X: 7, Y: 7}, Scale: geom.Vector2{X: 1, Y: 1}})
-	if err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
+	entity := g.World().NewEntity(core.Transform{Position: geom.Vector2{X: 7, Y: 7}, Scale: geom.Vector2{X: 1, Y: 1}})
 	prev, ok := entity.Component[core.PrevTransform](g.World())
 	if !ok || prev.Position != (geom.Vector2{X: 7, Y: 7}) {
 		t.Fatalf("spawn prev = %v, ok %v, want the spawn position (7, 7)", prev, ok)
 	}
 
 	g.Schedule().Tick.Prepare.System("move", func(ctx *core.Context) error {
-		return entity.Update(ctx.World, func(transform *core.Transform) {
+		entity.Update(ctx.World, func(transform *core.Transform) {
 			transform.Position = geom.Vector2{X: 9, Y: 9}
 		})
+		return nil
 	})
 	if err := g.Advance(time.Second / 60); err != nil {
 		t.Fatalf("Advance: %v", err)
