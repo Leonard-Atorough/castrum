@@ -277,8 +277,11 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 	}
 
 	machine.OnEnter(modePlaying, func(ctx *core.Context) error {
-		if err := clearField(ctx.World); err != nil {
-			return err
+		for entity := range core.NewQuery1[enemy](ctx.World).Execute() {
+			ctx.Commands.Destroy(entity)
+		}
+		for entity := range core.NewQuery1[bullet](ctx.World).Execute() {
+			ctx.Commands.Destroy(entity)
 		}
 		if err := hull.Update(ctx.World, func(t *core.Transform) {
 			t.Position = SpawnPos
@@ -346,22 +349,6 @@ func controlsSystem(machine *state.Machine[mode]) core.SystemFunc {
 		}
 		return machine.Request(modePlaying)
 	}
-}
-
-func clearField(world *core.World) error {
-	if err := destroyMatching(world, core.NewQuery1[enemy](world)); err != nil {
-		return err
-	}
-	return destroyMatching(world, core.NewQuery1[bullet](world))
-}
-
-// destroyMatching destroys matches after iteration, when structural changes are safe.
-func destroyMatching[A any](world *core.World, q *core.Query1[A]) error {
-	var doomed []core.Entity
-	for ent, _ := range q.Execute() {
-		doomed = append(doomed, ent)
-	}
-	return world.DestroyEntities(doomed)
 }
 
 func moveSystem(machine *state.Machine[mode], hull core.Entity) core.SystemFunc {
@@ -513,7 +500,7 @@ func fireSystem(machine *state.Machine[mode], turret core.Entity) core.SystemFun
 		}
 		transform, _ := turret.Component[core.Transform](ctx.World)
 		tip := transform.Position.Add(geom.Vector2{X: 0, Y: -BarrelLength}.Rotate(transform.Rotation))
-		if _, err := spawnBullet(ctx.World, tip, transform.Rotation); err != nil {
+		if _, err := spawnBullet(&ctx.Commands, tip, transform.Rotation); err != nil {
 			return err
 		}
 		if err := turret.Update(ctx.World, func(t *gametime.Timer) { t.Restart() }); err != nil {
@@ -538,12 +525,12 @@ func newCollider(radius float64, layer int, mask ...int) (collision.Collider, er
 	return collider, err
 }
 
-func spawnBullet(world *core.World, at geom.Vector2, rotation float64) (core.Entity, error) {
+func spawnBullet(commands *core.Commands, at geom.Vector2, rotation float64) (core.SpawnTicket, error) {
 	collider, err := newCollider(BulletRadius, bulletLayer, enemyLayer)
 	if err != nil {
-		return core.Entity{}, err
+		return core.SpawnTicket{}, err
 	}
-	return world.NewEntity(
+	return commands.Spawn(
 		core.Transform{Position: at, Rotation: rotation, Scale: geom.Vector2{X: 1, Y: 1}},
 		primitive.Ellipse{
 			Radii: geom.Vector2{X: BulletRadius, Y: BulletRadius},
@@ -551,7 +538,7 @@ func spawnBullet(world *core.World, at geom.Vector2, rotation float64) (core.Ent
 		},
 		collider,
 		bullet{},
-	)
+	), nil
 }
 
 func moveBulletsSystem(machine *state.Machine[mode], live *core.Query2[core.Transform, bullet]) core.SystemFunc {
@@ -581,7 +568,6 @@ func bulletHitsSystem(machine *state.Machine[mode], live *core.Query2[core.Trans
 		}
 		cameraTransform, _ := camera.Component[core.Transform](ctx.World)
 
-		var dead []core.Entity
 		kills := 0
 		for ent, row := range live.Execute() {
 			contacts, hasContacts := ent.Component[collision.Contacts](ctx.World)
@@ -591,23 +577,20 @@ func bulletHitsSystem(machine *state.Machine[mode], live *core.Query2[core.Trans
 					if _, ok := hit.Other.Component[enemy](ctx.World); !ok {
 						continue
 					}
-					dead = append(dead, hit.Other)
+					ctx.Commands.Destroy(hit.Other)
 					kills++
 					struck = true
 				}
 				if struck {
-					dead = append(dead, ent)
+					ctx.Commands.Destroy(ent)
 				}
 				continue
 			}
 
 			if math.Abs(row.A.Position.X-cameraTransform.Position.X) > half.X+CullMargin ||
 				math.Abs(row.A.Position.Y-cameraTransform.Position.Y) > half.Y+CullMargin {
-				dead = append(dead, ent)
+				ctx.Commands.Destroy(ent)
 			}
-		}
-		if err := ctx.World.DestroyEntities(dead); err != nil {
-			return err
 		}
 		if kills == 0 {
 			return nil
@@ -650,23 +633,23 @@ func spawnSystem(machine *state.Machine[mode], spawner, hull, camera, stats core
 			X: math.Cos(angle) * radius,
 			Y: math.Sin(angle) * radius,
 		})
-		_, err = spawnEnemy(ctx.World, at)
+		_, err = spawnEnemy(&ctx.Commands, at)
 		return err
 	}
 }
 
 // Enemies use one hull; separate turrets require entity hierarchies.
-func spawnEnemy(world *core.World, at geom.Vector2) (core.Entity, error) {
+func spawnEnemy(commands *core.Commands, at geom.Vector2) (core.SpawnTicket, error) {
 	collider, err := newCollider(EnemyRadius, enemyLayer, bulletLayer, playerLayer)
 	if err != nil {
-		return core.Entity{}, err
+		return core.SpawnTicket{}, err
 	}
-	return world.NewEntity(
+	return commands.Spawn(
 		core.Transform{Position: at, Scale: geom.Vector2{X: 1, Y: 1}},
 		sprite.Sprite{Asset: AssetEnemy},
 		collider,
 		enemy{},
-	)
+	), nil
 }
 
 func enemiesSystem(machine *state.Machine[mode], hull core.Entity) core.SystemFunc {
