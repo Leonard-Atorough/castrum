@@ -43,13 +43,11 @@ func run() error {
 	panel := world.MustResource[*debug.Panel]()
 	origin := geom.Vector2{X: -500}
 
-	if _, err := world.NewEntity(
+	world.NewEntity(
 		core.Transform{Position: origin},
 		primitive.Ellipse{Radii: geom.Vector2{X: 9, Y: 9},
 			Style: sprite.Style{Color: markerColor}},
-	); err != nil {
-		return err
-	}
+	)
 
 	if err := addCircleTarget(world, geom.Vector2{X: -180, Y: -120}, 42, 0, circleColor); err != nil {
 		return err
@@ -72,14 +70,11 @@ func run() error {
 		return err
 	}
 
-	beam, err := world.NewEntity(
+	beam := world.NewEntity(
 		core.Transform{Position: origin},
 		primitive.Line{To: geom.Vector2{X: 1},
 			Style: sprite.Style{StrokeWidth: 3, Color: missColor}},
 	)
-	if err != nil {
-		return err
-	}
 	panel.Status("aim", "Move the cursor to raycast from the yellow marker.")
 
 	camera := g.MainCamera()
@@ -111,8 +106,9 @@ func run() error {
 		} else {
 			panel.Status("hit", "No hit.")
 		}
-		return beam.SetComponent(ctx.World, primitive.Line{To: lineEnd,
+		beam.SetComponent(ctx.World, primitive.Line{To: lineEnd,
 			Style: sprite.Style{StrokeWidth: 3, Color: lineColor}})
+		return nil
 	})
 
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
@@ -159,15 +155,15 @@ func addTarget(
 	drawable any,
 	layer int,
 ) error {
-	var err error
-	collider.Layers, err = collision.Layers(layer)
+	layers, err := collision.Layers(layer)
 	if err != nil {
 		return err
 	}
-	_, err = world.NewEntity(
+	collider.Layers = layers
+	world.NewEntity(
 		core.Transform{Position: position},
 		collider,
 		drawable,
 	)
-	return err
+	return nil
 }

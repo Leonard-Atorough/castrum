@@ -75,46 +75,37 @@ func newGame() (*castrum.Game, *demo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := g.MainCamera().Update(g.World(), func(c *render.Camera) {
+	g.MainCamera().Update(g.World(), func(c *render.Camera) {
 		c.Anchor = geom.Vector2{X: -0.5, Y: -0.5}
-	}); err != nil {
-		return nil, nil, err
-	}
+	})
 
 	start := geom.Vector2{X: 240, Y: 260}
 	end := geom.Vector2{X: 1040, Y: 260}
-	if _, err := g.World().NewEntity(
+	g.World().NewEntity(
 		core.Transform{Position: start},
 		primitive.Line{To: end.Sub(start),
 			Style: sprite.Style{Outline: true, StrokeWidth: 2, Color: &color.RGBA{R: 100, G: 100, B: 100, A: 255}}},
-	); err != nil {
-		return nil, nil, err
-	}
-	d.body, err = g.World().NewEntity(
+	)
+	d.body = g.World().NewEntity(
 		core.Transform{Position: start},
 		primitive.Ellipse{Radii: geom.Vector2{X: 24, Y: 24},
 			Style: sprite.Style{Color: &color.RGBA{R: 100, G: 220, B: 140, A: 255}, Layer: 1}},
 	)
-	if err != nil {
-		return nil, nil, err
-	}
-	d.swatch, err = g.World().NewEntity(
+	d.swatch = g.World().NewEntity(
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: 480}},
 		primitive.Rectangle{Size: geom.Vector2{X: 240, Y: 120},
 			Style: sprite.Style{Color: &color.RGBA{R: 255, G: 180, B: 60, A: 255}}},
 	)
-	if err != nil {
-		return nil, nil, err
-	}
 
 	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		weight, err := d.motion.Update(ctx.DeltaTime)
 		if err != nil {
 			return err
 		}
-		return d.body.Update(ctx.World, func(t *core.Transform) {
+		d.body.Update(ctx.World, func(t *core.Transform) {
 			t.Position = start.Lerp(end, weight)
 		})
+		return nil
 	})
 	g.Schedule().Frame.Prepare.Add(func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
@@ -162,7 +153,7 @@ func newGame() (*castrum.Game, *demo, error) {
 			g.TimeScale(), g.Paused(),
 			d.motion.Progress(), d.motion.IsComplete(),
 			d.tint.Progress(), d.tint.IsComplete()))
-		return d.swatch.Update(ctx.World, func(s *primitive.Rectangle) {
+		d.swatch.Update(ctx.World, func(s *primitive.Rectangle) {
 			s.Style.Color = &color.RGBA{
 				R: uint8(math.Round(geom.Lerp(255, 80, weight))),
 				G: uint8(math.Round(geom.Lerp(180, 160, weight))),
@@ -170,6 +161,7 @@ func newGame() (*castrum.Game, *demo, error) {
 				A: 255,
 			}
 		})
+		return nil
 	})
 	return g, d, nil
 }

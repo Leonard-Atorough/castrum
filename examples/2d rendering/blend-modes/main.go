@@ -36,14 +36,12 @@ func main() {
 
 func newGame() (*castrum.Game, error) {
 	g := castrum.New(castrum.WithTitle("castrum - blend modes"))
-	if err := g.MainCamera().Update(g.World(), func(t *core.Transform) {
+	g.MainCamera().Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return nil, err
-	}
+	})
 
 	spawn := func(component any, position geom.Vector2) error {
-		_, err := g.World().NewEntity(component, core.Transform{Position: position})
+		_, err := g.World().TryNewEntity(component, core.Transform{Position: position})
 		return err
 	}
 

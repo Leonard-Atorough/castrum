@@ -141,13 +141,10 @@ func newGame() (*castrum.Game, error) {
 		return nil, err
 	}
 
-	samurai, err := g.World().NewEntity(
+	samurai := g.World().NewEntity(
 		animator,
 		core.Transform{Scale: geom.Vector2{X: Scale, Y: Scale}},
 	)
-	if err != nil {
-		return nil, err
-	}
 	g.Schedule().Frame.Prepare.Add(playbackSystem(samurai))
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "LEFT/RIGHT: run   SPACE: pause   1: attack   2: hurt   (idle is the default)")
@@ -202,7 +199,7 @@ func playbackSystem(samurai core.Entity) core.SystemFunc {
 		if !pause && next == "" {
 			return nil
 		}
-		return samurai.Update(ctx.World, func(value *animation.Animator) {
+		samurai.Update(ctx.World, func(value *animation.Animator) {
 			if pause {
 				value.Paused = !value.Paused
 			}
@@ -211,5 +208,6 @@ func playbackSystem(samurai core.Entity) core.SystemFunc {
 			}
 			value.Style.FlipH = flip
 		})
+		return nil
 	}
 }

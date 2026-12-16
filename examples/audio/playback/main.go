@@ -33,10 +33,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	musicEntity, err := g.World().NewEntity(music)
-	if err != nil {
-		return err
-	}
+	musicEntity := g.World().NewEntity(music)
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "P: pause/resume   R: restart   UP/DOWN: volume")
 	g.Schedule().Frame.Prepare.Add(controls(musicEntity, panel))
@@ -48,17 +45,15 @@ func controls(music core.Entity, panel *debug.Panel) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		current := ctx.World.MustResource[*input.Snapshot]()
 		if current.KeyPressed(input.KeyP) || current.KeyPressed(input.KeyR) {
-			if err := music.Update(ctx.World, func(p *audio.Player) {
+			music.Update(ctx.World, func(p *audio.Player) {
 				if current.KeyPressed(input.KeyP) {
 					p.Paused = !p.Paused
 				} else {
 					p.Restart()
 				}
-			}); err != nil {
-				return err
-			}
+			})
 		}
-		if err := music.Update(ctx.World, func(p *audio.Player) {
+		music.Update(ctx.World, func(p *audio.Player) {
 			step := volumeSpeed * ctx.DeltaTime.Seconds()
 			if current.KeyHeld(input.KeyArrowUp) {
 				p.Settings.Volume += step
@@ -69,9 +64,7 @@ func controls(music core.Entity, panel *debug.Panel) core.SystemFunc {
 			p.Settings.Volume = min(max(p.Settings.Volume, 0), 1)
 			panel.Status("player", fmt.Sprintf("%s   volume %3.0f%%   paused: %t",
 				p.Current(), p.Settings.Volume*100, p.Paused))
-		}); err != nil {
-			return err
-		}
+		})
 		return nil
 	}
 }

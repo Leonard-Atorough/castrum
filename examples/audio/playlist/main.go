@@ -48,10 +48,7 @@ func newGame() (*castrum.Game, *demonstration, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	entity, err := g.World().NewEntity(player)
-	if err != nil {
-		return nil, nil, err
-	}
+	entity := g.World().NewEntity(player)
 	d := &demonstration{entity: entity}
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "N: next   P: previous   R: repeat   S: swap to the encore set")
@@ -77,7 +74,7 @@ func (d *demonstration) controls(ctx *core.Context) error {
 		!current.KeyPressed(input.KeyR) && !current.KeyPressed(input.KeyS) {
 		return nil
 	}
-	return d.entity.Update(ctx.World, func(p *audio.Player) {
+	d.entity.Update(ctx.World, func(p *audio.Player) {
 		switch {
 		case current.KeyPressed(input.KeyN):
 			p.Next()
@@ -94,6 +91,7 @@ func (d *demonstration) controls(ctx *core.Context) error {
 			p.SetSource(audio.Tracks(p.Current(), audioassets.StageSelect))
 		}
 	})
+	return nil
 }
 
 func (d *demonstration) readout(ctx *core.Context) error {

@@ -54,6 +54,15 @@ const (
 // rotation is measured in radians per fixed tick.
 type rotation float64
 
+// pickupTag marks collectible entities so the pickup system can query them
+// instead of receiving a handle slice.
+type pickupTag struct{}
+
+// gameScore is the shared score, provided as a world resource.
+type gameScore struct {
+	n int
+}
+
 type playerStats struct {
 	maxHealth     int
 	currentHealth int
@@ -103,11 +112,9 @@ func run() error {
 	}
 
 	camera := g.MainCamera()
-	if err := camera.Update(g.World(), func(t *core.Transform) {
+	camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return err
-	}
+	})
 
 	// Collider constructors default to layer 0 and listen to every layer.
 	playerCollider, err := collision.NewCircleCollider(geom.Circle{Radius: playerRadius})
@@ -115,16 +122,13 @@ func run() error {
 		return err
 	}
 	stats := newPlayerStats(maxHealth, moveSpeed)
-	player, err := g.World().NewEntity(
+	player := g.World().NewEntity(
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: 0 + wallThickness*2}},
 		primitive.Ellipse{Radii: geom.Vector2{X: playerRadius, Y: playerRadius},
 			Style: sprite.Style{Color: playerColor}},
 		playerCollider,
 		stats,
 	)
-	if err != nil {
-		return err
-	}
 
 	// These colliders listen for player contacts; walls share a layer and contact each other.
 	for _, wall := range []struct{ position, min, max geom.Vector2 }{
@@ -154,8 +158,7 @@ func run() error {
 	}
 
 	// Pickups use triggers to distinguish their contacts from solid contacts.
-	pickups := make([]core.Entity, pickupCount)
-	for i := range pickups {
+	for range pickupCount {
 		collider, err := collision.NewCircleCollider(geom.Circle{Radius: pickupRadius})
 		if err != nil {
 			return err
@@ -169,18 +172,18 @@ func run() error {
 			return err
 		}
 		collider.Trigger = true
-		pickups[i], err = g.World().NewEntity(
+		g.World().NewEntity(
 			core.Transform{Position: randomPosition()},
 			primitive.Ellipse{Radii: geom.Vector2{X: pickupRadius, Y: pickupRadius},
 				Style: sprite.Style{Color: pickupColor}},
 			collider,
+			pickupTag{},
 		)
-		if err != nil {
-			return err
-		}
 	}
 
-	score := 0
+	if err := g.World().InsertResource(&gameScore{}); err != nil {
+		return err
+	}
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Message("WASD or arrows to move; the bars hit, the pickups heal")
 
@@ -193,9 +196,10 @@ func run() error {
 			X: axisValue(actions.Held("right")) - axisValue(actions.Held("left")),
 			Y: axisValue(actions.Held("down")) - axisValue(actions.Held("up")),
 		}
-		return player.Update(ctx.World, func(t *core.Transform) {
+		player.Update(ctx.World, func(t *core.Transform) {
 			t.Position = t.Position.Add(delta.Mul(step))
 		})
+		return nil
 	})
 
 	// Contacts reflect this tick's movement and collision pass.
@@ -210,12 +214,13 @@ func run() error {
 				}
 			}
 		}
-		return player.SetComponent(ctx.World, primitive.Ellipse{Radii: geom.Vector2{X: playerRadius, Y: playerRadius},
+		player.SetComponent(ctx.World, primitive.Ellipse{Radii: geom.Vector2{X: playerRadius, Y: playerRadius},
 			Style: sprite.Style{Color: tint}})
+		return nil
 	})
 
 	// Apply damage on hazard contact entry, not every overlapping tick.
-	tick.Complete.Add(hazardSystem(player, panel, hazardMask))
+	tick.Complete.Add(hazardSystem(player, hazardMask))
 
 	var spin *core.Query2[core.Transform, rotation]
 	tick.Update.Add(func(ctx *core.Context) error {
@@ -230,7 +235,7 @@ func run() error {
 	})
 
 	// A new trigger contact collects and respawns a pickup.
-	tick.Complete.Add(pickupSystem(player, pickups, &score, panel))
+	tick.Complete.Add(pickupSystem(g.World(), player))
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
 
@@ -238,8 +243,9 @@ func run() error {
 	return nil
 }
 
-func hazardSystem(player core.Entity, panel *debug.Panel, hazardMask uint32) core.SystemFunc {
+func hazardSystem(player core.Entity, hazardMask uint32) core.SystemFunc {
 	return func(ctx *core.Context) error {
+		panel := ctx.World.MustResource[*debug.Panel]()
 		contacts, ok := player.Component[collision.Contacts](ctx.World)
 		if !ok {
 			return nil
@@ -257,22 +263,23 @@ func hazardSystem(player core.Entity, panel *debug.Panel, hazardMask uint32) cor
 		if hits == 0 {
 			return nil
 		}
-		if err := player.Update(ctx.World, func(s *playerStats) {
+		player.Update(ctx.World, func(s *playerStats) {
 			s.currentHealth = max(s.currentHealth-hits*hitHealthLoss, 0)
 			s.currentSpeed = max(s.currentSpeed-hits*hitSpeedLoss, minMoveSpeed)
 			panel.Message(fmt.Sprintf("hazard hit: health %d/%d, speed %d",
 				s.currentHealth, s.maxHealth, s.currentSpeed))
-		}); err != nil {
-			return err
-		}
+		})
 		return nil
 	}
 }
 
-func pickupSystem(player core.Entity, pickups []core.Entity, score *int, panel *debug.Panel) core.SystemFunc {
+func pickupSystem(w *core.World, player core.Entity) core.SystemFunc {
+	pickups := core.NewQuery2[core.Transform, pickupTag](w)
 	return func(ctx *core.Context) error {
-		for _, pickup := range pickups {
-			contacts, ok := pickup.Component[collision.Contacts](ctx.World)
+		panel := ctx.World.MustResource[*debug.Panel]()
+		score := ctx.World.MustResource[*gameScore]()
+		for ent := range pickups.Execute() {
+			contacts, ok := ent.Component[collision.Contacts](ctx.World)
 			if !ok {
 				continue
 			}
@@ -280,17 +287,13 @@ func pickupSystem(player core.Entity, pickups []core.Entity, score *int, panel *
 				if !hit.Trigger {
 					continue
 				}
-				*score++
-				if err := pickup.SetComponent(ctx.World, core.Transform{Position: randomPosition()}); err != nil {
-					return err
-				}
-				if err := player.Update(ctx.World, func(s *playerStats) {
+				score.n++
+				ent.SetComponent(ctx.World, core.Transform{Position: randomPosition()})
+				player.Update(ctx.World, func(s *playerStats) {
 					s.currentHealth = min(s.currentHealth+pickupHeal, s.maxHealth)
 					panel.Message(fmt.Sprintf("pickup: score %d, health %d/%d",
-						*score, s.currentHealth, s.maxHealth))
-				}); err != nil {
-					return err
-				}
+						score.n, s.currentHealth, s.maxHealth))
+				})
 			}
 		}
 		return nil
@@ -315,7 +318,7 @@ func spawnRect(world *core.World, position, min, max geom.Vector2, fill *color.R
 		core.Transform{Position: position},
 		primitive.Rectangle{Size: size, Style: sprite.Style{Color: fill}},
 		collider,
-	}, extra...)...)
+	}, extra...)...), nil
 }
 
 func entered(contacts collision.Contacts) []collision.Contact {

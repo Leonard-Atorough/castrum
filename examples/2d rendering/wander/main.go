@@ -44,22 +44,17 @@ func run() error {
 	}
 
 	camera := g.MainCamera()
-	if err := camera.Update(g.World(), func(t *core.Transform) {
+	camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return err
-	}
+	})
 
-	sprite, err := g.World().NewEntity(
+	sprite := g.World().NewEntity(
 		spr.Sprite{Asset: sheet, Region: region},
 		core.Transform{
 			Position: geom.Vector2{X: screenW / 2, Y: screenH / 2},
 			Scale:    geom.Vector2{X: 4, Y: 4},
 		},
 	)
-	if err != nil {
-		return err
-	}
 
 	// Fixed-tick movement is interpolated by the renderer.
 	g.Schedule().Tick.Update.Add(wanderSystem(sprite, randomPoint))
@@ -73,7 +68,7 @@ func run() error {
 func wanderSystem(sprite core.Entity, nextTarget func() geom.Vector2) core.SystemFunc {
 	target := nextTarget()
 	return func(ctx *core.Context) error {
-		return sprite.Update(ctx.World, func(t *core.Transform) {
+		sprite.Update(ctx.World, func(t *core.Transform) {
 			delta := target.Sub(t.Position)
 			distance := delta.Length()
 			step := speed * ctx.DeltaTime.Seconds()
@@ -84,6 +79,7 @@ func wanderSystem(sprite core.Entity, nextTarget func() geom.Vector2) core.Syste
 				t.Position = t.Position.Add(delta.Mul(step / distance))
 			}
 		})
+		return nil
 	}
 }
 

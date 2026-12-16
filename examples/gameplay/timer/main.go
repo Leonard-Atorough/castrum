@@ -68,11 +68,9 @@ func run() error {
 	groups := g.World().MustResource[*gametime.Groups]()
 
 	camera := g.MainCamera()
-	if err := camera.Update(g.World(), func(t *core.Transform) {
+	camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return err
-	}
+	})
 
 	oneShot, err := spawnBar(g.World(), rowY0, oneShotDuration, false, "")
 	if err != nil {
@@ -90,9 +88,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := held.Update(g.World(), func(t *gametime.Timer) { t.Running = false }); err != nil {
-		return err
-	}
+	held.Update(g.World(), func(t *gametime.Timer) { t.Running = false })
 
 	// Group pauses do not change the timers' Running fields.
 	combat, err := spawnBar(g.World(), rowY0+3*rowDY, combatDuration, true, combatGroup)
@@ -112,16 +108,12 @@ func run() error {
 		actions := ctx.World.MustResource[input.Actions]()
 
 		if actions.Pressed("restart_one_shot") {
-			if err := oneShot.Update(ctx.World, func(t *gametime.Timer) { t.Restart() }); err != nil {
-				return err
-			}
+			oneShot.Update(ctx.World, func(t *gametime.Timer) { t.Restart() })
 			panel.Message("one-shot restarted")
 		}
 
 		if actions.Pressed("start_held") {
-			if err := held.Update(ctx.World, func(t *gametime.Timer) { t.Running = true }); err != nil {
-				return err
-			}
+			held.Update(ctx.World, func(t *gametime.Timer) { t.Running = true })
 			panel.Message("paused timer started")
 		}
 
@@ -142,18 +134,14 @@ func run() error {
 		if oneShotTimer, _ := oneShot.Component[gametime.Timer](ctx.World); oneShotTimer.JustCompleted(ctx.Tick) {
 			panel.Message("one-shot fired")
 		}
-		if err := oneShot.SetComponent(ctx.World, barSprite(oneShotColor)); err != nil {
-			return err
-		}
+		oneShot.SetComponent(ctx.World, barSprite(oneShotColor))
 
 		pulseColor := runningColor
 		if pulseTimer, _ := pulse.Component[gametime.Timer](ctx.World); pulseTimer.JustCompleted(ctx.Tick) {
 			pulseColor = flashColor
 			panel.Message(fmt.Sprintf("repeating pulse completed on tick %d", ctx.Tick))
 		}
-		if err := pulse.SetComponent(ctx.World, barSprite(pulseColor)); err != nil {
-			return err
-		}
+		pulse.SetComponent(ctx.World, barSprite(pulseColor))
 
 		heldColor := pendingColor
 		if heldTimer, _ := held.Component[gametime.Timer](ctx.World); heldTimer.HasCompleted() {
@@ -161,9 +149,7 @@ func run() error {
 		} else if heldTimer.Running {
 			heldColor = runningColor
 		}
-		if err := held.SetComponent(ctx.World, barSprite(heldColor)); err != nil {
-			return err
-		}
+		held.SetComponent(ctx.World, barSprite(heldColor))
 
 		combatColor := runningColor
 		if combatTimer, _ := combat.Component[gametime.Timer](ctx.World); combatTimer.JustCompleted(ctx.Tick) {
@@ -172,15 +158,14 @@ func run() error {
 		} else if groups.Paused(combatGroup) {
 			combatColor = pendingColor
 		}
-		if err := combat.SetComponent(ctx.World, barSprite(combatColor)); err != nil {
-			return err
-		}
+		combat.SetComponent(ctx.World, barSprite(combatColor))
 		uiColor := runningColor
 		if uiTimer, _ := ui.Component[gametime.Timer](ctx.World); uiTimer.JustCompleted(ctx.Tick) {
 			uiColor = flashColor
 			panel.Message(fmt.Sprintf("ui timer completed on tick %d", ctx.Tick))
 		}
-		return ui.SetComponent(ctx.World, barSprite(uiColor))
+		ui.SetComponent(ctx.World, barSprite(uiColor))
+		return nil
 	})
 
 	runner := ebitrun.New(ebitrun.WithDebugOverlay())
@@ -193,7 +178,7 @@ func run() error {
 func spawnBar(world *core.World, y float64, duration time.Duration, repeating bool, group string) (core.Entity, error) {
 	timer := gametime.NewTimer(duration, repeating)
 	timer.Group = group
-	return world.NewEntity(
+	return world.TryNewEntity(
 		core.Transform{Position: geom.Vector2{X: barWidth / 2, Y: y}},
 		barSprite(runningColor),
 		timer,

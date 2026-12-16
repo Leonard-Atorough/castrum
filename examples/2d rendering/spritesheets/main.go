@@ -90,30 +90,24 @@ func newGame() (*castrum.Game, error) {
 	}
 
 	camera := g.MainCamera()
-	if err := camera.Update(g.World(), func(t *core.Transform) {
+	camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return nil, err
-	}
+	})
 
 	for i, name := range gridRegions {
-		if _, err := g.World().NewEntity(
+		g.World().NewEntity(
 			sprite.Sprite{Asset: sheetPath, Region: name},
 			core.Transform{Position: geom.Vector2{X: float64(208 + i*cellSize), Y: 300}},
-		); err != nil {
-			return nil, err
-		}
+		)
 	}
 
-	if _, err := g.World().NewEntity(
+	g.World().NewEntity(
 		sprite.Sprite{Asset: sheetPath, Region: wideRegion},
 		core.Transform{
 			Position: geom.Vector2{X: screenW / 2, Y: 560},
 			Scale:    geom.Vector2{X: 0.5, Y: 0.5},
 		},
-	); err != nil {
-		return nil, err
-	}
+	)
 
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Message(fmt.Sprintf("%s: %d grid cells of %dpx + %q spanning two cells", sheetPath, gridFrames, cellSize, wideRegion))

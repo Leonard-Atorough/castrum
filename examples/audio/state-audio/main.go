@@ -58,10 +58,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	musicEntity, err := g.World().NewEntity(music)
-	if err != nil {
-		return nil, nil, err
-	}
+	musicEntity := g.World().NewEntity(music)
 
 	// State hooks swap loops, fire stings, and duck the music bus.
 	machine.OnEnter(explore, func(ctx *core.Context) error {
@@ -118,7 +115,7 @@ func readout(machine *state.Machine[mode], music core.Entity) core.SystemFunc {
 }
 
 func swapSource(world *core.World, music core.Entity, track asset.ID) error {
-	return music.Update(world, func(p *audio.Player) {
+	return music.TryUpdate(world, func(p *audio.Player) {
 		if p.Current() != track {
 			p.SetSource(audio.Track(track))
 		}

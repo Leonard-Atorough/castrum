@@ -9,7 +9,6 @@ import (
 	"math"
 
 	"github.com/Leonard-Atorough/castrum"
-	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/builtin"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/ebitrun"
@@ -82,10 +81,6 @@ func run() error {
 		castrum.WithTitle("castrum — camera"),
 		castrum.WithBindings(bindings),
 	)
-	if err := builtin.Register(g.World().MustResource[*asset.Loader]()); err != nil {
-		return err
-	}
-
 	bounds := geom.RectFromMinMax(geom.Vector2{}, geom.Vector2{X: levelW, Y: levelH})
 	center := bounds.Center()
 
@@ -98,13 +93,11 @@ func run() error {
 
 	for x := 0; x <= levelW; x += gridStep {
 		for y := 0; y <= levelH; y += gridStep {
-			if _, err := g.World().NewEntity(
+			g.World().NewEntity(
 				core.Transform{Position: geom.Vector2{X: float64(x), Y: float64(y)}},
 				primitive.Ellipse{Radii: geom.Vector2{X: dotRadius, Y: dotRadius},
 					Style: sprite.Style{Color: dotColor, SortOrder: -1}},
-			); err != nil {
-				return err
-			}
+			)
 		}
 	}
 	edges := []primitive.Line{
@@ -118,27 +111,20 @@ func run() error {
 	} {
 		edge := edges[i]
 		edge.Style = sprite.Style{Outline: true, StrokeWidth: edgeWidth, Color: edgeColor}
-		if _, err := g.World().NewEntity(
+		g.World().NewEntity(
 			core.Transform{Position: pos},
 			edge,
-		); err != nil {
-			return err
-		}
+		)
 	}
 
-	if _, err := g.World().NewEntity(
+	g.World().NewEntity(
 		text.Text{Font: goFont, Content: "arrows: pan  A/D: rotate  W/S: zoom", Size: 22},
 		core.Transform{Position: geom.Vector2{X: center.X, Y: controlsY}, Scale: geom.Vector2{X: 1, Y: 1}},
-	); err != nil {
-		return err
-	}
-	state, err := g.World().NewEntity(
+	)
+	state := g.World().NewEntity(
 		text.Text{Font: goFont, Content: "0 degrees, 1.00x", Size: 28},
 		core.Transform{Position: geom.Vector2{X: center.X, Y: stateY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	)
-	if err != nil {
-		return err
-	}
 
 	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
@@ -190,15 +176,17 @@ func run() error {
 			return err
 		}
 		t.Position = position
-		return camera.SetComponent(ctx.World, t)
+		camera.SetComponent(ctx.World, t)
+		return nil
 	})
 
 	g.Schedule().Tick.Complete.Add(func(ctx *core.Context) error {
 		transform, _ := camera.Component[core.Transform](ctx.World)
-		return state.Update(ctx.World, func(x *text.Text) {
+		state.Update(ctx.World, func(x *text.Text) {
 			x.Content = fmt.Sprintf("%.0f degrees, %.2fx",
 				transform.Rotation*180/math.Pi, transform.Scale.X)
 		})
+		return nil
 	})
 
 	runner := ebitrun.New()

@@ -71,11 +71,9 @@ func newGame() (*castrum.Game, error) {
 	}
 
 	camera := g.MainCamera()
-	if err := camera.Update(g.World(), func(t *core.Transform) {
+	camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return nil, err
-	}
+	})
 
 	gold := &color.RGBA{R: 255, G: 200, B: 60, A: 255}
 	faded := &color.RGBA{R: 255, G: 200, B: 60, A: 110}
@@ -122,10 +120,7 @@ func newGame() (*castrum.Game, error) {
 			if r == 1 && c == 2 {
 				transform.Rotation = 0.6
 			}
-			entity, err := g.World().NewEntity(variant.s, transform)
-			if err != nil {
-				return nil, err
-			}
+			entity := g.World().NewEntity(variant.s, transform)
 			if variant.spin {
 				spinners = append(spinners, entity)
 			}
@@ -135,9 +130,7 @@ func newGame() (*castrum.Game, error) {
 	// Fixed-tick updates are interpolated by the renderer.
 	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		for _, entity := range spinners {
-			if err := entity.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed }); err != nil {
-				return err
-			}
+			entity.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed })
 		}
 		return nil
 	})

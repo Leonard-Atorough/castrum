@@ -76,45 +76,35 @@ func run() error {
 	)
 
 	camera := g.MainCamera()
-	if err := camera.Update(g.World(), func(t *core.Transform) {
+	camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return err
-	}
+	})
 
-	body, err := g.World().NewEntity(
+	body := g.World().NewEntity(
 		core.Transform{
 			Position: geom.Vector2{X: screenW / 2, Y: screenH / 2},
 		},
 		primitive.Rectangle{Size: geom.Vector2{X: 64, Y: 96},
 			Style: sprite.Style{Color: &color.RGBA{G: 200}}},
 	)
-	if err != nil {
-		return err
-	}
-	turret, err := g.World().NewEntity(
+	turret := g.World().NewEntity(
 		core.Transform{
 			Position: geom.Vector2{X: screenW / 2, Y: screenH / 2},
 		},
 		primitive.Line{To: geom.Vector2{X: 0, Y: -barrelLen},
 			Style: sprite.Style{Outline: true, StrokeWidth: barrelWidth, Color: &color.RGBA{R: 120, A: 255}}},
 	)
-	if err != nil {
-		return err
-	}
 
 	for i := range fieldSize {
 		for j := range fieldSize {
 			pos := geom.Vector2{X: float64(i * fieldGap), Y: float64(j * fieldGap)}
-			if _, err := g.World().NewEntity(
+			g.World().NewEntity(
 				core.Transform{
 					Position: pos,
 				},
 				primitive.Ellipse{Radii: geom.Vector2{X: circleRadii, Y: circleRadii},
 					Style: sprite.Style{Color: &color.RGBA{R: 255}}},
-			); err != nil {
-				return err
-			}
+			)
 		}
 	}
 
@@ -143,9 +133,10 @@ func cameraSystem(camera core.Entity, body core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
 		hull, _ := body.Component[core.Transform](ctx.World)
 
-		return camera.Update(ctx.World, func(t *core.Transform) {
+		camera.Update(ctx.World, func(t *core.Transform) {
 			t.Position = hull.Position
 		})
+		return nil
 	}
 }
 
@@ -161,12 +152,10 @@ func zoomSystem(camera core.Entity, panel *debug.Panel) core.SystemFunc {
 		if scaleChange == 0 {
 			return nil
 		}
-		if err := camera.Update(ctx.World, func(c *core.Transform) {
+		camera.Update(ctx.World, func(c *core.Transform) {
 			c.Scale.X = math.Max(zoomMin, math.Min(zoomMax, c.Scale.X+scaleChange))
 			c.Scale.Y = math.Max(zoomMin, math.Min(zoomMax, c.Scale.Y+scaleChange))
-		}); err != nil {
-			return err
-		}
+		})
 
 		if current.Wheel().Y != 0 {
 			transform, _ := camera.Component[core.Transform](ctx.World)
@@ -183,7 +172,7 @@ func tankBodySystem(body core.Entity) core.SystemFunc {
 
 			return nil
 		}
-		return body.Update(ctx.World, func(t *core.Transform) {
+		body.Update(ctx.World, func(t *core.Transform) {
 
 			facing := geom.Vector2{X: 0, Y: -1}.Rotate(t.Rotation)
 
@@ -200,6 +189,7 @@ func tankBodySystem(body core.Entity) core.SystemFunc {
 				t.Rotation += turnSpeed * ctx.DeltaTime.Seconds()
 			}
 		})
+		return nil
 	}
 }
 
@@ -214,9 +204,10 @@ func turretSystem(turret, body, camera core.Entity) core.SystemFunc {
 		}
 		aim := world.Sub(hull.Position)
 
-		return turret.Update(ctx.World, func(t *core.Transform) {
+		turret.Update(ctx.World, func(t *core.Transform) {
 			t.Position = hull.Position
 			t.Rotation = math.Atan2(aim.X, -aim.Y)
 		})
+		return nil
 	}
 }
