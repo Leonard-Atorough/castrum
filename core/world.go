@@ -1,6 +1,3 @@
-// Package core provides [World]-owned entities and resources, [Query]
-// iteration over components, and the [System] and [Context] contracts for
-// updating a game.
 package core
 
 import (
@@ -13,7 +10,12 @@ import (
 
 const defaultEagerCapacity = 8
 
-// World owns a game's entities, components, and resources.
+// World owns a game's entities, components, and resources. Create one with
+// [NewWorld].
+//
+// Do not create or destroy entities or add or remove components while
+// iterating a query. Systems can use [Context.Commands] to defer those
+// changes.
 //
 // A World is not safe for concurrent use. In a running game, access it from
 // the engine goroutine, including from systems. To do work on another
@@ -45,8 +47,8 @@ func NewWorld() *World {
 // [PrevTransform]; the previous transform is initialized from the world
 // transform.
 //
-// NewEntity panics on misuse: a nil or pointer component, a component that
-// fails [Validatable] validation, or exhausted entity IDs. Use
+// NewEntity panics if a component is nil, is a pointer, or fails
+// [Validatable] validation, or if entity IDs are exhausted. Use
 // [World.TryNewEntity] when components come from runtime data.
 func (w *World) NewEntity(components ...any) Entity {
 	entity, err := w.TryNewEntity(components...)
@@ -71,10 +73,11 @@ func (w *World) TryNewEntity(components ...any) (Entity, error) {
 // NewEntities creates count entities with the same components and returns
 // their handles. Count must be positive. Components must be non-nil,
 // non-pointer values that pass validation. Transform handling matches
-// [World.NewEntity].
+// [World.NewEntity]. Each entity receives a shallow copy of each component;
+// referenced data remains shared.
 //
-// NewEntities panics on misuse like [World.NewEntity]; use
-// [World.TryNewEntities] for runtime data.
+// NewEntities panics if count is not positive or if creation fails as
+// described by [World.NewEntity]. Use [World.TryNewEntities] to handle errors.
 func (w *World) NewEntities(count int, components ...any) []Entity {
 	entities, err := w.TryNewEntities(count, components...)
 	return must("World.NewEntities", entities, err)
@@ -124,8 +127,8 @@ func (w *World) TryDestroyEntity(entity Entity) error {
 
 // DestroyEntities removes entities in order. It panics at the first entity
 // that does not identify a live entity; entities removed before that remain
-// destroyed. Use [World.TryDestroyEntities] to stop at the first error
-// instead.
+// destroyed, and later entities are unchanged. Use [World.TryDestroyEntities]
+// to return the error instead.
 func (w *World) DestroyEntities(entities []Entity) {
 	for _, entity := range entities {
 		w.DestroyEntity(entity)
