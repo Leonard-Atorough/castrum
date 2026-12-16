@@ -33,6 +33,23 @@ func tick(t *testing.T, world *core.World, sys core.SystemFunc, number uint64, d
 	}
 }
 
+// mustPanic asserts that fn panics and that the panic message contains the
+// call label.
+func mustPanic(t *testing.T, call string, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Errorf("%s should panic", call)
+			return
+		}
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, call) {
+			t.Errorf("panic = %v, want a message naming %q", r, call)
+		}
+	}()
+	fn()
+}
+
 func timerOf(t *testing.T, world *core.World, entity core.Entity) Timer {
 	t.Helper()
 	timer, ok := entity.Component[Timer](world)
@@ -69,15 +86,13 @@ func TestTimerValidate(t *testing.T) {
 func TestTimerValidationAtSpawn(t *testing.T) {
 	world := core.NewWorld()
 
-	if _, err := world.NewEntity(NewTimer(0, false)); err == nil ||
+	if _, err := world.TryNewEntity(NewTimer(0, false)); err == nil ||
 		!strings.Contains(err.Error(), "Timer") {
 		t.Errorf("zero duration at spawn = %v, want an error naming Timer", err)
 	}
+	mustPanic(t, "NewEntity", func() { world.NewEntity(NewTimer(0, false)) })
 
-	entity, err := world.NewEntity(NewTimer(time.Second, true))
-	if err != nil {
-		t.Fatalf("valid timer should spawn: %v", err)
-	}
+	entity := world.NewEntity(NewTimer(time.Second, true))
 	if timer := timerOf(t, world, entity); !timer.Running {
 		t.Error("NewTimer should start running")
 	}
@@ -87,10 +102,7 @@ func TestSystem_OneShotCompletesOnBoundaryAndFreezes(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	dt := 100 * time.Millisecond
 
-	entity, err := world.NewEntity(NewTimer(2*dt, false))
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := world.NewEntity(NewTimer(2*dt, false))
 	if timer := timerOf(t, world, entity); timer.HasCompleted() || timer.JustCompleted(1) {
 		t.Error("a fresh timer should not report any completion")
 	}
@@ -112,9 +124,7 @@ func TestSystem_OneShotCompletesOnBoundaryAndFreezes(t *testing.T) {
 
 	// Re-enabling a completed one-shot cannot make it fire again;
 	// Restart is the only way to clear its completed state.
-	if err := entity.Update(world, func(t *Timer) { t.Running = true }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(world, func(t *Timer) { t.Running = true })
 	tick(t, world, sys, 3, dt)
 	timer = timerOf(t, world, entity)
 	if timer.Running || timer.CompletedOn != 2 || timer.Elapsed != timer.Duration {
@@ -124,9 +134,7 @@ func TestSystem_OneShotCompletesOnBoundaryAndFreezes(t *testing.T) {
 	if timer.JustCompleted(3) || !timer.HasCompleted() {
 		t.Error("after the completion tick the edge should be gone while HasCompleted stays true")
 	}
-	if err := entity.Update(world, func(t *Timer) { t.Restart() }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(world, func(t *Timer) { t.Restart() })
 	if timer = timerOf(t, world, entity); timer.HasCompleted() {
 		t.Error("after Restart HasCompleted should read false")
 	}
@@ -136,10 +144,7 @@ func TestSystem_RestartResetsOneShot(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	dt := 100 * time.Millisecond
 
-	entity, err := world.NewEntity(NewTimer(2*dt, false))
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := world.NewEntity(NewTimer(2*dt, false))
 
 	tick(t, world, sys, 1, dt)
 	tick(t, world, sys, 2, dt)
@@ -147,9 +152,7 @@ func TestSystem_RestartResetsOneShot(t *testing.T) {
 		t.Fatal("test setup: one-shot should have completed on tick 2")
 	}
 
-	if err := entity.Update(world, func(t *Timer) { t.Restart() }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(world, func(t *Timer) { t.Restart() })
 	if timer := timerOf(t, world, entity); timer.CompletedOn != 0 || timer.Elapsed != 0 {
 		t.Fatalf("after Restart: stamp = %d elapsed = %v, want both zero", timer.CompletedOn, timer.Elapsed)
 	}
@@ -169,10 +172,7 @@ func TestSystem_RepeatingCarriesRemainder(t *testing.T) {
 	dt := 2 * time.Millisecond
 	duration := 3 * time.Millisecond
 
-	entity, err := world.NewEntity(NewTimer(duration, true))
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := world.NewEntity(NewTimer(duration, true))
 
 	// Tick 2 overshoots by a full step: 2*dt past the duration.
 	tick(t, world, sys, 1, dt)
@@ -205,10 +205,7 @@ func TestSystem_RepeatingShorterThanTick(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	dt := 3 * time.Millisecond
 
-	entity, err := world.NewEntity(NewTimer(dt/3, true))
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := world.NewEntity(NewTimer(dt/3, true))
 
 	tick(t, world, sys, 1, dt)
 	timer := timerOf(t, world, entity)
@@ -229,17 +226,12 @@ func TestSystem_StoppedTimerHoldsItsProgress(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	dt := 100 * time.Millisecond
 
-	entity, err := world.NewEntity(NewTimer(3*dt, false))
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := world.NewEntity(NewTimer(3*dt, false))
 
 	tick(t, world, sys, 1, dt)
 	// Pausing is writing the Running field; there is no stop method
 	// to wrap it.
-	if err := entity.Update(world, func(t *Timer) { t.Running = false }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(world, func(t *Timer) { t.Running = false })
 
 	tick(t, world, sys, 2, dt)
 	tick(t, world, sys, 3, dt)
@@ -248,9 +240,7 @@ func TestSystem_StoppedTimerHoldsItsProgress(t *testing.T) {
 		t.Errorf("stopped timer advanced: stamp = %d elapsed = %v, want held at dt", timer.CompletedOn, timer.Elapsed)
 	}
 
-	if err := entity.Update(world, func(t *Timer) { t.Running = true }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(world, func(t *Timer) { t.Running = true })
 	tick(t, world, sys, 4, dt)
 	tick(t, world, sys, 5, dt)
 	if timer := timerOf(t, world, entity); !timer.JustCompleted(5) {
@@ -262,18 +252,9 @@ func TestSystem_MultipleTimersPerActor(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	dt := 100 * time.Millisecond
 
-	actor, err := world.NewEntity(core.Transform{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cooldown, err := world.NewEntity(NewTimer(2*dt, false))
-	if err != nil {
-		t.Fatal(err)
-	}
-	pulse, err := world.NewEntity(NewTimer(dt, true))
-	if err != nil {
-		t.Fatal(err)
-	}
+	actor := world.NewEntity(core.Transform{})
+	cooldown := world.NewEntity(NewTimer(2*dt, false))
+	pulse := world.NewEntity(NewTimer(dt, true))
 
 	tick(t, world, sys, 1, dt)
 	if got := timerOf(t, world, pulse).CompletedOn; got != 1 {
@@ -321,10 +302,7 @@ func TestHasCompletedRepeatingNeverReadsCompleted(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	dt := 100 * time.Millisecond
 
-	entity, err := world.NewEntity(NewTimer(dt, true))
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := world.NewEntity(NewTimer(dt, true))
 
 	for tickNumber := uint64(1); tickNumber <= 3; tickNumber++ {
 		tick(t, world, sys, tickNumber, dt)
@@ -349,11 +327,7 @@ func TestSystem_GroupPauseHoldsAndResumeContinues(t *testing.T) {
 		timer := NewTimer(time.Second, false)
 		timer.Group = group
 		timer.Running = running
-		e, err := world.NewEntity(timer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return e
+		return world.NewEntity(timer)
 	}
 	combat := spawn("combat", true)
 	ui := spawn("ui", true)
@@ -400,20 +374,11 @@ func TestSystem_GroupScaleAdvancesProportionally(t *testing.T) {
 	dt := 100 * time.Millisecond
 	slow := NewTimer(time.Second, false)
 	slow.Group = "slow"
-	slowEntity, err := world.NewEntity(slow)
-	if err != nil {
-		t.Fatal(err)
-	}
+	slowEntity := world.NewEntity(slow)
 	fast := NewTimer(time.Second, true)
 	fast.Group = "fast"
-	fastEntity, err := world.NewEntity(fast)
-	if err != nil {
-		t.Fatal(err)
-	}
-	freeEntity, err := world.NewEntity(NewTimer(time.Second, false))
-	if err != nil {
-		t.Fatal(err)
-	}
+	fastEntity := world.NewEntity(fast)
+	freeEntity := world.NewEntity(NewTimer(time.Second, false))
 
 	for tickNumber := range 5 {
 		tick(t, world, sys, uint64(tickNumber+1), dt)
@@ -491,9 +456,7 @@ func TestSystem_UnrepresentableGroupScaleFailsTick(t *testing.T) {
 	}
 	huge := NewTimer(time.Second, false)
 	huge.Group = "huge"
-	if _, err := world.NewEntity(huge); err != nil {
-		t.Fatal(err)
-	}
+	world.NewEntity(huge)
 
 	err = sys(&core.Context{World: world, Tick: 1, DeltaTime: 100 * time.Millisecond})
 	if err == nil || !strings.Contains(err.Error(), "not representable") {
@@ -504,13 +467,10 @@ func TestSystem_UnrepresentableGroupScaleFailsTick(t *testing.T) {
 func TestTimerCompletionDoesNotOverflowElapsed(t *testing.T) {
 	for _, repeating := range []bool{false, true} {
 		world, sys := newTimerHarness(t)
-		entity, err := world.NewEntity(Timer{
+		entity := world.NewEntity(Timer{
 			Duration: time.Duration(math.MaxInt64), Elapsed: time.Duration(math.MaxInt64 - 10),
 			Running: true, Repeating: repeating,
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
 		tick(t, world, sys, 1, 20*time.Nanosecond)
 		got := timerOf(t, world, entity)
 		want := time.Duration(math.MaxInt64)
@@ -531,11 +491,8 @@ func TestTimerRejectsRoundedDurationBoundary(t *testing.T) {
 	}
 	timer := NewTimer(time.Second, false)
 	timer.Group = "boundary"
-	entity, err := world.NewEntity(timer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = sys(&core.Context{World: world, Tick: 1, DeltaTime: time.Nanosecond})
+	entity := world.NewEntity(timer)
+	err := sys(&core.Context{World: world, Tick: 1, DeltaTime: time.Nanosecond})
 	if err == nil || !strings.Contains(err.Error(), "not representable") {
 		t.Fatalf("Update() = %v, want boundary rejection", err)
 	}
@@ -547,10 +504,7 @@ func TestTimerRejectsRoundedDurationBoundary(t *testing.T) {
 func TestSystemEmitsCompletedSignal(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	hub := world.MustResource[*signal.Hub]()
-	entity, err := world.NewEntity(NewTimer(150*time.Millisecond, false))
-	if err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
+	entity := world.NewEntity(NewTimer(150*time.Millisecond, false))
 	reader := hub.NewReader[Completed]()
 	tick(t, world, sys, 1, 100*time.Millisecond)
 	tick(t, world, sys, 2, 100*time.Millisecond)
@@ -570,9 +524,7 @@ func TestRepeatingTimerEmitsOneSignalPerCompletionTick(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	hub := world.MustResource[*signal.Hub]()
 
-	if _, err := world.NewEntity(NewTimer(50*time.Millisecond, true)); err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
+	world.NewEntity(NewTimer(50*time.Millisecond, true))
 
 	reader := hub.NewReader[Completed]()
 	tick(t, world, sys, 1, 250*time.Millisecond)
