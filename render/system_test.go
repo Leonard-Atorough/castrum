@@ -12,15 +12,9 @@ import (
 func followScene(t *testing.T, cam Camera, cameraPos, targetPos geom.Vector2) (*core.World, core.Entity, core.Entity) {
 	t.Helper()
 	w := core.NewWorld()
-	target, err := w.NewEntity(core.Transform{Position: targetPos})
-	if err != nil {
-		t.Fatal(err)
-	}
+	target := w.NewEntity(core.Transform{Position: targetPos})
 	cam.Follow = target
-	camera, err := w.NewEntity(cam, core.Transform{Position: cameraPos})
-	if err != nil {
-		t.Fatal(err)
-	}
+	camera := w.NewEntity(cam, core.Transform{Position: cameraPos})
 	return w, camera, target
 }
 
@@ -69,9 +63,7 @@ func TestCameraFollowSmoothing(t *testing.T) {
 		t.Fatalf("second tick: got %v, want %.6f", got, want2)
 	}
 	// The target moves; the camera keeps tracking it.
-	if err := target.SetComponent(w, core.Transform{Position: geom.Vector2{X: -50, Y: 20}}); err != nil {
-		t.Fatal(err)
-	}
+	target.SetComponent(w, core.Transform{Position: geom.Vector2{X: -50, Y: 20}})
 	if err := CameraFollowSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -117,9 +109,7 @@ func TestCameraFollowMissingTargetKeepsPosition(t *testing.T) {
 		geom.Vector2{X: 7, Y: 8}, geom.Vector2{X: 100, Y: 0})
 	ctx := &core.Context{World: w, DeltaTime: 16 * time.Millisecond}
 	// Target without a Transform: camera stays put.
-	if err := target.RemoveComponent[core.Transform](w); err != nil {
-		t.Fatal(err)
-	}
+	target.RemoveComponent[core.Transform](w)
 	if err := CameraFollowSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -127,9 +117,7 @@ func TestCameraFollowMissingTargetKeepsPosition(t *testing.T) {
 		t.Fatalf("missing transform: got %v, want unchanged", got)
 	}
 	// Despawned target: camera still stays put, no error.
-	if err := w.DestroyEntity(target); err != nil {
-		t.Fatal(err)
-	}
+	w.DestroyEntity(target)
 	if err := CameraFollowSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -140,10 +128,7 @@ func TestCameraFollowMissingTargetKeepsPosition(t *testing.T) {
 
 func TestCameraFollowIgnoresCamerasWithoutTarget(t *testing.T) {
 	w := core.NewWorld()
-	camera, err := w.NewEntity(Camera{Primary: true}, core.Transform{Position: geom.Vector2{X: 3, Y: 4}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	camera := w.NewEntity(Camera{Primary: true}, core.Transform{Position: geom.Vector2{X: 3, Y: 4}})
 	ctx := &core.Context{World: w, DeltaTime: 16 * time.Millisecond}
 	if err := CameraFollowSystem(ctx); err != nil {
 		t.Fatal(err)
@@ -157,9 +142,7 @@ func TestCameraFollowRejectsNonFiniteResult(t *testing.T) {
 	w, camera, target := followScene(t,
 		Camera{Primary: true},
 		geom.Vector2{X: 0, Y: 0}, geom.Vector2{X: 100, Y: 0})
-	if err := target.SetComponent(w, core.Transform{Position: geom.Vector2{X: math.Inf(1), Y: 0}}); err != nil {
-		t.Fatal(err)
-	}
+	target.SetComponent(w, core.Transform{Position: geom.Vector2{X: math.Inf(1), Y: 0}})
 	ctx := &core.Context{World: w, DeltaTime: 16 * time.Millisecond}
 	if err := CameraFollowSystem(ctx); err != nil {
 		t.Fatal(err)
