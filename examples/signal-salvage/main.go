@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Leonard-Atorough/castrum"
-	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/builtin"
 	"github.com/Leonard-Atorough/castrum/collision"
 	"github.com/Leonard-Atorough/castrum/core"
@@ -77,8 +76,10 @@ type resultProps struct {
 	score int
 }
 
+// runState is the shared round state, provided as a world resource so system
+// factories take no parameters. Systems in the "round" group only run while a
+// round is live, so they guard on finished, not on an active flag.
 type runState struct {
-	active           bool
 	finished         bool
 	won              bool
 	score            int
@@ -96,7 +97,7 @@ func main() {
 }
 
 func run() error {
-	game, _, err := newGame()
+	game, err := newGame()
 	if err != nil {
 		return err
 	}
@@ -104,7 +105,7 @@ func run() error {
 	return nil
 }
 
-func newGame() (*castrum.Game, *runState, error) {
+func newGame() (*castrum.Game, error) {
 	bindings := input.Bindings{
 		"move_x": {
 			input.KeyPairInput{Negative: input.KeyA, Positive: input.KeyD}.Binding(),
@@ -122,41 +123,38 @@ func newGame() (*castrum.Game, *runState, error) {
 		castrum.WithBindings(bindings),
 		castrum.WithScenes(),
 	)
-	if err := game.MainCamera().Update(game.World(), func(t *core.Transform) {
+	game.MainCamera().Update(game.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenWidth / 2, Y: screenHeight / 2}
-	}); err != nil {
-		return nil, nil, err
-	}
-
-	loader := game.World().MustResource[*asset.Loader]()
-	if err := builtin.Register(loader); err != nil {
-		return nil, nil, err
-	}
+	})
 
 	director := game.World().MustResource[*scene.Director]()
-	hub := game.World().MustResource[*signal.Hub]()
 	panel := game.World().MustResource[*debug.Panel]()
 	state := &runState{displayedSeconds: -1}
+	if err := game.World().InsertResource(state); err != nil {
+		return nil, err
+	}
 
 	briefing := makeBriefingScene()
 	arena, err := makeArenaScene()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	result := makeResultScene()
 
-	addRoundSystems(game, director, hub, panel, state, result)
+	addRoundSystems(game, result)
 	game.Schedule().Startup.Add(func(*core.Context) error {
 		game.Schedule().SetGroupEnabled(roundGroup, false)
 		return nil
 	})
 	game.Schedule().Frame.Prepare.Add(func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
+		world := ctx.World
+		state := world.MustResource[*runState]()
+		director := world.MustResource[*scene.Director]()
+		actions := world.MustResource[input.Actions]()
 		if actions.JustPressed("start") {
 			if !director.Live(state.briefing) {
 				return nil
 			}
-			state.active = true
 			state.finished = false
 			state.won = false
 			state.score = 0
@@ -182,21 +180,15 @@ func newGame() (*castrum.Game, *runState, error) {
 	panel.Status("objective", "Recover five cores. Avoid the red pulse.")
 	id, err := director.Load(briefing, nil, scene.WithName("briefing"))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	state.briefing = id
-	return game, state, nil
+	return game, nil
 }
 
-func addRoundSystems(
-	game *castrum.Game,
-	director *scene.Director,
-	hub *signal.Hub,
-	panel *debug.Panel,
-	state *runState,
-	result scene.Scene,
-) {
+func addRoundSystems(game *castrum.Game, result scene.Scene) {
 	world := game.World()
+	hub := world.MustResource[*signal.Hub]()
 	playerQuery := core.NewQuery2[pilot, core.Transform](world)
 	droneQuery := core.NewQuery2[core.Transform, pulseDrone](world)
 	scoreQuery := core.NewQuery2[scoreLabel, text.Text](world)
@@ -235,12 +227,13 @@ func addRoundSystems(
 		return nil
 	}).InGroup(roundGroup)
 	tick.Resolve.System("round.collision-events", func(ctx *core.Context) error {
+		state := ctx.World.MustResource[*runState]()
 		player, _, _, ok := playerQuery.First()
 		if !ok {
 			return nil
 		}
 		return coreEvents.Consume(ctx, func(_ *core.Context, event collision.Entered) error {
-			if !state.active || state.finished || event.Entity != player {
+			if state.finished || event.Entity != player {
 				return nil
 			}
 			other := event.Other
@@ -249,15 +242,9 @@ func addRoundSystems(
 				if coreState.collected {
 					return nil
 				}
-				if err := other.Update(world, func(c *dataCore) { c.collected = true }); err != nil {
-					return err
-				}
-				if err := other.Update(world, func(c *collision.Collider) { c.Active = false }); err != nil {
-					return err
-				}
-				if err := other.Update(world, func(p *primitive.Ellipse) { p.Style.Hidden = true }); err != nil {
-					return err
-				}
+				other.Update(world, func(c *dataCore) { c.collected = true })
+				other.Update(world, func(c *collision.Collider) { c.Active = false })
+				other.Update(world, func(p *primitive.Ellipse) { p.Style.Hidden = true })
 				hub.Emit(coreCollected{})
 				return nil
 			}
@@ -267,8 +254,10 @@ func addRoundSystems(
 			return nil
 		})
 	}).After(collision.SystemName).InGroup(roundGroup)
-	tick.Resolve.System("round.score", hub.Consumer(func(_ *core.Context, _ coreCollected) error {
-		if !state.active || state.finished {
+	tick.Resolve.System("round.score", hub.Consumer(func(ctx *core.Context, _ coreCollected) error {
+		state := ctx.World.MustResource[*runState]()
+		panel := ctx.World.MustResource[*debug.Panel]()
+		if state.finished {
 			return nil
 		}
 		state.score++
@@ -282,15 +271,17 @@ func addRoundSystems(
 		}
 		return nil
 	})).After("round.collision-events").InGroup(roundGroup)
-	tick.Resolve.System("round.clock", hub.Consumer(func(_ *core.Context, event gametime.Completed) error {
-		if !state.active || state.finished ||
+	tick.Resolve.System("round.clock", hub.Consumer(func(ctx *core.Context, event gametime.Completed) error {
+		state := ctx.World.MustResource[*runState]()
+		if state.finished ||
 			!event.Entity.HasComponent[roundClock](world) {
 			return nil
 		}
 		hub.Emit(roundEnded{})
 		return nil
 	})).After("round.score").InGroup(roundGroup)
-	tick.Complete.System("round.clock-display", func(_ *core.Context) error {
+	tick.Complete.System("round.clock-display", func(ctx *core.Context) error {
+		state := ctx.World.MustResource[*runState]()
 		for _, row := range clockQuery.Execute() {
 			seconds := int(math.Ceil(max(0, row.B.Duration-row.B.Elapsed).Seconds()))
 			if seconds == state.displayedSeconds {
@@ -301,12 +292,14 @@ func addRoundSystems(
 		}
 		return nil
 	}).InGroup(roundGroup)
-	tick.Complete.System("round.resolve", hub.Consumer(func(_ *core.Context, event roundEnded) error {
-		if !state.active || state.finished {
+	tick.Complete.System("round.resolve", hub.Consumer(func(ctx *core.Context, event roundEnded) error {
+		state := ctx.World.MustResource[*runState]()
+		panel := ctx.World.MustResource[*debug.Panel]()
+		director := ctx.World.MustResource[*scene.Director]()
+		if state.finished {
 			return nil
 		}
 		state.finished = true
-		state.active = false
 		state.won = event.won
 
 		game.Schedule().SetGroupEnabled(roundGroup, false)

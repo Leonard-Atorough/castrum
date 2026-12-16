@@ -44,10 +44,7 @@ func TestSystemRejectsEmptyKey(t *testing.T) {
 
 func TestStageFlushesCommandsBetweenFlights(t *testing.T) {
 	w := core.NewWorld()
-	entity, err := w.NewEntity()
-	if err != nil {
-		t.Fatalf("NewEntity: %v", err)
-	}
+	entity := w.NewEntity()
 
 	s := New()
 	stage := s.Tick.Update
@@ -81,10 +78,7 @@ func TestStageFlushesCommandsBetweenFlights(t *testing.T) {
 
 func TestStageDiscardsFlightCommandsOnSystemError(t *testing.T) {
 	w := core.NewWorld()
-	entity, err := w.NewEntity()
-	if err != nil {
-		t.Fatalf("NewEntity: %v", err)
-	}
+	entity := w.NewEntity()
 
 	s := New()
 	stage := s.Tick.Update
@@ -101,7 +95,7 @@ func TestStageDiscardsFlightCommandsOnSystemError(t *testing.T) {
 	}
 
 	ctx := &core.Context{World: w}
-	err = stage.Run(ctx)
+	err := stage.Run(ctx)
 	if !errors.Is(err, cause) || !strings.Contains(err.Error(), `Tick.Update system "fail"`) {
 		t.Fatalf("Run error = %v, want the labeled system failure", err)
 	}

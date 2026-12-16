@@ -52,11 +52,9 @@ func newGame() (*castrum.Game, error) {
 	g := castrum.New(castrum.WithTitle("castrum - primitives"))
 
 	camera := g.MainCamera()
-	if err := camera.Update(g.World(), func(t *core.Transform) {
+	camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return nil, err
-	}
+	})
 
 	stretch := geom.Vector2{X: 0.5, Y: 1.5}
 
@@ -121,13 +119,10 @@ func newGame() (*castrum.Game, error) {
 				return nil, fmt.Errorf("unknown example shape %T", variant.s)
 			}
 			position := geom.Vector2{X: float64(cellX0 + c*cellDX), Y: float64(rowY0 + r*rowDY)}
-			sprite, err := g.World().NewEntity(
+			sprite := g.World().NewEntity(
 				variant.s,
 				core.Transform{Position: position, Scale: variant.scale},
 			)
-			if err != nil {
-				return nil, err
-			}
 			if variant.spin {
 				spinners = append(spinners, sprite)
 			}
@@ -136,9 +131,7 @@ func newGame() (*castrum.Game, error) {
 
 	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		for _, sprite := range spinners {
-			if err := sprite.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed }); err != nil {
-				return err
-			}
+			sprite.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed })
 		}
 		return nil
 	})

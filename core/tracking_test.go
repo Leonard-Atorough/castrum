@@ -11,11 +11,7 @@ type queryTag struct{}
 
 func mustQueryEntity(t *testing.T, w *World, components ...any) Entity {
 	t.Helper()
-	entity, err := w.NewEntity(components...)
-	if err != nil {
-		t.Fatalf("create query entity: %v", err)
-	}
-	return entity
+	return w.NewEntity(components...)
 }
 
 type trackHealth struct{ Amount int }
@@ -75,16 +71,12 @@ func TestQueryChangedDetectsWrites(t *testing.T) {
 	// Engine order: the tick advances, then the write stamps it, then the
 	// watcher's pass sees it.
 	w.AdvanceTick()
-	if err := e.SetComponent(w, trackHealth{Amount: 2}); err != nil {
-		t.Fatal(err)
-	}
+	e.SetComponent(w, trackHealth{Amount: 2})
 	if got := queryIDs(q.Execute()); len(got) != 1 || got[0] != e.ID() {
 		t.Fatalf("pass after SetComponent = %v, want [%d]", got, e.ID())
 	}
 	w.AdvanceTick()
-	if err := e.Update(w, func(h *trackHealth) { h.Amount = 3 }); err != nil {
-		t.Fatal(err)
-	}
+	e.Update(w, func(h *trackHealth) { h.Amount = 3 })
 	if got := queryIDs(q.Execute()); len(got) != 1 || got[0] != e.ID() {
 		t.Fatalf("pass after Update = %v, want [%d]", got, e.ID())
 	}
@@ -143,9 +135,7 @@ func TestQueryWatermarkIsPerQuery(t *testing.T) {
 	}
 
 	w.AdvanceTick()
-	if err := e.SetComponent(w, trackHealth{Amount: 2}); err != nil {
-		t.Fatal(err)
-	}
+	e.SetComponent(w, trackHealth{Amount: 2})
 	w.AdvanceTick()
 	if got := queryIDs(first.Execute()); len(got) != 1 {
 		t.Fatalf("first query after write = %v, want one", got)
@@ -163,9 +153,7 @@ func TestQueryWatermarkAdvancesOnEarlyBreak(t *testing.T) {
 		break
 	}
 	w.AdvanceTick()
-	if err := e.SetComponent(w, trackHealth{Amount: 2}); err != nil {
-		t.Fatal(err)
-	}
+	e.SetComponent(w, trackHealth{Amount: 2})
 	w.AdvanceTick()
 	// The first pass advanced the watermark even though it broke early, so
 	// the pre-break spawn is not re-delivered; only the write is new.
@@ -187,9 +175,7 @@ func TestEntityChangedOn(t *testing.T) {
 	w := NewWorld()
 	e := mustQueryEntity(t, w, trackHealth{Amount: 1}, queryPos{})
 	w.AdvanceTick()
-	if err := e.SetComponent(w, trackHealth{Amount: 2}); err != nil {
-		t.Fatal(err)
-	}
+	e.SetComponent(w, trackHealth{Amount: 2})
 	w.AdvanceTick()
 
 	added, changed, ok := e.ChangedOn[trackHealth](w)
@@ -209,9 +195,7 @@ func TestWorldRemovals(t *testing.T) {
 	e := mustQueryEntity(t, w, trackHealth{}, trackMana{}, queryPos{})
 	w.AdvanceTick()
 
-	if err := e.RemoveComponent[trackMana](w); err != nil {
-		t.Fatal(err)
-	}
+	e.RemoveComponent[trackMana](w)
 	removals := w.Removals[trackMana]()
 	if len(removals) != 1 || removals[0].Entity != e || removals[0].Tick != 1 {
 		t.Fatalf("Removals[trackMana] = %+v, want one removal of %v at tick 1", removals, e)
@@ -236,9 +220,7 @@ func TestWorldRemovals(t *testing.T) {
 	// Destroying the entity records a removal for each tracked type it
 	// still had, carrying a handle that no longer resolves as live.
 	w.AdvanceTick()
-	if err := w.DestroyEntity(e); err != nil {
-		t.Fatal(err)
-	}
+	w.DestroyEntity(e)
 	removals = w.Removals[trackHealth]()
 	if len(removals) != 1 || removals[0].Entity != e || removals[0].Tick != 4 {
 		t.Fatalf("Removals[trackHealth] after destroy = %+v, want one removal of %v at tick 4", removals, e)

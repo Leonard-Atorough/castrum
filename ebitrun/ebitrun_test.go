@@ -134,12 +134,10 @@ func TestRunnerAudioOrdering(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			entity, err := g.World().NewEntity(player)
-			if err != nil {
-				t.Fatal(err)
-			}
+			entity := g.World().NewEntity(player)
 			g.Schedule().Frame.Present.System("remove invalid audio", func(ctx *core.Context) error {
-				return ctx.World.DestroyEntity(entity)
+				ctx.World.DestroyEntity(entity)
+				return nil
 			}).Before(AudioSystemName)
 			if !runnerFirst {
 				mustRunner(t, g)

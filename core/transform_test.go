@@ -15,15 +15,11 @@ func TestWorldTransformValidation(t *testing.T) {
 			Rotation: rotation,
 			Scale:    geom.Vector2{X: 2, Y: 3},
 		}
-		if _, err := NewWorld().NewEntity(transform); err != nil {
-			t.Errorf("NewEntity with rotation %v: %v", rotation, err)
-		}
+		NewWorld().NewEntity(transform)
 	}
 
 	tinyScale := Transform{Scale: geom.Vector2{X: 1e-200, Y: 1e-200}}
-	if _, err := NewWorld().NewEntity(tinyScale); err != nil {
-		t.Errorf("NewEntity with nonzero tiny scale: %v", err)
-	}
+	NewWorld().NewEntity(tinyScale)
 
 	sheared := WorldTransform(geom.Transformation2D{
 		A: geom.Vector2{X: 1},
@@ -55,25 +51,20 @@ type depTag struct{}
 
 func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 	w := NewWorld()
-	entity, err := w.NewEntity(Transform{
+	entity := w.NewEntity(Transform{
 		Position: geom.Vector2{X: 10, Y: 0},
 		Rotation: 0.25,
 		Scale:    geom.Vector2{X: 2, Y: 2},
 	})
-	if err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
 	capture := UpdatePrevTransformSystem()
 
 	runCapture(t, capture, w)
 
-	if err := entity.SetComponent(w, Transform{
+	entity.SetComponent(w, Transform{
 		Position: geom.Vector2{X: 20, Y: 0},
 		Rotation: 0.5,
 		Scale:    geom.Vector2{X: 4, Y: 0},
-	}); err != nil {
-		t.Fatalf("move: %v", err)
-	}
+	})
 	runCapture(t, UpdateGlobalTransformSystem(), w)
 	runCapture(t, capture, w)
 
@@ -92,13 +83,11 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 	}
 
 	// The next gameplay move advances curr past prev: the render pair.
-	if err := entity.SetComponent(w, Transform{
+	entity.SetComponent(w, Transform{
 		Position: geom.Vector2{X: 30, Y: 0},
 		Rotation: 0.75,
 		Scale:    geom.Vector2{X: 6, Y: 6},
-	}); err != nil {
-		t.Fatalf("move: %v", err)
-	}
+	})
 	runCapture(t, UpdateGlobalTransformSystem(), w)
 	curr, _ := entity.Component[Transform](w)
 	prev, _ = entity.Component[PrevTransform](w)
@@ -115,16 +104,11 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 
 func TestAddComponentTransformCompletesPair(t *testing.T) {
 	w := NewWorld()
-	entity, err := w.NewEntity(depTag{})
-	if err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
+	entity := w.NewEntity(depTag{})
 
 	pos := geom.Vector2{X: 7, Y: 9}
 	attach := Transform{Position: pos, Rotation: 0.25, Scale: geom.Vector2{X: 2, Y: 3}}
-	if err := entity.AddComponent(w, attach); err != nil {
-		t.Fatalf("AddComponent(Transform): %v", err)
-	}
+	entity.AddComponent(w, attach)
 	prev, ok := entity.Component[PrevTransform](w)
 	if !ok {
 		t.Fatal("AddComponent(Transform) must attach the pair's PrevTransform")
@@ -137,9 +121,7 @@ func TestAddComponentTransformCompletesPair(t *testing.T) {
 	}
 
 	runCapture(t, UpdatePrevTransformSystem(), w)
-	if err := entity.SetComponent(w, Transform{Position: geom.Vector2{X: 20, Y: 0}, Scale: geom.Vector2{X: 1, Y: 1}}); err != nil {
-		t.Fatalf("move: %v", err)
-	}
+	entity.SetComponent(w, Transform{Position: geom.Vector2{X: 20, Y: 0}, Scale: geom.Vector2{X: 1, Y: 1}})
 	runCapture(t, UpdateGlobalTransformSystem(), w)
 	runCapture(t, UpdatePrevTransformSystem(), w)
 	prev, _ = entity.Component[PrevTransform](w)
@@ -150,13 +132,8 @@ func TestAddComponentTransformCompletesPair(t *testing.T) {
 
 func TestAddComponentTransformKeepsExistingPrev(t *testing.T) {
 	w := NewWorld()
-	entity, err := w.NewEntity(PrevTransform{Position: geom.Vector2{X: 1, Y: 2}})
-	if err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
-	if err := entity.AddComponent(w, Transform{Position: geom.Vector2{X: 8, Y: 8}, Scale: geom.Vector2{X: 1, Y: 1}}); err != nil {
-		t.Fatalf("AddComponent(Transform): %v", err)
-	}
+	entity := w.NewEntity(PrevTransform{Position: geom.Vector2{X: 1, Y: 2}})
+	entity.AddComponent(w, Transform{Position: geom.Vector2{X: 8, Y: 8}, Scale: geom.Vector2{X: 1, Y: 1}})
 	prev, _ := entity.Component[PrevTransform](w)
 	if prev.Position.X != 1 || prev.Position.Y != 2 {
 		t.Fatalf("prev = %v, want the explicit (1, 2) preserved", prev.Position)
@@ -165,9 +142,7 @@ func TestAddComponentTransformKeepsExistingPrev(t *testing.T) {
 
 func TestPrevCaptureSkipsEntitiesWithoutTransform(t *testing.T) {
 	w := NewWorld()
-	if _, err := w.NewEntity(depTag{}); err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
+	w.NewEntity(depTag{})
 	capture := UpdatePrevTransformSystem()
 	runCapture(t, capture, w) // must not error or add PrevTransform to it
 }

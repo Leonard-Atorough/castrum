@@ -41,18 +41,9 @@ func computedOn(t *testing.T, world *core.World, entity core.Entity) ComputedTex
 func TestTextLayoutSystemReconciles(t *testing.T) {
 	world, _, _ := systemWorld(t, asset.CacheReuse)
 	ctx := &core.Context{World: world}
-	first, err := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "hello\nworld"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "other"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	existing, err := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "fresh"}, ComputedText{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	first := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "hello\nworld"})
+	second := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "other"})
+	existing := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "fresh"}, ComputedText{})
 	if err := TextLayoutSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -65,9 +56,7 @@ func TestTextLayoutSystemReconciles(t *testing.T) {
 		t.Fatalf("preexisting computed component was not initialized: %+v", got)
 	}
 
-	if err := first.Update(world, func(text *Text) { text.Style.Hidden = true }); err != nil {
-		t.Fatal(err)
-	}
+	first.Update(world, func(text *Text) { text.Style.Hidden = true })
 	if err := TextLayoutSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -89,12 +78,10 @@ func TestTextLayoutSystemReconciles(t *testing.T) {
 		t.Fatalf("same-tick edit not reflected: %+v", changed)
 	}
 
-	if err := first.Update(world, func(text *Text) {
+	first.Update(world, func(text *Text) {
 		text.Content = "changed\nagain"
 		text.TextLayout.LineSpacing = 10
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	if err := TextLayoutSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -103,12 +90,8 @@ func TestTextLayoutSystemReconciles(t *testing.T) {
 		t.Fatalf("layout edit not reflected: %+v", spaced)
 	}
 
-	if err := first.Update(world, func(text *Text) { text.Content = "" }); err != nil {
-		t.Fatal(err)
-	}
-	if err := second.RemoveComponent[Text](world); err != nil {
-		t.Fatal(err)
-	}
+	first.Update(world, func(text *Text) { text.Content = "" })
+	second.RemoveComponent[Text](world)
 	if err := TextLayoutSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -124,10 +107,7 @@ func TestTextLayoutSystemSkipsEmptyWithoutLoadingFont(t *testing.T) {
 	world, _, _ := systemWorld(t, asset.CacheReuse)
 	var entities []core.Entity
 	for _, src := range []Text{{}, {Font: "missing.ttf", Size: 20}} {
-		entity, err := world.NewEntity(src)
-		if err != nil {
-			t.Fatal(err)
-		}
+		entity := world.NewEntity(src)
 		entities = append(entities, entity)
 	}
 	if err := TextLayoutSystem(&core.Context{World: world}); err != nil {
@@ -144,10 +124,7 @@ func TestTextLayoutSystemDefaultFont(t *testing.T) {
 	world, loader, files := systemWorld(t, asset.CacheReuse)
 	files["font.ttf"].Data = gobold.TTF
 	ctx := &core.Context{World: world}
-	entity, err := world.NewEntity(Text{Content: "hello\nworld", Size: 20})
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := world.NewEntity(Text{Content: "hello\nworld", Size: 20})
 	if err := TextLayoutSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -164,9 +141,7 @@ func TestTextLayoutSystemDefaultFont(t *testing.T) {
 	if !ok || src.Font != "" {
 		t.Fatalf("layout changed authored font: %+v", src)
 	}
-	if err := entity.Update(world, func(src *Text) { src.Font = "font.ttf" }); err != nil {
-		t.Fatal(err)
-	}
+	entity.Update(world, func(src *Text) { src.Font = "font.ttf" })
 	if err := TextLayoutSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -180,10 +155,7 @@ func TestTextLayoutSystemRefreshesFont(t *testing.T) {
 		t.Run(map[asset.CachePolicy]string{asset.CacheReuse: "invalidate", asset.CacheBypass: "bypass"}[policy], func(t *testing.T) {
 			world, loader, files := systemWorld(t, policy)
 			ctx := &core.Context{World: world}
-			entity, err := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "layout width"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			entity := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "layout width"})
 			if err := TextLayoutSystem(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -215,20 +187,15 @@ func TestTextLayoutSystemRetriesFailedLayout(t *testing.T) {
 
 	world, _, files := systemWorld(t, asset.CacheReuse)
 	ctx := &core.Context{World: world}
-	entity, err := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "old"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "old"})
 
 	if err := TextLayoutSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := entity.Update(world, func(text *Text) {
+	entity.Update(world, func(text *Text) {
 		text.Font = "missing.ttf"
 		text.Content = "new"
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	if err := TextLayoutSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -249,22 +216,10 @@ func TestTextLayoutSystemRetriesFailedLayout(t *testing.T) {
 
 func TestTextLayoutSystemContinuesAfterFontFailure(t *testing.T) {
 	world, _, files := systemWorld(t, asset.CacheReuse)
-	bad, err := world.NewEntity(Text{Font: "missing.ttf", Size: 20, Content: "bad"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	good, err := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "good"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	existing, err := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "existing"}, ComputedText{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	orphan, err := world.NewEntity(ComputedText{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	bad := world.NewEntity(Text{Font: "missing.ttf", Size: 20, Content: "bad"})
+	good := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "good"})
+	existing := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "existing"}, ComputedText{})
+	orphan := world.NewEntity(ComputedText{})
 	if err := TextLayoutSystem(&core.Context{World: world}); err != nil {
 		t.Fatal(err)
 	}
@@ -292,10 +247,7 @@ func TestTextLayoutSystemContinuesAfterFontFailure(t *testing.T) {
 func TestTextLayoutSystemContinuesAfterInvalidText(t *testing.T) {
 	world, _, _ := systemWorld(t, asset.CacheReuse)
 	ctx := &core.Context{World: world}
-	bad, err := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "old"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	bad := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "old"})
 	if err := TextLayoutSystem(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -304,10 +256,7 @@ func TestTextLayoutSystemContinuesAfterInvalidText(t *testing.T) {
 			row.A.Size = -1
 		}
 	}
-	good, err := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "good"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	good := world.NewEntity(Text{Font: "font.ttf", Size: 20, Content: "good"})
 	if err := TextLayoutSystem(ctx); err == nil || !strings.Contains(err.Error(), "text size") {
 		t.Fatalf("invalid text error = %v", err)
 	}
@@ -344,14 +293,8 @@ func TestTextLayoutSystemRetriesAfterLoaderInvalidation(t *testing.T) {
 	if err := world.InsertResource(loader); err != nil {
 		t.Fatal(err)
 	}
-	existing, err := world.NewEntity(Text{Size: 20, Content: "existing"}, ComputedText{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	newEntity, err := world.NewEntity(Text{Size: 20, Content: "new"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	existing := world.NewEntity(Text{Size: 20, Content: "existing"}, ComputedText{})
+	newEntity := world.NewEntity(Text{Size: 20, Content: "new"})
 	files.invalidate = loader.InvalidateAll
 	ctx := &core.Context{World: world}
 	if err := TextLayoutSystem(ctx); err != nil {
@@ -381,11 +324,8 @@ func TestTextLayoutSystemRequiresLoader(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			world := core.NewWorld()
-			entity, err := world.NewEntity(src)
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = TextLayoutSystem(&core.Context{World: world})
+			entity := world.NewEntity(src)
+			err := TextLayoutSystem(&core.Context{World: world})
 			if err == nil || !strings.Contains(err.Error(), "loader") {
 				t.Fatalf("missing loader error = %v", err)
 			}

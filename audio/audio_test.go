@@ -3,6 +3,7 @@ package audio
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/asset"
@@ -100,11 +101,22 @@ func (h *harness) spawn(source Source, settings Settings) core.Entity {
 	if err != nil {
 		h.t.Fatalf("new player: %v", err)
 	}
-	entity, err := h.world.NewEntity(player)
-	if err != nil {
-		h.t.Fatalf("spawn player: %v", err)
-	}
-	return entity
+	return h.world.NewEntity(player)
+}
+
+func mustPanic(t *testing.T, call string, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Errorf("%s should panic", call)
+			return
+		}
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, call) {
+			t.Errorf("panic = %v, want a message naming %q", r, call)
+		}
+	}()
+	fn()
 }
 
 func (h *harness) step() error {

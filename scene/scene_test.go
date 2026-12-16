@@ -274,17 +274,12 @@ func TestExit(t *testing.T) {
 
 func TestDestroy(t *testing.T) {
 	world := core.NewWorld()
-	ent, err := world.NewEntity()
-	if err != nil {
-		t.Fatal(err)
-	}
+	ent := world.NewEntity()
 	if err := destroy(world, nil); err != nil {
 		t.Fatalf("destroy of no entities: %v", err)
 	}
-	if err := world.DestroyEntity(ent); err != nil {
-		t.Fatal(err)
-	}
-	err = destroy(world, []core.Entity{ent})
+	world.DestroyEntity(ent)
+	err := destroy(world, []core.Entity{ent})
 	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("entity %d", ent.ID())) {
 		t.Fatalf("destroy of dead entity: %v", err)
 	}

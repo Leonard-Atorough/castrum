@@ -203,7 +203,7 @@ func (s *system) Update(ctx *core.Context) error {
 		done = append(done, e)
 	}
 	for _, entity := range done {
-		if err := ctx.World.DestroyEntity(entity); err != nil {
+		if err := ctx.World.TryDestroyEntity(entity); err != nil {
 			return errs.Wrapf("audio", "system.Update", err, "destroy one-shot")
 		}
 	}

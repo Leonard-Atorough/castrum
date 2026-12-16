@@ -79,37 +79,24 @@ func run() error {
 	panel := g.World().MustResource[*debug.Panel]()
 
 	camera := g.MainCamera()
-	if err := camera.Update(g.World(), func(t *core.Transform) {
+	camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return err
-	}
+	})
 
-	injector, err := g.World().NewEntity(
+	injector := g.World().NewEntity(
 		core.Transform{Position: geom.Vector2{X: injectorW / 2, Y: injectorY}},
 		barSprite(runningColor),
 		gametime.NewTimer(injectInterval, true),
 	)
-	if err != nil {
-		return err
-	}
 
 	// Start paused; the sequence starts the countdown when the core charges.
-	countdownTimer, err := g.World().NewEntity(gametime.NewTimer(countdownLen, false))
-	if err != nil {
-		return err
-	}
-	if err := countdownTimer.Update(g.World(), func(t *gametime.Timer) { t.Running = false }); err != nil {
-		return err
-	}
+	countdownTimer := g.World().NewEntity(gametime.NewTimer(countdownLen, false))
+	countdownTimer.Update(g.World(), func(t *gametime.Timer) { t.Running = false })
 
-	coreEntity, err := g.World().NewEntity(
+	coreEntity := g.World().NewEntity(
 		core.Transform{Position: geom.Vector2{X: coreX, Y: coreY}},
 		coreSprite(coreBase, runningColor),
 	)
-	if err != nil {
-		return err
-	}
 
 	// Frame presentation uses independent readers for both game signals.
 	chargedFrame := hub.NewReader[coreCharged]()
@@ -148,7 +135,8 @@ func run() error {
 	// Run after core.charge to handle coreCharged in the same tick.
 	update.System("core.sequence", hub.Consumer(func(ctx *core.Context, c coreCharged) error {
 		state.phase = countdown
-		return state.countdown.Update(ctx.World, func(t *gametime.Timer) { t.Running = true })
+		state.countdown.Update(ctx.World, func(t *gametime.Timer) { t.Running = true })
+		return nil
 	})).After("core.charge")
 
 	// Start flight when launched is observed.
@@ -162,9 +150,7 @@ func run() error {
 		if state.flash > 0 {
 			state.flash--
 		}
-		if err := state.injector.SetComponent(ctx.World, barSprite(state.flashColor())); err != nil {
-			return err
-		}
+		state.injector.SetComponent(ctx.World, barSprite(state.flashColor()))
 
 		size := coreBase + state.charge*chargeStep
 		fill := runningColor
@@ -178,22 +164,16 @@ func run() error {
 			}
 		case flying:
 			fill = chargedColor
-			if err := state.core.Update(ctx.World, func(t *core.Transform) { t.Position.Y -= flightSpeed }); err != nil {
-				return err
-			}
+			state.core.Update(ctx.World, func(t *core.Transform) { t.Position.Y -= flightSpeed })
 		}
-		if err := state.core.SetComponent(ctx.World, coreSprite(float64(size), fill)); err != nil {
-			return err
-		}
+		state.core.SetComponent(ctx.World, coreSprite(float64(size), fill))
 
 		transform, _ := state.core.Component[core.Transform](ctx.World)
 		if state.phase == flying && transform.Position.Y < -float64(size) {
 			state.phase = charging
 			state.charge = 0
-			if err := state.core.SetComponent(ctx.World, core.Transform{Position: geom.Vector2{X: coreX, Y: coreY}}); err != nil {
-				return err
-			}
-			return state.countdown.Update(ctx.World, func(t *gametime.Timer) { t.Restart(); t.Running = false })
+			state.core.SetComponent(ctx.World, core.Transform{Position: geom.Vector2{X: coreX, Y: coreY}})
+			state.countdown.Update(ctx.World, func(t *gametime.Timer) { t.Restart(); t.Running = false })
 		}
 		return nil
 	})

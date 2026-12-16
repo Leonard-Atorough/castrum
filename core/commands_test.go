@@ -11,10 +11,7 @@ type commandTestValue struct {
 
 func TestContextCommands(t *testing.T) {
 	w := NewWorld()
-	entity, err := w.NewEntity()
-	if err != nil {
-		t.Fatalf("NewEntity: %v", err)
-	}
+	entity := w.NewEntity()
 
 	ctx := Context{World: w}
 	ctx.Commands.Add(entity, commandTestValue{value: 1})
@@ -67,10 +64,7 @@ func TestCommandsSpawnTicketStaysUnresolvedOnFailure(t *testing.T) {
 
 func TestCommandsFlushesInOrder(t *testing.T) {
 	w := NewWorld()
-	entity, err := w.NewEntity(commandTestValue{value: 0})
-	if err != nil {
-		t.Fatalf("NewEntity: %v", err)
-	}
+	entity := w.NewEntity(commandTestValue{value: 0})
 
 	var commands Commands
 	if err := commands.Flush(w); err != nil {
@@ -104,21 +98,15 @@ func TestCommandsFlushesInOrder(t *testing.T) {
 
 func TestCommandsFlushStopsAtFirstErrorAndDiscardsRemainder(t *testing.T) {
 	w := NewWorld()
-	first, err := w.NewEntity()
-	if err != nil {
-		t.Fatalf("NewEntity first: %v", err)
-	}
-	last, err := w.NewEntity()
-	if err != nil {
-		t.Fatalf("NewEntity last: %v", err)
-	}
+	first := w.NewEntity()
+	last := w.NewEntity()
 
 	var commands Commands
 	commands.Destroy(first)
 	commands.Destroy(NewEntity(999))
 	commands.Add(last, commandTestValue{value: 1})
 
-	err = commands.Flush(w)
+	err := commands.Flush(w)
 	if err == nil || !strings.Contains(err.Error(), "command 1") {
 		t.Fatalf("Flush error = %v, want failure at command 1", err)
 	}

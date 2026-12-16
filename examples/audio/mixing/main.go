@@ -41,10 +41,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	musicEntity, err := g.World().NewEntity(music)
-	if err != nil {
-		return err
-	}
+	musicEntity := g.World().NewEntity(music)
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "UP/DOWN: master   LEFT/RIGHT: music bus   Q/A: balance   F: fade music   ENTER: global pause   SPACE: effect (plays through pause)")
 	g.Schedule().Frame.Prepare.Add(controls(
@@ -88,7 +85,7 @@ func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
 				return err
 			}
 		}
-		if err := music.Update(ctx.World, func(p *audio.Player) {
+		music.Update(ctx.World, func(p *audio.Player) {
 			if current.KeyHeld(input.KeyQ) {
 				p.Settings.Balance += balanceAdj * ctx.DeltaTime.Seconds()
 			}
@@ -100,9 +97,7 @@ func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
 			panel.Status("mixer", fmt.Sprintf("master %3.0f%%   music %3.0f%%   global pause: %t",
 				mixer.MasterVolume()*100, mixer.BusVolume(musicBus)*100, mixer.AllPaused()))
 			panel.Status("player", fmt.Sprintf("balance %+.1f", p.Settings.Balance))
-		}); err != nil {
-			return err
-		}
+		})
 		return nil
 	}
 }

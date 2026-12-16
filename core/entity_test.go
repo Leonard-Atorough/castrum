@@ -31,7 +31,7 @@ func TestNewEntityHandle(t *testing.T) {
 
 func TestComponentRoundTrip(t *testing.T) {
 	w := NewWorld()
-	e, _ := w.NewEntity(position{x: 1, y: 2}, velocity{dx: 3, dy: 4})
+	e := w.NewEntity(position{x: 1, y: 2}, velocity{dx: 3, dy: 4})
 
 	p, ok := e.Component[position](w)
 	if !ok || p != (position{x: 1, y: 2}) {
@@ -47,7 +47,7 @@ func TestComponentRoundTrip(t *testing.T) {
 
 func TestHasComponent(t *testing.T) {
 	w := NewWorld()
-	e, _ := w.NewEntity(position{})
+	e := w.NewEntity(position{})
 	if !e.HasComponent[position](w) {
 		t.Error("HasComponent[position] = false, want true")
 	}
@@ -58,28 +58,25 @@ func TestHasComponent(t *testing.T) {
 
 func TestSetComponent(t *testing.T) {
 	w := NewWorld()
-	e, _ := w.NewEntity(position{x: 1})
+	e := w.NewEntity(position{x: 1})
 
-	if err := e.SetComponent(w, position{x: 9}); err != nil {
-		t.Fatalf("SetComponent: %v", err)
-	}
+	e.SetComponent(w, position{x: 9})
 	if p, _ := e.Component[position](w); p.x != 9 {
 		t.Errorf("after SetComponent, x = %v, want 9", p.x)
 	}
-	if err := e.SetComponent(w, velocity{dx: 1}); err == nil {
-		t.Error("SetComponent for a missing component should error")
+	if err := e.TrySetComponent(w, velocity{dx: 1}); err == nil {
+		t.Error("TrySetComponent for a missing component should error")
 	}
+	mustPanic(t, "SetComponent", func() { e.SetComponent(w, velocity{dx: 1}) })
 }
 
 func TestNewEntityValidatesComponents(t *testing.T) {
 	w := NewWorld()
-	if _, err := w.NewEntity(rating{n: 99}); err == nil {
-		t.Fatal("NewEntity accepted an invalid component")
+	if _, err := w.TryNewEntity(rating{n: 99}); err == nil {
+		t.Fatal("TryNewEntity accepted an invalid component")
 	}
-	e, err := w.NewEntity(rating{n: 5})
-	if err != nil {
-		t.Fatalf("NewEntity rejected a valid component: %v", err)
-	}
+	mustPanic(t, "NewEntity", func() { w.NewEntity(rating{n: 99}) })
+	e := w.NewEntity(rating{n: 5})
 	if e.ID() != 1 {
 		t.Fatalf("failed spawn consumed entity ID: got %d, want 1", e.ID())
 	}
@@ -87,39 +84,30 @@ func TestNewEntityValidatesComponents(t *testing.T) {
 
 func TestComponentWritesRejectPointers(t *testing.T) {
 	w := NewWorld()
-	entity, err := w.NewEntity(position{x: 1})
-	if err != nil {
-		t.Fatalf("NewEntity: %v", err)
-	}
+	entity := w.NewEntity(position{x: 1})
 	var nilPointer *velocity
 	for _, value := range []*velocity{{dx: 2}, nilPointer} {
-		if err := entity.AddComponent(w, value); err == nil || !strings.Contains(err.Error(), "pointer") {
-			t.Errorf("AddComponent(%v) error = %v, want pointer error", value, err)
+		if err := entity.TryAddComponent(w, value); err == nil || !strings.Contains(err.Error(), "pointer") {
+			t.Errorf("TryAddComponent(%v) error = %v, want pointer error", value, err)
 		}
+		mustPanic(t, "AddComponent", func() { entity.AddComponent(w, value) })
 		if entity.HasComponent[*velocity](w) {
 			t.Error("pointer component was added")
 		}
-		if err := entity.SetComponent(w, value); err == nil || !strings.Contains(err.Error(), "pointer") {
-			t.Errorf("SetComponent(%v) error = %v, want pointer error", value, err)
+		if err := entity.TrySetComponent(w, value); err == nil || !strings.Contains(err.Error(), "pointer") {
+			t.Errorf("TrySetComponent(%v) error = %v, want pointer error", value, err)
 		}
 	}
 	if got, _ := entity.Component[position](w); got.x != 1 {
 		t.Fatalf("existing component changed: %+v", got)
 	}
-	if err := entity.AddComponent(w, velocity{dx: 3}); err != nil {
-		t.Fatalf("AddComponent value: %v", err)
-	}
+	entity.AddComponent(w, velocity{dx: 3})
 }
 
 func TestEntityUpdateMutates(t *testing.T) {
 	w := NewWorld()
-	e, err := w.NewEntity(position{x: 1, y: 2})
-	if err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
-	if err := e.Update(w, func(p *position) { p.x += 5 }); err != nil {
-		t.Fatalf("Update: %v", err)
-	}
+	e := w.NewEntity(position{x: 1, y: 2})
+	e.Update(w, func(p *position) { p.x += 5 })
 	got, ok := e.Component[position](w)
 	if !ok || got.x != 6 {
 		t.Fatalf("position = %v, ok %v, want x 6", got, ok)
@@ -128,23 +116,19 @@ func TestEntityUpdateMutates(t *testing.T) {
 
 func TestEntityUpdateMissingComponent(t *testing.T) {
 	w := NewWorld()
-	e, err := w.NewEntity(position{})
-	if err != nil {
-		t.Fatalf("spawn: %v", err)
+	e := w.NewEntity(position{})
+	if err := e.TryUpdate(w, func(v *velocity) { v.dx = 1 }); err == nil {
+		t.Fatal("TryUpdate on a missing component should error")
 	}
-	if err := e.Update(w, func(v *velocity) { v.dx = 1 }); err == nil {
-		t.Fatal("Update on a missing component should error")
-	}
+	mustPanic(t, "Update", func() { e.Update(w, func(v *velocity) { v.dx = 1 }) })
 }
 
 func TestEntityUpdateValidatesOnWrite(t *testing.T) {
 	w := NewWorld()
-	e, err := w.NewEntity(rating{n: 5})
-	if err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
-	err = e.Update(w, func(r *rating) { r.n = 99 })
+	e := w.NewEntity(rating{n: 5})
+	err := e.TryUpdate(w, func(r *rating) { r.n = 99 })
 	if err == nil {
-		t.Fatal("Update writing an invalid value should error")
+		t.Fatal("TryUpdate writing an invalid value should error")
 	}
+	mustPanic(t, "Update", func() { e.Update(w, func(r *rating) { r.n = 99 }) })
 }

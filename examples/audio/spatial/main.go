@@ -55,16 +55,13 @@ func run() error {
 	)
 
 	start := geom.Vector2{X: -200}
-	listenerEntity, err := g.World().NewEntity(
+	listenerEntity := g.World().NewEntity(
 		core.Transform{Position: start},
 		primitive.Ellipse{
 			Radii: geom.Vector2{X: 20, Y: 20},
 			Style: sprite.Style{Color: &color.RGBA{G: 200, B: 255, A: 255}},
 		},
 	)
-	if err != nil {
-		return err
-	}
 	listener := g.World().MustResource[*audio.Listener]()
 	listener.Range = sourceRange
 	listener.Enabled = true
@@ -78,7 +75,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	sourceEntity, err := g.World().NewEntity(
+	sourceEntity := g.World().NewEntity(
 		source,
 		core.Transform{},
 		primitive.Rectangle{
@@ -86,9 +83,6 @@ func run() error {
 			Style: sprite.Style{Color: &color.RGBA{R: 220, G: 100, A: 255}},
 		},
 	)
-	if err != nil {
-		return err
-	}
 
 	panel := g.World().MustResource[*debug.Panel]()
 	panel.Status("controls", "WASD/arrows: move the listener   1/2/3: attenuation curve   SPACE: spatial one-shot")
@@ -105,12 +99,10 @@ func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity)
 			dir = dir.Normalize()
 		}
 		var position geom.Vector2
-		if err := listenerEntity.Update(ctx.World, func(t *core.Transform) {
+		listenerEntity.Update(ctx.World, func(t *core.Transform) {
 			t.Position = t.Position.Add(dir.Mul(moveSpeed * ctx.DeltaTime.Seconds()))
 			position = t.Position
-		}); err != nil {
-			return err
-		}
+		})
 		l.Position = position
 
 		current := ctx.World.MustResource[*input.Snapshot]()
@@ -118,11 +110,9 @@ func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity)
 			if !current.KeyPressed(curve.key) {
 				continue
 			}
-			if err := sourceEntity.Update(ctx.World, func(p *audio.Player) {
+			sourceEntity.Update(ctx.World, func(p *audio.Player) {
 				p.Settings.Attenuation = curve.name
-			}); err != nil {
-				return err
-			}
+			})
 			panel := ctx.World.MustResource[*debug.Panel]()
 			panel.Status("attenuation", "attenuation: "+curve.name)
 		}

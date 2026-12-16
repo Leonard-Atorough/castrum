@@ -83,7 +83,7 @@ func Spawn(world *core.World, n scene.Node, overrides ...any) (core.Entity, erro
 		}
 	}
 	components = append(components, overrides...)
-	return world.NewEntity(components...)
+	return world.TryNewEntity(components...)
 }
 
 func replacedBy(c any, overrides []any) bool {

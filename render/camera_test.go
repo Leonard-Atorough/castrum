@@ -377,14 +377,11 @@ func TestCollectFoldsFramingIntoCamera(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		camera, err := w.NewEntity(
+		camera := w.NewEntity(
 			Camera{Primary: primary},
 			core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}},
 			core.PrevTransform{Scale: geom.Vector2{X: 1, Y: 1}},
 		)
-		if err != nil {
-			t.Fatal(err)
-		}
 		if _, _, err := NewCollector(w).Collect(&core.Context{World: w}, 1); err != nil {
 			t.Fatal(err)
 		}

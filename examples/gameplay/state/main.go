@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/Leonard-Atorough/castrum"
-	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/builtin"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/ebitrun"
@@ -84,24 +83,15 @@ func newGame() (*castrum.Game, *demonstration, error) {
 			"restart": {input.KeyInput{Key: input.KeyR}.Binding()},
 		}),
 	)
-	if err := builtin.Register(g.World().MustResource[*asset.Loader]()); err != nil {
-		return nil, nil, err
-	}
-	if err := g.MainCamera().Update(g.World(), func(t *core.Transform) {
+	g.MainCamera().Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: 480, Y: 270}
-	}); err != nil {
-		return nil, nil, err
-	}
+	})
 	labels := make([]core.Entity, 10)
 	for line := range labels {
-		label, err := g.World().NewEntity(
+		labels[line] = g.World().NewEntity(
 			core.Transform{Position: geom.Vector2{X: 480, Y: float64(36 + line*46)}},
 			text.Text{Content: builtin.Font, Size: 22},
 		)
-		if err != nil {
-			return nil, nil, err
-		}
-		labels[line] = label
 	}
 	hub := g.World().MustResource[*signal.Hub]()
 	g.Schedule().Frame.Prepare.Add(
@@ -125,11 +115,9 @@ func newGame() (*castrum.Game, *demonstration, error) {
 				if i < len(lines) {
 					content = lines[i]
 				}
-				if err := label.Update(ctx.World, func(x *text.Text) {
+				label.Update(ctx.World, func(x *text.Text) {
 					x.Content = content
-				}); err != nil {
-					return err
-				}
+				})
 			}
 			return nil
 		},

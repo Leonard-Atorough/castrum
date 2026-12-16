@@ -30,25 +30,17 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 	}
 	g := castrum.New(castrum.WithTitle("castrum - persistent rebinding"), castrum.WithInputPreferences(value))
 
-	if err := builtin.Register(g.World().MustResource[*asset.Loader]()); err != nil {
-		return nil, nil, err
-	}
-	if err := g.MainCamera().Update(g.World(), func(t *core.Transform) {
+	g.MainCamera().Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: 560, Y: 200}
-	}); err != nil {
-		return nil, nil, err
-	}
+	})
 	prepare := g.Schedule().Frame.Prepare
 	prepare.System("edit controls", e.update).After(input.FrameSystemName)
 	labels := make([]core.Entity, 4)
 	for line := range labels {
-		label, err := g.World().NewEntity(
+		label := g.World().NewEntity(
 			core.Transform{Position: geom.Vector2{X: 560, Y: float64(80 + line*70)}},
 			text.Text{Font: builtin.Font, Size: 20},
 		)
-		if err != nil {
-			return nil, nil, err
-		}
 		labels[line] = label
 	}
 	prepare.System("show controls", func(ctx *core.Context) error {
@@ -66,11 +58,9 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 			e.notice,
 		}
 		for i, label := range labels {
-			if err := label.Update(ctx.World, func(x *text.Text) {
+			label.Update(ctx.World, func(x *text.Text) {
 				x.Content = lines[i]
-			}); err != nil {
-				return err
-			}
+			})
 		}
 		return nil
 	}).After("edit controls")

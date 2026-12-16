@@ -19,12 +19,10 @@ func BenchmarkMemoryPerEntity(b *testing.B) {
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	for range population {
-		if _, err := world.NewEntity(
+		world.NewEntity(
 			core.Transform{Position: geom.Vector2{X: 1, Y: 2}},
 			primitive.Ellipse{Radii: geom.Vector2{X: 4, Y: 4}},
-		); err != nil {
-			b.Fatal(err)
-		}
+		)
 	}
 	runtime.ReadMemStats(&after)
 	perEntity := float64(after.TotalAlloc-before.TotalAlloc) / population

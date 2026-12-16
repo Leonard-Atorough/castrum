@@ -2,7 +2,6 @@
 package game
 
 import (
-	"fmt"
 	"image/color"
 	"math"
 
@@ -17,7 +16,7 @@ import (
 const playerSpeed = 240
 
 // New creates the game world and registers the player's movement system.
-func New() (*castrum.Game, error) {
+func New() *castrum.Game {
 	bindings := input.Bindings{
 		"move_x": []input.Input{
 			input.KeyPairInput{Negative: input.KeyA, Positive: input.KeyD}.Binding(),
@@ -32,14 +31,11 @@ func New() (*castrum.Game, error) {
 		castrum.WithBindings(bindings),
 	)
 
-	player, err := g.World().NewEntity(
+	player := g.World().NewEntity(
 		core.Transform{},
 		primitive.Rectangle{Size: geom.Vector2{X: 48, Y: 48},
 			Style: sprite.Style{Color: &color.RGBA{R: 80, G: 180, B: 240, A: 255}}},
 	)
-	if err != nil {
-		return nil, fmt.Errorf("create player: %w", err)
-	}
 
 	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
 		actions := ctx.World.MustResource[input.Actions]()
@@ -55,14 +51,12 @@ func New() (*castrum.Game, error) {
 		}
 
 		distance := playerSpeed * ctx.DeltaTime.Seconds()
-		if err := player.Update(ctx.World, func(t *core.Transform) {
+		player.Update(ctx.World, func(t *core.Transform) {
 			t.Position.X += moveX * distance
 			t.Position.Y += moveY * distance
-		}); err != nil {
-			return fmt.Errorf("move player: %w", err)
-		}
+		})
 		return nil
 	})
 
-	return g, nil
+	return g
 }

@@ -90,11 +90,9 @@ func newGame() (*demo, error) {
 			"scanner": []input.Input{input.KeyInput{Key: input.KeyS}.Binding()},
 		}),
 	)
-	if err := g.MainCamera().Update(g.World(), func(t *core.Transform) {
+	g.MainCamera().Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: 640, Y: 360}
-	}); err != nil {
-		return nil, err
-	}
+	})
 
 	d := &demo{game: g, director: g.World().MustResource[*scene.Director]()}
 	g.World().MustResource[*debug.Panel]().Status("controls", "SPACE: switch rooms   S: toggle scanner")
@@ -157,15 +155,14 @@ func (d *demo) roomHooks(name string) scene.Hooks {
 			if name == field.name {
 				for i := range 6 {
 					// Tie each obstacle to this scene instance.
-					_, err := d.director.Spawn(ctx, h.ID(),
+					if _, err := d.director.Spawn(ctx, h.ID(),
 						core.Transform{Position: geom.Vector2{X: 260 + float64(i)*130, Y: 270 + float64(i%3)*120}},
 						primitive.Rectangle{
 							Size:  geom.Vector2{X: 55, Y: 35},
 							Style: sprite.Style{Color: &color.RGBA{R: 220, G: 145, B: 75, A: 255}, Layer: 1},
 						},
 						drift{speed: 25 + float64(i)*8},
-					)
-					if err != nil {
+					); err != nil {
 						return fmt.Errorf("spawn obstacle %d: %w", i+1, err)
 					}
 				}

@@ -133,7 +133,7 @@ func enter(world *core.World, loader *asset.Loader, inst *instance, tree Node) e
 }
 
 func spawnTree(world *core.World, entities []core.Entity, path string, n Node) ([]core.Entity, error) {
-	entity, err := world.NewEntity(n.Components...)
+	entity, err := world.TryNewEntity(n.Components...)
 	if err != nil {
 		return entities, errs.Wrapf("scene", "spawnTree", err, "spawn node %q", join(path, n.Key))
 	}
@@ -158,7 +158,7 @@ func exit(world *core.World, inst *instance) error {
 func destroy(world *core.World, entities []core.Entity) error {
 	var errList []error
 	for _, ent := range entities {
-		if err := world.DestroyEntity(ent); err != nil {
+		if err := world.TryDestroyEntity(ent); err != nil {
 			errList = append(errList, errs.Wrapf("scene", "destroy", err, "destroy entity %d", ent.ID()))
 		}
 	}

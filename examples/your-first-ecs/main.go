@@ -32,7 +32,7 @@ func Rotate(ctx *core.Context) error {
 func main() {
 	g := castrum.New(castrum.WithTitle("Hello World"))
 
-	_, err := g.World().NewEntity(
+	g.World().NewEntity(
 		core.Transform{},
 		boxTag{},
 		primitive.Rectangle{
@@ -42,9 +42,6 @@ func main() {
 			},
 		},
 	)
-	if err != nil {
-		panic(err)
-	}
 
 	transformQuery = core.NewQuery2[core.Transform, boxTag](g.World())
 

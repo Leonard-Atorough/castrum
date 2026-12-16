@@ -32,14 +32,8 @@ func playerAndWall(t *testing.T, world *core.World) (player, wall core.Entity) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err = world.NewEntity(core.Transform{}, playerCollider)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wall, err = world.NewEntity(core.Transform{}, wallCollider)
-	if err != nil {
-		t.Fatal(err)
-	}
+	player = world.NewEntity(core.Transform{}, playerCollider)
+	wall = world.NewEntity(core.Transform{}, wallCollider)
 	return player, wall
 }
 
@@ -81,9 +75,7 @@ func TestSystem_ContactLifecycle(t *testing.T) {
 	}
 
 	tick(t, h, func() {
-		if err := player.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 10, Y: 0}}); err != nil {
-			t.Fatal(err)
-		}
+		player.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 10, Y: 0}})
 	})
 	playerContacts = contactsOf(t, h.world, player)
 	wallContacts = contactsOf(t, h.world, wall)
@@ -112,9 +104,7 @@ func TestSystem_AttachesContactsToColliders(t *testing.T) {
 				t.Fatal("test setup: entity should not have Contacts before the first tick")
 			}
 			tick(t, h, func() {
-				if err := player.Update(h.world, func(c *Collider) { c.Active = active }); err != nil {
-					t.Fatal(err)
-				}
+				player.Update(h.world, func(c *Collider) { c.Active = active })
 			})
 			if !player.HasComponent[Contacts](h.world) {
 				t.Fatal("collision system should attach Contacts even to inactive colliders with transforms")
@@ -132,9 +122,7 @@ func TestSystem_LayerMaskFiltering(t *testing.T) {
 	collider, _ := wall.Component[Collider](h.world)
 	collider.Layers = 1 << 1
 	collider.Mask = 1 << 1
-	if err := wall.SetComponent(h.world, collider); err != nil {
-		t.Fatal(err)
-	}
+	wall.SetComponent(h.world, collider)
 
 	tick(t, h, nil)
 	playerContacts := contactsOf(t, h.world, player)
@@ -153,9 +141,7 @@ func TestSystem_TriggerFlagInContacts(t *testing.T) {
 
 	collider, _ := player.Component[Collider](h.world)
 	collider.Trigger = true
-	if err := player.SetComponent(h.world, collider); err != nil {
-		t.Fatal(err)
-	}
+	player.SetComponent(h.world, collider)
 
 	tick(t, h, nil)
 	playerContacts := contactsOf(t, h.world, player)
@@ -180,9 +166,7 @@ func TestSystem_InactiveColliderStopsColliding(t *testing.T) {
 	tick(t, h, func() {
 		collider, _ := player.Component[Collider](h.world)
 		collider.Active = false
-		if err := player.SetComponent(h.world, collider); err != nil {
-			t.Fatal(err)
-		}
+		player.SetComponent(h.world, collider)
 	})
 	playerContacts := contactsOf(t, h.world, player)
 	wallContacts := contactsOf(t, h.world, wall)
@@ -206,14 +190,8 @@ func TestSystem_MovingColliderEntersNewPair(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 50, Y: 0}}, playerCollider)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wall, err := h.world.NewEntity(core.Transform{}, wallCollider)
-	if err != nil {
-		t.Fatal(err)
-	}
+	player := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 50, Y: 0}}, playerCollider)
+	wall := h.world.NewEntity(core.Transform{}, wallCollider)
 
 	tick(t, h, nil)
 	if got := contactsOf(t, h.world, player).Current; len(got) != 0 {
@@ -221,9 +199,7 @@ func TestSystem_MovingColliderEntersNewPair(t *testing.T) {
 	}
 
 	tick(t, h, func() {
-		if err := player.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 0, Y: 0}}); err != nil {
-			t.Fatal(err)
-		}
+		player.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 0, Y: 0}})
 	})
 	playerContacts := contactsOf(t, h.world, player)
 	if len(playerContacts.Current) != 1 || len(playerContacts.Previous) != 0 {
@@ -241,21 +217,16 @@ func TestSystem_ContactsSortedByOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := h.world.NewEntity(core.Transform{}, playerCollider)
-	if err != nil {
-		t.Fatal(err)
-	}
+	player := h.world.NewEntity(core.Transform{}, playerCollider)
 	for i := range 3 {
 		wallCollider, err := NewCircleCollider(geom.Circle{Radius: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := h.world.NewEntity(
+		h.world.NewEntity(
 			core.Transform{Position: geom.Vector2{X: float64(i + 1), Y: 0}},
 			wallCollider,
-		); err != nil {
-			t.Fatal(err)
-		}
+		)
 	}
 
 	tick(t, h, nil)
@@ -281,9 +252,7 @@ func TestSystem_RemovedColliderClearsContacts(t *testing.T) {
 	}
 
 	tick(t, h, func() {
-		if err := wall.RemoveComponent[Collider](h.world); err != nil {
-			t.Fatal(err)
-		}
+		wall.RemoveComponent[Collider](h.world)
 	})
 	if _, ok := wall.Component[Contacts](h.world); ok {
 		t.Error("removed collider should have no Contacts left")
@@ -331,11 +300,9 @@ func TestSystem_GeometryAndFilterChanges(t *testing.T) {
 			player, wall := playerAndWall(t, h.world)
 			tick(t, h, func() {
 				if test.initialOffset != (geom.Vector2{}) {
-					if err := player.Update(h.world, func(c *Collider) {
+					player.Update(h.world, func(c *Collider) {
 						c.Offset = test.initialOffset
-					}); err != nil {
-						t.Fatal(err)
-					}
+					})
 				}
 			})
 			original := contactsOf(t, h.world, player).Current[0]
@@ -345,12 +312,8 @@ func TestSystem_GeometryAndFilterChanges(t *testing.T) {
 				if err := test.change(&collider, &transform); err != nil {
 					t.Fatal(err)
 				}
-				if err := player.SetComponent(h.world, collider); err != nil {
-					t.Fatal(err)
-				}
-				if err := player.SetComponent(h.world, transform); err != nil {
-					t.Fatal(err)
-				}
+				player.SetComponent(h.world, collider)
+				player.SetComponent(h.world, transform)
 			})
 			for _, entity := range []core.Entity{player, wall} {
 				c := contactsOf(t, h.world, entity)
@@ -385,17 +348,13 @@ func TestSystem_ReactivationAndComponentLifecycle(t *testing.T) {
 			player, wall := playerAndWall(t, h.world)
 			if action == "transform removed" {
 				tick(t, h, func() {
-					if err := wall.RemoveComponent[core.Transform](h.world); err != nil {
-						t.Fatal(err)
-					}
+					wall.RemoveComponent[core.Transform](h.world)
 				})
 				if wall.HasComponent[Contacts](h.world) {
 					t.Fatal("collider without transform received contact state")
 				}
 				tick(t, h, func() {
-					if err := wall.AddComponent(h.world, core.Transform{}); err != nil {
-						t.Fatal(err)
-					}
+					wall.AddComponent(h.world, core.Transform{})
 				})
 			} else {
 				tick(t, h, nil)
@@ -410,21 +369,17 @@ func TestSystem_ReactivationAndComponentLifecycle(t *testing.T) {
 			collider, _ := wall.Component[Collider](h.world)
 			transform, _ := wall.Component[core.Transform](h.world)
 			tick(t, h, func() {
-				var err error
 				switch action {
 				case "inactive":
 					off := collider
 					off.Active = false
-					err = wall.SetComponent(h.world, off)
+					wall.SetComponent(h.world, off)
 				case "collider removed":
-					err = wall.RemoveComponent[Collider](h.world)
+					wall.RemoveComponent[Collider](h.world)
 				case "transform removed":
-					err = wall.RemoveComponent[core.Transform](h.world)
+					wall.RemoveComponent[core.Transform](h.world)
 				case "destroyed":
-					err = h.world.DestroyEntity(wall)
-				}
-				if err != nil {
-					t.Fatal(err)
+					h.world.DestroyEntity(wall)
 				}
 			})
 			if action == "collider removed" || action == "transform removed" {
@@ -442,19 +397,15 @@ func TestSystem_ReactivationAndComponentLifecycle(t *testing.T) {
 				t.Fatalf("want cleared exit, got %v", c)
 			}
 			tick(t, h, func() {
-				var err error
 				switch action {
 				case "inactive":
-					err = wall.SetComponent(h.world, collider)
+					wall.SetComponent(h.world, collider)
 				case "collider removed":
-					err = wall.AddComponent(h.world, collider)
+					wall.AddComponent(h.world, collider)
 				case "transform removed":
-					err = wall.AddComponent(h.world, transform)
+					wall.AddComponent(h.world, transform)
 				case "destroyed":
-					wall, err = h.world.NewEntity(transform, collider)
-				}
-				if err != nil {
-					t.Fatal(err)
+					wall = h.world.NewEntity(transform, collider)
 				}
 			})
 			for _, entity := range []core.Entity{player, wall} {
@@ -480,16 +431,12 @@ func TestSystem_StaticFiltersCanCreateAndChangeContacts(t *testing.T) {
 	tick(t, h, func() {
 		collider, _ := player.Component[Collider](h.world)
 		collider.Mask = 0
-		if err := player.SetComponent(h.world, collider); err != nil {
-			t.Fatal(err)
-		}
+		player.SetComponent(h.world, collider)
 	})
 	tick(t, h, func() {
 		collider, _ := player.Component[Collider](h.world)
 		collider.Mask = 1
-		if err := player.SetComponent(h.world, collider); err != nil {
-			t.Fatal(err)
-		}
+		player.SetComponent(h.world, collider)
 	})
 	if c := contactsOf(t, h.world, player); len(c.Current) != 1 || len(c.Previous) != 0 {
 		t.Fatalf("mask change should create an enter: %v", c)
@@ -497,9 +444,7 @@ func TestSystem_StaticFiltersCanCreateAndChangeContacts(t *testing.T) {
 	tick(t, h, func() {
 		collider, _ := player.Component[Collider](h.world)
 		collider.Trigger = true
-		if err := player.SetComponent(h.world, collider); err != nil {
-			t.Fatal(err)
-		}
+		player.SetComponent(h.world, collider)
 	})
 	for _, entity := range []core.Entity{player, wall} {
 		c := contactsOf(t, h.world, entity)

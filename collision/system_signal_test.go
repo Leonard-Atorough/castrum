@@ -68,14 +68,8 @@ func TestSystem_ContainedCircleContactSignals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 1}}, circle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := h.world.NewEntity(core.Transform{}, box)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 1}}, circle)
+	b := h.world.NewEntity(core.Transform{}, box)
 	reader := h.world.MustResource[*signal.Hub]().NewReader[Entered]()
 	tick(t, h, nil)
 	ca, cb := contactsOf(t, h.world, a), contactsOf(t, h.world, b)
@@ -107,9 +101,7 @@ func TestSystem_ExitedSignals(t *testing.T) {
 		t.Fatalf("collision tick: %v", err)
 	}
 	if err := h.step(func() {
-		if err := player.Update(h.world, func(tr *core.Transform) { tr.Position = geom.Vector2{X: -50} }); err != nil {
-			t.Fatalf("move player: %v", err)
-		}
+		player.Update(h.world, func(tr *core.Transform) { tr.Position = geom.Vector2{X: -50} })
 	}); err != nil {
 		t.Fatalf("collision tick: %v", err)
 	}

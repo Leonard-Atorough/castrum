@@ -48,13 +48,11 @@ func newCollectorScene(t *testing.T, loader *asset.Loader) *collectorScene {
 			t.Fatal(err)
 		}
 	}
-	if _, err := w.NewEntity(
+	w.NewEntity(
 		Camera{Primary: true},
 		core.Transform{Scale: geom.Vector2{X: 1, Y: 1}},
 		core.PrevTransform{Scale: geom.Vector2{X: 1, Y: 1}},
-	); err != nil {
-		t.Fatal(err)
-	}
+	)
 	return &collectorScene{t: t, world: w, ctx: &core.Context{World: w}, collector: NewCollector(w)}
 }
 
@@ -67,10 +65,7 @@ func (s *collectorScene) add(visual any, transform core.Transform) core.Entity {
 
 func (s *collectorScene) addWithPrevious(visual any, transform core.Transform, previous core.PrevTransform) core.Entity {
 	s.t.Helper()
-	entity, err := s.world.NewEntity(visual, transform, previous)
-	if err != nil {
-		s.t.Fatal(err)
-	}
+	entity := s.world.NewEntity(visual, transform, previous)
 	return entity
 }
 
@@ -344,14 +339,11 @@ func TestCollectTextAnchoredCulling(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newCollectorScene(t, nil)
-			_, err := s.world.NewEntity(
+			s.world.NewEntity(
 				text.Text{Content: "text", Size: 12},
 				text.ComputedText{Bounds: tc.bounds, Lines: []text.TextLine{{Text: "text"}}},
 				tc.transform,
 			)
-			if err != nil {
-				t.Fatal(err)
-			}
 			frame, _ := s.collect(1)
 			if got := len(frame.Texts) != 0; got != tc.visible {
 				t.Fatalf("visible = %v, want %v", got, tc.visible)
@@ -393,14 +385,12 @@ func TestCollectShapes(t *testing.T) {
 
 func TestCollectMultipleShapeComponents(t *testing.T) {
 	s := newCollectorScene(t, nil)
-	if _, err := s.world.NewEntity(
+	s.world.NewEntity(
 		primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}},
 		primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}},
 		primitive.Line{To: geom.Vector2{X: 1}},
 		testTransform(0, 0), core.PrevTransform{Scale: geom.Vector2{X: 1, Y: 1}},
-	); err != nil {
-		t.Fatal(err)
-	}
+	)
 	frame, _ := s.collect(1)
 	checkFrameOrder(t, frame)
 	if len(frame.Rectangles) != 1 || len(frame.Ellipses) != 1 || len(frame.Lines) != 1 {
@@ -444,9 +434,7 @@ func TestCollectCameraSnapshot(t *testing.T) {
 	if !ok {
 		t.Fatal("camera missing")
 	}
-	if err := cameraEntity.SetComponent(s.world, core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}}); err != nil {
-		t.Fatal(err)
-	}
+	cameraEntity.SetComponent(s.world, core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}})
 	if err := core.UpdateGlobalTransformSystem()(s.ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -526,9 +514,7 @@ func TestCollectResourcesAndRecovery(t *testing.T) {
 		if !ok {
 			t.Fatal("camera missing")
 		}
-		if err := s.world.DestroyEntity(cameraEntity); err != nil {
-			t.Fatal(err)
-		}
+		s.world.DestroyEntity(cameraEntity)
 		s.add(sprite.Sprite{Asset: "missing.png"}, testTransform(0, 0))
 		frame, camera := s.collect(1)
 		if len(frame.Order) != 0 || camera.Framed() {
@@ -557,17 +543,13 @@ func TestCollectResourcesAndRecovery(t *testing.T) {
 		if len(frame.Rectangles) != 1 || len(frame.Texts) != 0 {
 			t.Fatalf("failed layout frame = %+v", frame)
 		}
-		if err := tx.SetComponent(s.world, text.Text{Font: "font.ttf", Content: "hello", Size: 12}); err != nil {
-			t.Fatal(err)
-		}
+		tx.SetComponent(s.world, text.Text{Font: "font.ttf", Content: "hello", Size: 12})
 		s.layoutText()
 		frame, _ = s.collect(1)
 		if len(frame.Rectangles) != 1 || len(frame.Texts) != 1 {
 			t.Fatalf("recovered frame = %+v", frame)
 		}
-		if err := s.world.DestroyEntity(tx); err != nil {
-			t.Fatal(err)
-		}
+		s.world.DestroyEntity(tx)
 		frame, _ = s.collect(1)
 		if len(frame.Rectangles) != 1 || len(frame.Texts) != 0 {
 			t.Fatalf("removed text remains: %+v", frame)
@@ -702,9 +684,7 @@ func TestCollectAnimationBlend(t *testing.T) {
 		t.Fatal("animator missing")
 	}
 	animator.State = "next"
-	if err := entity.SetComponent(s.world, animator); err != nil {
-		t.Fatal(err)
-	}
+	entity.SetComponent(s.world, animator)
 	animate(t, s, 2, 0)
 	animate(t, s, 3, 500*time.Millisecond)
 	frame, _ := s.collect(1)

@@ -25,19 +25,18 @@ import (
 
 func TestTextLayoutFollowsFrameAndFixedUpdates(t *testing.T) {
 	g := newTestGame(t)
-	entity, err := g.World().NewEntity(text.Text{Content: "initial", Size: 16})
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := g.World().NewEntity(text.Text{Content: "initial", Size: 16})
 	g.Schedule().Frame.Prepare.System("edit-frame-text", func(ctx *core.Context) error {
 		content := "frame"
 		if g.Paused() {
 			content = "paused"
 		}
-		return entity.Update(ctx.World, func(src *text.Text) { src.Content = content })
+		entity.Update(ctx.World, func(src *text.Text) { src.Content = content })
+		return nil
 	})
 	g.Schedule().Tick.Complete.System("edit-fixed-text", func(ctx *core.Context) error {
-		return entity.Update(ctx.World, func(src *text.Text) { src.Content = "fixed" })
+		entity.Update(ctx.World, func(src *text.Text) { src.Content = "fixed" })
+		return nil
 	})
 	check := func(want string) {
 		t.Helper()
@@ -77,11 +76,7 @@ func newTestAudioEntity(t *testing.T, g *Game, settings audio.Settings, componen
 	if err != nil {
 		t.Fatalf("NewPlayer: %v", err)
 	}
-	entity, err := g.World().NewEntity(append([]any{player}, components...)...)
-	if err != nil {
-		t.Fatalf("NewEntity: %v", err)
-	}
-	return entity
+	return g.World().NewEntity(append([]any{player}, components...)...)
 }
 
 // rootScene builds a one-node tree. The props string names the scene in
@@ -104,21 +99,14 @@ func TestEngineDefaultsRunWithoutOptions(t *testing.T) {
 	g := newTestGame(t)
 	fixedDT := g.Options().FixedDT()
 
-	timer, err := g.World().NewEntity(gametime.NewTimer(fixedDT, false))
-	if err != nil {
-		t.Fatalf("spawn timer: %v", err)
-	}
+	timer := g.World().NewEntity(gametime.NewTimer(fixedDT, false))
 	var colliders []core.Entity
 	for _, x := range []float64{0, 1} {
 		shape, err := collision.NewCircleCollider(geom.Circle{Radius: 8})
 		if err != nil {
 			t.Fatalf("NewCircleCollider: %v", err)
 		}
-		entity, err := g.World().NewEntity(shape, core.Transform{Position: geom.Vector2{X: x}})
-		if err != nil {
-			t.Fatalf("NewEntity: %v", err)
-		}
-		colliders = append(colliders, entity)
+		colliders = append(colliders, g.World().NewEntity(shape, core.Transform{Position: geom.Vector2{X: x}}))
 	}
 
 	advanceTestGame(t, g, fixedDT)
@@ -140,9 +128,7 @@ func TestTickSystemsSeePreparedTimersAndResolvedMovement(t *testing.T) {
 	timerReader := hub.NewReader[gametime.Completed]()
 	animationReader := hub.NewReader[animation.Completed]()
 	collisionReader := hub.NewReader[collision.Entered]()
-	if _, err := g.World().NewEntity(gametime.NewTimer(250*time.Millisecond, false)); err != nil {
-		t.Fatal(err)
-	}
+	g.World().NewEntity(gametime.NewTimer(250*time.Millisecond, false))
 	sets, err := animation.NewSets(map[string]animation.Set{
 		"test": {Name: "test", States: map[string]animation.State{
 			"run": {Name: "run", Tracks: []animation.Track{
@@ -160,20 +146,13 @@ func TestTickSystemsSeePreparedTimersAndResolvedMovement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.World().NewEntity(animator, core.Transform{}); err != nil {
-		t.Fatal(err)
-	}
+	g.World().NewEntity(animator, core.Transform{})
 	shape, err := collision.NewCircleCollider(geom.Circle{Radius: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	moving, err := g.World().NewEntity(core.Transform{Position: geom.Vector2{X: 10}}, shape)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := g.World().NewEntity(core.Transform{}, shape); err != nil {
-		t.Fatal(err)
-	}
+	moving := g.World().NewEntity(core.Transform{Position: geom.Vector2{X: 10}}, shape)
+	g.World().NewEntity(core.Transform{}, shape)
 	g.Schedule().Tick.Prepare.System("observe timer", func(*core.Context) error {
 		if _, ok := timerReader.Next(); !ok {
 			t.Error("timer signal not visible during tick preparation")
@@ -181,7 +160,8 @@ func TestTickSystemsSeePreparedTimersAndResolvedMovement(t *testing.T) {
 		return nil
 	}).After(gametime.TimerSystemName)
 	g.Schedule().Tick.Update.System("move", func(ctx *core.Context) error {
-		return moving.Update(ctx.World, func(tr *core.Transform) { tr.Position.X = 1 })
+		moving.Update(ctx.World, func(tr *core.Transform) { tr.Position.X = 1 })
+		return nil
 	})
 	g.Schedule().Tick.Resolve.System("observe", func(*core.Context) error {
 		if _, ok := animationReader.Next(); !ok {
@@ -206,13 +186,8 @@ func TestCollisionSignalsReachFrameAfterFixedTicks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("collider: %v", err)
 	}
-	left, err := g.World().NewEntity(core.Transform{}, shape)
-	if err != nil {
-		t.Fatalf("spawn left: %v", err)
-	}
-	if _, err := g.World().NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 0}}, shape); err != nil {
-		t.Fatalf("spawn right: %v", err)
-	}
+	left := g.World().NewEntity(core.Transform{}, shape)
+	g.World().NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 0}}, shape)
 
 	reader := hub.NewReader[collision.Entered]()
 	var got []collision.Entered
@@ -327,7 +302,8 @@ func TestSpatialAudioFollowsFixedMovementDuringPause(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.Schedule().Tick.Update.System("move", func(ctx *core.Context) error {
-		return entity.Update(ctx.World, func(tr *core.Transform) { tr.Position.X += 50 })
+		entity.Update(ctx.World, func(tr *core.Transform) { tr.Position.X += 50 })
+		return nil
 	})
 	advanceTestGame(t, g, 250*time.Millisecond)
 	g.Pause()

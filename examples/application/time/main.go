@@ -11,7 +11,6 @@ import (
 	"math"
 
 	"github.com/Leonard-Atorough/castrum"
-	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/builtin"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/ebitrun"
@@ -67,54 +66,35 @@ func run() error {
 		castrum.WithTitle("castrum — time control"),
 		castrum.WithBindings(timeBindings()),
 	)
-	if err := builtin.Register(g.World().MustResource[*asset.Loader]()); err != nil {
-		return err
-	}
-
 	camera := g.MainCamera()
-	if err := camera.Update(g.World(), func(t *core.Transform) {
+	camera.Update(g.World(), func(t *core.Transform) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
-	}); err != nil {
-		return err
-	}
+	})
 
-	if _, err := g.World().NewEntity(
+	g.World().NewEntity(
 		text.Text{Font: goFont, Content: "space: pause/resume  up/down: time scale", Size: 22},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: controlsY}, Scale: geom.Vector2{X: 1, Y: 1}},
-	); err != nil {
-		return err
-	}
-	state, err := g.World().NewEntity(
+	)
+	state := g.World().NewEntity(
 		text.Text{Font: goFont, Content: "1.00x, running", Size: 28},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: stateY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	)
-	if err != nil {
-		return err
-	}
 
-	if _, err := g.World().NewEntity(
+	g.World().NewEntity(
 		primitive.Ellipse{Radii: geom.Vector2{X: 12, Y: 12},
 			Style: sprite.Style{Color: &color.RGBA{R: 255, G: 200, B: 80, A: 255}}},
 		core.Transform{Position: geom.Vector2{X: screenW / 2, Y: screenH / 2}},
-	); err != nil {
-		return err
-	}
-	inner, err := g.World().NewEntity(
+	)
+	inner := g.World().NewEntity(
 		primitive.Ellipse{Radii: geom.Vector2{X: 20, Y: 20},
 			Style: sprite.Style{Color: &color.RGBA{R: 120, G: 220, B: 120, A: 255}}},
 		core.Transform{},
 	)
-	if err != nil {
-		return err
-	}
-	outer, err := g.World().NewEntity(
+	outer := g.World().NewEntity(
 		primitive.Ellipse{Radii: geom.Vector2{X: 32, Y: 32},
 			Style: sprite.Style{Color: &color.RGBA{R: 120, G: 160, B: 220, A: 255}}},
 		core.Transform{},
 	)
-	if err != nil {
-		return err
-	}
 
 	// The fixed tick follows simulation time: pause stops it and scaling retimes it.
 	g.Schedule().Tick.Update.Add(orbitSystem(inner, outer))
@@ -135,10 +115,9 @@ func orbitSystem(inner, outer core.Entity) core.SystemFunc {
 		center := geom.Vector2{X: screenW / 2, Y: screenH / 2}
 		innerPos := center.Add(geom.Vector2{X: 140 * math.Cos(angle), Y: 140 * math.Sin(angle)})
 		outerPos := center.Add(geom.Vector2{X: 240 * math.Cos(angle/2), Y: 240 * math.Sin(angle/2)})
-		if err := inner.Update(ctx.World, func(t *core.Transform) { t.Position = innerPos }); err != nil {
-			return err
-		}
-		return outer.Update(ctx.World, func(t *core.Transform) { t.Position = outerPos })
+		inner.Update(ctx.World, func(t *core.Transform) { t.Position = innerPos })
+		outer.Update(ctx.World, func(t *core.Transform) { t.Position = outerPos })
+		return nil
 	}
 }
 
@@ -167,8 +146,9 @@ func timeControlSystem(g *castrum.Game, state core.Entity) core.SystemFunc {
 		if g.Paused() {
 			word = "paused"
 		}
-		return state.Update(ctx.World, func(x *text.Text) {
+		state.Update(ctx.World, func(x *text.Text) {
 			x.Content = fmt.Sprintf("%.2fx, %s", g.TimeScale(), word)
 		})
+		return nil
 	}
 }

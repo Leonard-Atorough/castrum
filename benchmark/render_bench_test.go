@@ -74,9 +74,7 @@ func BenchmarkCollectShapeVariants(b *testing.B) {
 				case "line":
 					visual = primitive.Line{From: geom.Vector2{X: -16}, To: geom.Vector2{X: 16}, Style: style}
 				}
-				if _, err := world.NewEntity(core.Transform{Position: position}, visual); err != nil {
-					b.Fatal(err)
-				}
+				world.NewEntity(core.Transform{Position: position}, visual)
 			}
 			ctx := drawCtx(world)
 			frame, _, err := collector.Collect(ctx, 0.5)
@@ -150,19 +148,15 @@ func BenchmarkCollectMixed(b *testing.B) {
 	world, collector := spriteWorld(b, 1000, false, 1)
 	for i := range 1000 {
 		position := geom.Vector2{X: float64(i%64) * 20, Y: float64(i/64) * 20}
-		if _, err := world.NewEntity(
+		world.NewEntity(
 			core.Transform{Position: position},
 			primitive.Ellipse{Radii: geom.Vector2{X: 16, Y: 16}},
-		); err != nil {
-			b.Fatal(err)
-		}
+		)
 		if i%10 == 0 {
-			if _, err := world.NewEntity(
+			world.NewEntity(
 				core.Transform{Position: position},
 				text.Text{Font: "font.ttf", Content: "Score", Size: 16},
-			); err != nil {
-				b.Fatal(err)
-			}
+			)
 		}
 	}
 	ctx := drawCtx(world)
@@ -199,9 +193,7 @@ func BenchmarkCollectInterpolation(b *testing.B) {
 				row.A.Position.X += 10
 				row.A.Rotation += 0.5
 				row.A.Scale = geom.Vector2{X: 1.5, Y: 1.5}
-				if err := e.SetComponent(world, *row.A); err != nil {
-					b.Fatal(err)
-				}
+				e.SetComponent(world, *row.A)
 			}
 			if err := core.UpdateGlobalTransformSystem()(ctx); err != nil {
 				b.Fatal(err)
