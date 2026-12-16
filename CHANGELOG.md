@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **breaking:** Castrum renderer v2 (#343)
 
 ### Changed
+- **breaking:** Make the main world paths error free and provide TryDo variants for valid error callers (#371)
 - Implment breadcrumb error chains via new errs package (#367)
 - Read WorldTransform for world-space queries (#365)
 - Replace Transform with Transformation in rendering logic and tests (#364)
