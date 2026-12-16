@@ -14,14 +14,9 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 1000}}, collider)
-	if err != nil {
-		t.Fatal(err)
-	}
-	invalid, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: math.MaxFloat64}}, collider)
-	if err != nil {
-		t.Fatal(err)
-	}
+	target := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 1000}}, collider)
+	invalid := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: math.MaxFloat64}}, collider)
+
 	queries, err := h.world.Resource[*Queries]()
 	if err != nil {
 		t.Fatal(err)
@@ -38,9 +33,7 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 	}
 
 	tick(t, h, func() {
-		if err := invalid.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 2000}}); err != nil {
-			t.Fatal(err)
-		}
+		invalid.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 2000}})
 	})
 	if got, want := queries.Tick(), h.ctx.Tick; got != want {
 		t.Fatalf("published tick = %d, want %d", got, want)
@@ -51,12 +44,8 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 
 	publishedTick := queries.Tick()
 	if err := h.step(func() {
-		if err := target.SetComponent(h.world, core.Transform{}); err != nil {
-			t.Fatal(err)
-		}
-		if err := invalid.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: math.MaxFloat64}}); err != nil {
-			t.Fatal(err)
-		}
+		target.SetComponent(h.world, core.Transform{})
+		invalid.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: math.MaxFloat64}})
 	}); err == nil {
 		t.Fatal("sync with a non-finite transform should fail")
 	}
@@ -72,9 +61,7 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 	}
 
 	tick(t, h, func() {
-		if err := invalid.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 2000}}); err != nil {
-			t.Fatal(err)
-		}
+		invalid.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 2000}})
 	})
 
 	if got, want := queries.Tick(), h.ctx.Tick; got != want {
@@ -101,10 +88,8 @@ func TestBroadphaseIndexesLargeCollider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entity, err := h.world.NewEntity(core.Transform{}, collider)
-	if err != nil {
-		t.Fatal(err)
-	}
+	entity := h.world.NewEntity(core.Transform{}, collider)
+
 	h.step(nil)
 	queries, err := h.world.Resource[*Queries]()
 	if err != nil {

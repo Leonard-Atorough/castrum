@@ -17,19 +17,11 @@ func TestSystem_TouchingAcrossCellBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 49}}, collider)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 52}}, collider)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 49}}, collider)
+	b := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 52}}, collider)
 	tick(t, h, nil)
 	tick(t, h, func() {
-		if err := b.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 51}}); err != nil {
-			t.Fatal(err)
-		}
+		b.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 51}})
 	})
 	c := contactsOf(t, h.world, a)
 	if len(c.Current) != 1 || c.Current[0].Penetration != 0 {
@@ -47,10 +39,7 @@ func TestSystem_AllocationsFollowMovement(t *testing.T) {
 			}
 			var moving core.Entity
 			for i := range n {
-				entity, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: float64(i) * 100}}, collider)
-				if err != nil {
-					t.Fatal(err)
-				}
+				entity := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: float64(i) * 100}}, collider)
 				moving = entity
 			}
 			for range 4 {
@@ -69,9 +58,7 @@ func TestSystem_AllocationsFollowMovement(t *testing.T) {
 			offset := 0.0
 			update := func() {
 				offset = 0.5 - offset
-				if err := moving.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: base + offset}}); err != nil {
-					t.Fatal(err)
-				}
+				moving.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: base + offset}})
 			}
 			if allocs := testing.AllocsPerRun(20, func() {
 				if err := h.step(update); err != nil {
@@ -116,9 +103,7 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 				t.Fatal(err)
 			}
 			for range n {
-				if _, err := h.world.NewEntity(collider); err != nil {
-					t.Fatal(err)
-				}
+				h.world.NewEntity(collider)
 			}
 			for range 4 {
 				if err := h.step(nil); err != nil {
@@ -159,10 +144,7 @@ func TestSystem_MatchesFullPairDetection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		entity, err := h.world.NewEntity(core.Transform{}, collider)
-		if err != nil {
-			t.Fatal(err)
-		}
+		entity := h.world.NewEntity(core.Transform{}, collider)
 		entities = append(entities, entity)
 	}
 	for step := range 20 {
@@ -175,27 +157,21 @@ func TestSystem_MatchesFullPairDetection(t *testing.T) {
 		tick(t, h, func() {
 			for _, entity := range entities {
 				if rng.IntN(6) == 0 && !entity.HasComponent[archetypeTag](h.world) {
-					if err := entity.AddComponent(h.world, archetypeTag{}); err != nil {
-						t.Fatal(err)
-					}
+					entity.AddComponent(h.world, archetypeTag{})
 				}
 				if step > 0 && rng.IntN(4) != 0 {
 					continue
 				}
-				if err := entity.SetComponent(h.world, core.Transform{
+				entity.SetComponent(h.world, core.Transform{
 					Position: geom.Vector2{X: rng.Float64()*120 - 60, Y: rng.Float64()*120 - 60},
 					Rotation: rng.Float64() * 2 * math.Pi,
-				}); err != nil {
-					t.Fatal(err)
-				}
-				if err := entity.Update(h.world, func(c *Collider) {
+				})
+				entity.Update(h.world, func(c *Collider) {
 					c.Active = rng.IntN(5) != 0
 					c.Mask = uint32(rng.IntN(2))
 					c.Trigger = rng.IntN(2) == 0
 					c.Offset.X = rng.Float64() * 3
-				}); err != nil {
-					t.Fatal(err)
-				}
+				})
 			}
 		})
 		for _, a := range entities {

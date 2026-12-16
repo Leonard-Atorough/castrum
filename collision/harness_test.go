@@ -1,11 +1,28 @@
 package collision
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
+
+// mustPanic asserts that fn panics with a message naming call.
+func mustPanic(t *testing.T, call string, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Errorf("%s should panic", call)
+			return
+		}
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, call) {
+			t.Errorf("panic = %v, want a message naming %q", r, call)
+		}
+	}()
+	fn()
+}
 
 type collisionharness struct {
 	world           *core.World

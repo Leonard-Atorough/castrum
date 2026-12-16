@@ -22,10 +22,7 @@ func TestQueriesRaycastUsesBroadphaseAndTargetLayers(t *testing.T) {
 		}
 		collider.Layers = layers
 		collider.Mask = mask
-		entity, err := h.world.NewEntity(core.Transform{Position: position}, collider)
-		if err != nil {
-			t.Fatal(err)
-		}
+		entity := h.world.NewEntity(core.Transform{Position: position}, collider)
 		return entity
 	}
 
@@ -84,10 +81,7 @@ func TestQueriesRaycastLongSegment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		entity, err := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: test.center}}, collider)
-		if err != nil {
-			t.Fatal(err)
-		}
+		entity := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: test.center}}, collider)
 		if err := h.step(nil); err != nil {
 			t.Fatal(err)
 		}
