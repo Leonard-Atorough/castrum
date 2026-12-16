@@ -449,14 +449,8 @@ func TestRunnerAudioEntityRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := game.World().NewEntity(player)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := game.World().NewEntity(player)
-	if err != nil {
-		t.Fatal(err)
-	}
+	first := game.World().NewEntity(player)
+	second := game.World().NewEntity(player)
 	if err := game.Startup(); err != nil {
 		t.Fatal(err)
 	}
@@ -467,9 +461,7 @@ func TestRunnerAudioEntityRemoval(t *testing.T) {
 	if provider.players[first.ID()] == nil || survivor == nil || files.opens.Load()-files.closes.Load() != 2 {
 		t.Fatal("runner did not start both streaming sessions")
 	}
-	if err := game.World().DestroyEntity(first); err != nil {
-		t.Fatal(err)
-	}
+	game.World().DestroyEntity(first)
 	if err := game.Advance(17 * time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
@@ -519,10 +511,7 @@ func TestRunnerAudioCompletionReclaimsOneShot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	persistent, err := world.NewEntity(streamed)
-	if err != nil {
-		t.Fatal(err)
-	}
+	persistent := world.NewEntity(streamed)
 	oneshot, err := audio.OneShot(world, audio.Track("tone.wav"), audio.DefaultSettings())
 	if err != nil {
 		t.Fatal(err)

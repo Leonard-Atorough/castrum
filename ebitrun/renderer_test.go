@@ -43,9 +43,7 @@ func TestRunnerEngineDraw(t *testing.T) {
 			Outline: true, StrokeWidth: 2, Blend: visual.BlendAdditive,
 		}},
 	} {
-		if _, err := g.World().NewEntity(visual, core.Transform{Rotation: math.Pi / 4}); err != nil {
-			t.Fatal(err)
-		}
+		g.World().NewEntity(visual, core.Transform{Rotation: math.Pi / 4})
 	}
 	if err := g.Advance(0); err != nil {
 		t.Fatal(err)
@@ -73,9 +71,7 @@ func TestRunnerEngineDraw(t *testing.T) {
 
 func TestRunnerDefersEngineDrawError(t *testing.T) {
 	g, runner := newTestRenderGame(t)
-	if _, err := g.World().NewEntity(sprite.Sprite{Asset: "missing.png"}, core.Transform{}); err != nil {
-		t.Fatal(err)
-	}
+	g.World().NewEntity(sprite.Sprite{Asset: "missing.png"}, core.Transform{})
 	ran := false
 	runner.AddDraw(func(*core.Context, *ebiten.Image, float64) error {
 		ran = true
@@ -96,9 +92,7 @@ func TestRendererReportsEachDrawError(t *testing.T) {
 		sprite.Sprite{Asset: "tex.png"},
 		text.Text{Font: "fonts/go.ttf", Content: "score", Size: 16},
 	} {
-		if _, err := g.World().NewEntity(visual, core.Transform{}); err != nil {
-			t.Fatal(err)
-		}
+		g.World().NewEntity(visual, core.Transform{})
 	}
 	if err := g.Advance(0); err != nil {
 		t.Fatal(err)
