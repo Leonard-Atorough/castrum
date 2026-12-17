@@ -33,34 +33,45 @@ Castrum doesn't require a specific IDE, but using one with Go support will make 
 
 ## Your first Castrum project
 
-### Initialize a new Go project
+The fastest way to start is the `castrum` command-line tool, which scaffolds a ready-to-run project, builds it for the browser or desktop, and publishes it to itch.io.
 
-First create a new Go project. The following examples use the terminal. We'll start by creating an empty directory and initializing a Go module there.
+### Install the castrum CLI
+
+```bash
+go install github.com/Leonard-Atorough/castrum/cmd/castrum@latest
+```
+
+To install a specific release, append its version, for example `@v0.5.0`. The command installs a binary named `castrum` into Go's bin directory, so make sure that directory is on your `PATH`:
+
+- Unix/macOS: `export PATH="$PATH:$(go env GOPATH)/bin"`
+- Windows (PowerShell): `$env:PATH += ";$env:USERPROFILE\go\bin"`
+
+Verify the install with `castrum help`.
+
+### Create a project with castrum new
+
+```bash
+castrum new mygame
+cd mygame
+go mod tidy
+go run ./cmd/game
+```
+
+`castrum new` creates a project from the built-in starter template: a `cmd/game` entry point, an `internal/game` package with a small playable example, a generated `go.mod`, and a `castrum.toml` for build and publish settings. The blue square starts in the center of the window; move it with **WASD**. Close the window to stop the program.
+
+Use `--module` to set a different Go module path, for example `castrum new --module github.com/you/mygame mygame` (flags come before the directory). Run `castrum new -h` for all flags.
+
+### Setting up manually
+
+If you prefer not to use the CLI, create the project by hand. Make an empty directory, initialize a Go module, and add Castrum:
 
 ```bash
 mkdir castrumProject && cd castrumProject
 go mod init castrumProject
-```
-
-### Add Castrum dependency
-
-Go makes adding dependencies easy. You can add the latest published version of Castrum by running:
-
-```bash
 go get github.com/Leonard-Atorough/castrum
 ```
 
-If you want to install an older version of Castrum you can append `@vX.Y.Z` to the `go get` command.
-
-For example:
-
-```bash
-go get github.com/Leonard-Atorough/castrum@v0.1.0
-```
-
-### Create main.go
-
-Finally, create a file called `main.go` at the root of your project. Paste the following into the file:
+Then create a file called `main.go` at the root of your project:
 
 ```go
 package main
