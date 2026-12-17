@@ -234,7 +234,11 @@ func (g *ebitenGamepads) axis(id ebiten.GamepadID, axis input.PadAxis) float64 {
 	if eaxis, ok := padAxisTable[axis]; ok {
 		return ebiten.StandardGamepadAxisValue(id, eaxis)
 	}
-	return ebiten.StandardGamepadButtonValue(id, triggerTable[axis])
+	if button, ok := triggerTable[axis]; ok {
+		return ebiten.StandardGamepadButtonValue(id, button)
+	}
+	// Unknown axis reported: return 0 rather than misreading a standard button.
+	return 0
 }
 
 func (p *poller) gamepadSource() gamepadSource {

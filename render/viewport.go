@@ -133,7 +133,8 @@ type Window interface {
 	WindowState() WindowState
 	// SetTitle sets the window title.
 	SetTitle(title string)
-	// SetSize sets the window size in pixels.
+	// SetSize sets the window size in pixels. Non-positive sizes are
+	// ignored and the current size is kept.
 	SetSize(width, height int)
 	// SetFullscreen switches the window between fullscreen and windowed.
 	SetFullscreen(fullscreen bool)
