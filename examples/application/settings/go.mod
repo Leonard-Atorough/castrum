@@ -2,7 +2,7 @@ module github.com/Leonard-Atorough/castrum-examples/settings
 
 go 1.27.2
 
-require github.com/Leonard-Atorough/castrum v0.4.0
+require github.com/Leonard-Atorough/castrum v0.5.0-beta.1
 
 require (
 	github.com/go-text/typesetting v0.3.5 // indirect
