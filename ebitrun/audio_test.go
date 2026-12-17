@@ -141,7 +141,7 @@ func newAudioProviderHarness(t *testing.T) *audioProviderHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider, err := newAudioProvider(ctx, loader, codecs)
+	provider, err := newAudioProvider(ctx, worldWithLoader(t, loader), codecs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,11 @@ func TestAudioTrackLoopAndBalance(t *testing.T) {
 	if !bytes.Equal(got[:2], pcm[:2]) || got[2] != 0 || got[3] != 0 {
 		t.Fatalf("left balance did not preserve left and mute right: %v", got[:4])
 	}
-	data, err := h.provider.loader.Load[asset.AudioData]("tone.wav")
+	loader, err := resolveLoader(h.provider.world)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := loader.Load[asset.AudioData]("tone.wav")
 	if err != nil {
 		t.Fatal(err)
 	}

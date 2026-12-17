@@ -398,3 +398,28 @@ func TestPreloadUnknownAssetType(t *testing.T) {
 		t.Fatalf("unknown asset type error = %v, want it to name the key", err)
 	}
 }
+
+func TestRegistryFollowsReplacedCodecs(t *testing.T) {
+	world := core.NewWorld()
+	first := asset.NewCodecs()
+	if err := world.Provide(func(*core.World) (*asset.Codecs, error) { return first, nil }); err != nil {
+		t.Fatal(err)
+	}
+	reg := NewRegistry(world)
+	if err := reg.Component[trader]("game.Trader"); err != nil {
+		t.Fatal(err)
+	}
+	second := asset.NewCodecs()
+	if err := world.ReplaceResource(second); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Resource[station]("game.Station"); err != nil {
+		t.Fatal(err)
+	}
+	if !second.HasDecoder[station](asset.FormatJSON) {
+		t.Fatal("registry did not register the resource codec on the replaced codecs")
+	}
+	if first.HasDecoder[station](asset.FormatJSON) {
+		t.Fatal("registry mutated the original codecs after replacement")
+	}
+}

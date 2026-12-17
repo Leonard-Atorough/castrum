@@ -7,6 +7,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/errs"
 )
 
@@ -17,7 +18,7 @@ import (
 // returned before invalidation remain usable. [New] provides the provider as
 // a resource.
 type TextureProvider struct {
-	loader *asset.Loader
+	world  *core.World
 	mu     sync.Mutex
 	epoch  uint64
 	images map[asset.ID]*ebiten.Image // one GPU image per texture path
@@ -29,9 +30,9 @@ type subKey struct {
 	rect        image.Rectangle
 }
 
-func newTextureProvider(loader *asset.Loader) *TextureProvider {
+func newTextureProvider(world *core.World) *TextureProvider {
 	return &TextureProvider{
-		loader: loader,
+		world:  world,
 		images: make(map[asset.ID]*ebiten.Image),
 		subs:   make(map[subKey]*ebiten.Image),
 	}
@@ -54,8 +55,12 @@ func (p *TextureProvider) SubImageRect(texturePath asset.ID, rect image.Rectangl
 		if err != nil {
 			return nil, err
 		}
+		loader, err := resolveLoader(p.world)
+		if err != nil {
+			return nil, err
+		}
 		p.mu.Lock()
-		if p.syncEpochLocked() != epoch {
+		if p.syncEpochLocked(loader) != epoch {
 			p.mu.Unlock()
 			continue
 		}
@@ -83,7 +88,11 @@ func (p *TextureProvider) SubImageRect(texturePath asset.ID, rect image.Rectangl
 // texture is converted on first use and shared by all its regions;
 // errors name the document, missing region, or texture path.
 func (p *TextureProvider) SubImage(source asset.SheetRef, regionName string) (*ebiten.Image, error) {
-	sheet, err := source.Resolve(p.loader)
+	loader, err := resolveLoader(p.world)
+	if err != nil {
+		return nil, err
+	}
+	sheet, err := source.Resolve(loader)
 	if err != nil {
 		return nil, err
 	}
@@ -99,18 +108,22 @@ func (p *TextureProvider) SubImage(source asset.SheetRef, regionName string) (*e
 }
 
 func (p *TextureProvider) texture(path asset.ID) (*ebiten.Image, uint64, error) {
+	loader, err := resolveLoader(p.world)
+	if err != nil {
+		return nil, 0, err
+	}
 	for {
 		p.mu.Lock()
-		epoch := p.syncEpochLocked()
+		epoch := p.syncEpochLocked(loader)
 		img, ok := p.images[path]
 		p.mu.Unlock()
 		if ok {
 			return img, epoch, nil
 		}
 
-		data, err := p.loader.Load[asset.TextureData](string(path))
+		data, err := loader.Load[asset.TextureData](string(path))
 		if err != nil {
-			if p.loader.Epoch() != epoch {
+			if loader.Epoch() != epoch {
 				continue
 			}
 			return nil, epoch, err
@@ -118,7 +131,7 @@ func (p *TextureProvider) texture(path asset.ID) (*ebiten.Image, uint64, error) 
 		img = ebiten.NewImageFromImage(data.Image)
 
 		p.mu.Lock()
-		if p.syncEpochLocked() != epoch {
+		if p.syncEpochLocked(loader) != epoch {
 			p.mu.Unlock()
 			img.Dispose()
 			continue
@@ -135,8 +148,8 @@ func (p *TextureProvider) texture(path asset.ID) (*ebiten.Image, uint64, error) 
 }
 
 // syncEpochLocked requires p.mu to be held.
-func (p *TextureProvider) syncEpochLocked() uint64 {
-	epoch := p.loader.Epoch()
+func (p *TextureProvider) syncEpochLocked(loader *asset.Loader) uint64 {
+	epoch := loader.Epoch()
 	if epoch != p.epoch {
 		clear(p.images)
 		clear(p.subs)

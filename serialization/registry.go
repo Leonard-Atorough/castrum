@@ -23,7 +23,6 @@ import (
 // then use it from the game loop.
 type Registry struct {
 	world          *core.World
-	codecs         *asset.Codecs
 	components     map[string]*componentEntry
 	componentTypes map[reflect.Type]*componentEntry
 	resources      map[string]*resourceEntry
@@ -71,9 +70,6 @@ func NewRegistry(world *core.World) *Registry {
 }
 
 func (r *Registry) codecsOrError() (*asset.Codecs, error) {
-	if r.codecs != nil {
-		return r.codecs, nil
-	}
 	if r.world == nil {
 		return nil, errs.Newf("serialization", "Registry.codecsOrError", "resolve asset codecs: registry has no world")
 	}
@@ -81,7 +77,6 @@ func (r *Registry) codecsOrError() (*asset.Codecs, error) {
 	if err != nil {
 		return nil, errs.Wrapf("serialization", "Registry.codecsOrError", err, "resolve asset codecs")
 	}
-	r.codecs = codecs
 	return codecs, nil
 }
 

@@ -107,7 +107,6 @@ func (g *Game) wireEngine(options *Options) error {
 	if err := g.world.InsertResource(hub); err != nil {
 		return errs.Wrapf("castrum", "Game.wireEngine", err, "insert signal hub")
 	}
-	g.hub = hub
 	frame.Present.System("engine.text-layout", text.TextLayoutSystem)
 
 	panel := debug.NewPanel()

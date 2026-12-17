@@ -16,6 +16,7 @@ import (
 
 	"github.com/Leonard-Atorough/castrum"
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/core"
 )
 
 func newAssetTestFS(t *testing.T) fstest.MapFS {
@@ -64,8 +65,11 @@ func TestNewWiresConfiguredFilesystem(t *testing.T) {
 		t.Fatalf("Resource[*asset.Loader]: %v", err)
 	}
 	provider, err := g.World().Resource[*TextureProvider]()
-	if err != nil || provider.loader != loader {
-		t.Fatalf("provider does not use the game loader: %v", err)
+	if err != nil {
+		t.Fatalf("Resource[*TextureProvider]: %v", err)
+	}
+	if got, err := resolveLoader(provider.world); err != nil || got != loader {
+		t.Fatalf("provider does not resolve the game loader: %v, %v", got, err)
 	}
 	if _, err := loader.Load[asset.TextureData]("tex.png"); err != nil {
 		t.Fatalf("Load through the wired filesystem: %v", err)
@@ -81,7 +85,7 @@ func TestTextureProviderInvalidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := newTextureProvider(loader)
+	provider := newTextureProvider(worldWithLoader(t, loader))
 	old, err := provider.Texture("tex.png")
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +130,7 @@ func TestTextureProviderInvalidationDuringLoad(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			provider := newTextureProvider(loader)
+			provider := newTextureProvider(worldWithLoader(t, loader))
 			type result struct {
 				image *ebiten.Image
 				err   error
@@ -253,7 +257,7 @@ func TestTextureProviderMemorySheet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := newTextureProvider(loader)
+	provider := newTextureProvider(worldWithLoader(t, loader))
 	sheet, err := asset.NewSheet("./tex.png", map[string]asset.SheetRegion{"player": {W: 2, H: 2}})
 	if err != nil {
 		t.Fatal(err)
@@ -303,5 +307,36 @@ func TestTextureProviderConcurrentMissesKeepTheLockAvailable(t *testing.T) {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("concurrent cache misses deadlocked: a duplicate miss returned while holding the write lock")
+	}
+}
+
+func worldWithLoader(t *testing.T, loader *asset.Loader) *core.World {
+	t.Helper()
+	world := core.NewWorld()
+	if err := world.InsertResource(loader); err != nil {
+		t.Fatal(err)
+	}
+	return world
+}
+
+func TestTextureProviderFollowsReplacedLoader(t *testing.T) {
+	first, err := asset.NewLoader(fstest.MapFS{"a.png": {Data: testTexturePNG(t, 4)}}, asset.LoaderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	world := worldWithLoader(t, first)
+	provider := newTextureProvider(world)
+	if _, err := provider.Texture("b.png"); err == nil {
+		t.Fatal("b.png should not load before the swap")
+	}
+	second, err := asset.NewLoader(fstest.MapFS{"b.png": {Data: testTexturePNG(t, 4)}}, asset.LoaderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := world.ReplaceResource(second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.Texture("b.png"); err != nil {
+		t.Fatalf("after ReplaceResource the provider must use the new loader: %v", err)
 	}
 }

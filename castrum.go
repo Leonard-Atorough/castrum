@@ -25,7 +25,6 @@ type Game struct {
 	schedule *schedule.Schedule
 
 	mainCamera core.Entity
-	hub        *signal.Hub
 
 	acc   time.Duration
 	state lifecycle
@@ -163,6 +162,11 @@ func (g *Game) Advance(elapsed time.Duration) error {
 	if err := g.ensurePlan(); err != nil {
 		return err
 	}
+
+	hub, err := g.world.Resource[*signal.Hub]()
+	if err != nil {
+		return errs.Wrapf("castrum", "Game.Advance", err, "resolve signal hub")
+	}
 	g.real.Delta = elapsed
 	g.real.Elapsed += elapsed
 	if elapsed > g.real.MaxFrameTime {
@@ -170,22 +174,22 @@ func (g *Game) Advance(elapsed time.Duration) error {
 	}
 	g.real.Frame++
 	g.ctx.DeltaTime = elapsed
-	g.hub.BeginFrame()
-	defer g.hub.EndFrame()
+	hub.BeginFrame()
+	defer hub.EndFrame()
 	if err := g.schedule.Frame.Prepare.Run(&g.ctx); err != nil {
 		return err
 	}
 	if !g.sim.Paused {
-		if err := g.advanceTicks(elapsed); err != nil {
+		if err := g.advanceTicks(hub, elapsed); err != nil {
 			return err
 		}
 	}
 	g.ctx.DeltaTime = elapsed
-	g.hub.BeginFrame()
+	hub.BeginFrame()
 	return g.schedule.Frame.Present.Run(&g.ctx)
 }
 
-func (g *Game) advanceTicks(elapsed time.Duration) error {
+func (g *Game) advanceTicks(hub *signal.Hub, elapsed time.Duration) error {
 	contribution := elapsed
 	if g.sim.Scale != 1 {
 		scaled := float64(elapsed) * g.sim.Scale
@@ -208,15 +212,15 @@ func (g *Game) advanceTicks(elapsed time.Duration) error {
 		// change-detection stamps are comparable with Context.Tick.
 		g.world.AdvanceTick()
 		g.ctx.DeltaTime = g.sim.Delta
-		g.hub.BeginTick()
+		hub.BeginTick()
 		tick := g.schedule.Tick
 		for _, stage := range [...]*schedule.Stage{tick.Prepare, tick.Update, tick.Resolve, tick.Complete} {
 			if err := stage.Run(&g.ctx); err != nil {
-				g.hub.EndTick()
+				hub.EndTick()
 				return err
 			}
 		}
-		g.hub.EndTick()
+		hub.EndTick()
 		g.acc -= g.sim.Delta
 		ticked++
 		if ticked >= g.opts.MaxTicksPerFrame {

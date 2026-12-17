@@ -15,6 +15,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/render"
+	"github.com/Leonard-Atorough/castrum/signal"
 )
 
 func TestNewOptions(t *testing.T) {
@@ -570,5 +571,53 @@ func TestSetTimeScaleRejectsInvalidScales(t *testing.T) {
 	g.Resume()
 	if g.TimeScale() != 0.25 {
 		t.Errorf("TimeScale after pause/resume = %v, want 0.25", g.TimeScale())
+	}
+}
+
+type advancePing struct{ N uint64 }
+
+func TestAdvanceFollowsReplacedHub(t *testing.T) {
+	g := newTestGame(t, WithFixedTPS(4))
+	var n uint64
+	var got []uint64
+	g.Schedule().Tick.Update.System("ping", func(ctx *core.Context) error {
+		n++
+		hub, err := ctx.World.Resource[*signal.Hub]()
+		if err != nil {
+			return err
+		}
+		hub.Emit(advancePing{N: n})
+		return nil
+	})
+	g.Schedule().Tick.Resolve.System("observe", func(ctx *core.Context) error {
+		hub, err := ctx.World.Resource[*signal.Hub]()
+		if err != nil {
+			return err
+		}
+		reader := hub.NewReader[advancePing]()
+		for {
+			p, ok := reader.Next()
+			if !ok {
+				break
+			}
+			got = append(got, p.N)
+		}
+		return nil
+	})
+	advanceTestGame(t, g, 250*time.Millisecond)
+	if len(got) != 1 || got[0] != 1 {
+		t.Fatalf("first advance pings = %v, want [1]", got)
+	}
+
+	newHub := signal.NewHub()
+	if err := g.World().ReplaceResource[*signal.Hub](newHub); err != nil {
+		t.Fatal(err)
+	}
+	// Two more ticks on the replacement hub: each tick's batch must expire,
+	// i.e. Game.Advance must rotate the *current* hub, not the cached one.
+	advanceTestGame(t, g, 250*time.Millisecond)
+	advanceTestGame(t, g, 250*time.Millisecond)
+	if len(got) != 3 || got[1] != 2 || got[2] != 3 {
+		t.Fatalf("after ReplaceResource pings = %v, want [1 2 3] (each tick batch expired)", got)
 	}
 }

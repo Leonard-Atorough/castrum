@@ -7,6 +7,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/errs"
 )
 
@@ -17,7 +18,7 @@ import (
 // Faces returned before invalidation remain usable. [New] provides the provider
 // as a resource.
 type FontProvider struct {
-	loader *asset.Loader
+	world *core.World
 	// mu protects the epoch and both caches.
 	mu      sync.Mutex
 	epoch   uint64
@@ -30,9 +31,9 @@ type faceKey struct {
 	size float64
 }
 
-func newFontProvider(loader *asset.Loader) *FontProvider {
+func newFontProvider(world *core.World) *FontProvider {
 	return &FontProvider{
-		loader:  loader,
+		world:   world,
 		sources: make(map[asset.ID]*text.GoTextFaceSource),
 		faces:   make(map[faceKey]*text.GoTextFace),
 	}
@@ -42,9 +43,13 @@ func newFontProvider(loader *asset.Loader) *FontProvider {
 // loaded font asset as needed. Errors identify the font.
 func (p *FontProvider) Face(font asset.ID, size float64) (*text.GoTextFace, error) {
 	key := faceKey{font: font, size: size}
+	loader, err := resolveLoader(p.world)
+	if err != nil {
+		return nil, err
+	}
 	for {
 		p.mu.Lock()
-		epoch := p.syncEpochLocked()
+		epoch := p.syncEpochLocked(loader)
 		face, ok := p.faces[key]
 		source := p.sources[font]
 		p.mu.Unlock()
@@ -53,16 +58,16 @@ func (p *FontProvider) Face(font asset.ID, size float64) (*text.GoTextFace, erro
 		}
 
 		if source == nil {
-			data, err := p.loader.Load[asset.FontData](string(font))
+			data, err := loader.Load[asset.FontData](string(font))
 			if err != nil {
-				if p.loader.Epoch() != epoch {
+				if loader.Epoch() != epoch {
 					continue
 				}
 				return nil, errs.Wrapf("ebitrun", "FontProvider.Face", err, "font %q", font)
 			}
 			source, err = text.NewGoTextFaceSource(bytes.NewReader(data.Raw))
 			if err != nil {
-				if p.loader.Epoch() != epoch {
+				if loader.Epoch() != epoch {
 					continue
 				}
 				return nil, errs.Wrapf("ebitrun", "FontProvider.Face", err, "font %q", font)
@@ -70,7 +75,7 @@ func (p *FontProvider) Face(font asset.ID, size float64) (*text.GoTextFace, erro
 		}
 
 		p.mu.Lock()
-		if p.syncEpochLocked() != epoch {
+		if p.syncEpochLocked(loader) != epoch {
 			p.mu.Unlock()
 			continue
 		}
@@ -91,8 +96,8 @@ func (p *FontProvider) Face(font asset.ID, size float64) (*text.GoTextFace, erro
 }
 
 // syncEpochLocked requires p.mu to be held.
-func (p *FontProvider) syncEpochLocked() uint64 {
-	epoch := p.loader.Epoch()
+func (p *FontProvider) syncEpochLocked(loader *asset.Loader) uint64 {
+	epoch := loader.Epoch()
 	if epoch != p.epoch {
 		clear(p.sources)
 		clear(p.faces)

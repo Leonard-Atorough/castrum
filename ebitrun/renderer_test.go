@@ -105,7 +105,7 @@ func TestRendererReportsEachDrawError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	renderer := newEngineRenderer(newTextureProvider(empty), newFontProvider(empty))
+	renderer := newEngineRenderer(newTextureProvider(worldWithLoader(t, empty)), newFontProvider(worldWithLoader(t, empty)))
 	err = renderer.Render(&frame, camera, ScreenTarget{Image: ebiten.NewImage(100, 100)})
 	if err == nil || !strings.Contains(err.Error(), "tex.png") || !strings.Contains(err.Error(), "fonts/go.ttf") {
 		t.Fatalf("draw errors = %v", err)
@@ -117,7 +117,7 @@ func TestRendererTextureSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	renderer := newEngineRenderer(newTextureProvider(loader), nil)
+	renderer := newEngineRenderer(newTextureProvider(worldWithLoader(t, loader)), nil)
 	target := ebiten.NewImage(100, 100)
 	for _, rect := range []image.Rectangle{{}, image.Rect(0, 0, 2, 2)} {
 		item := render.TextureItem{

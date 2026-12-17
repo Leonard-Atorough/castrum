@@ -79,17 +79,16 @@ func (r *Runner) bind(g *castrum.Game) error {
 	if backend.Controller() != nil {
 		return errs.Newf("ebitrun", "Runner.bind", "audio controller already attached")
 	}
-	loader := g.World().MustResource[*asset.Loader]()
 	codecs := g.World().MustResource[*asset.Codecs]()
 	audioCtx := ebitaudio.CurrentContext()
 	if audioCtx == nil {
 		audioCtx = ebitaudio.NewContext(r.opts.SampleRate)
 	}
-	controller, err := newAudioProvider(audioCtx, loader, codecs)
+	controller, err := newAudioProvider(audioCtx, g.World(), codecs)
 	if err != nil {
 		return err
 	}
-	provider := newTextureProvider(loader)
+	provider := newTextureProvider(g.World())
 	if err := g.World().ProvideEager(func(*core.World) (*TextureProvider, error) {
 		return provider, nil
 	}); err != nil {
@@ -116,7 +115,7 @@ func (r *Runner) bind(g *castrum.Game) error {
 		return errs.Wrapf("ebitrun", "Runner.bind", err, "set render window")
 	}
 
-	fonts := newFontProvider(loader)
+	fonts := newFontProvider(g.World())
 	if err := g.World().ProvideEager(func(*core.World) (*FontProvider, error) {
 		return fonts, nil
 	}); err != nil {

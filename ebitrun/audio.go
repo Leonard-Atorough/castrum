@@ -28,7 +28,7 @@ type audioStream interface {
 // [audio.Playback] state to them, one session per synced entity.
 type audioProvider struct {
 	audioCtx *ebitaudio.Context
-	loader   *asset.Loader
+	world    *core.World
 	players  map[core.EntityID]*audioSession
 	touched  map[core.EntityID]struct{}
 }
@@ -62,13 +62,13 @@ func (s *audioSession) release() error {
 	return source.Close()
 }
 
-func newAudioProvider(audioCtx *ebitaudio.Context, loader *asset.Loader, codecs *asset.Codecs) (*audioProvider, error) {
+func newAudioProvider(audioCtx *ebitaudio.Context, world *core.World, codecs *asset.Codecs) (*audioProvider, error) {
 	if err := registerAudioCodecs(codecs, audioCtx.SampleRate()); err != nil {
 		return nil, err
 	}
 	return &audioProvider{
 		audioCtx: audioCtx,
-		loader:   loader,
+		world:    world,
 		players:  make(map[core.EntityID]*audioSession),
 		touched:  make(map[core.EntityID]struct{}),
 	}, nil
@@ -233,16 +233,20 @@ func (a *audioProvider) createPlayer(source asset.ID, want audio.Playback) (_ *a
 
 	var reader io.ReadSeeker
 	var length int64
+	loader, err := resolveLoader(a.world)
+	if err != nil {
+		return nil, err
+	}
 	switch want.Load {
 	case audio.LoadEager:
-		data, err := a.loader.Load[asset.AudioData](string(source))
+		data, err := loader.Load[asset.AudioData](string(source))
 		if err != nil {
 			return nil, errs.Wrapf("ebitrun", "audioProvider.createPlayer", err, "audio: load eager audio")
 		}
 		reader = bytes.NewReader(data.PCM)
 		length = int64(len(data.PCM))
 	case audio.LoadStream:
-		file, format, err := a.loader.Open(string(source))
+		file, format, err := loader.Open(string(source))
 		if err != nil {
 			return nil, errs.Wrapf("ebitrun", "audioProvider.createPlayer", err, "audio: open stream source")
 		}
