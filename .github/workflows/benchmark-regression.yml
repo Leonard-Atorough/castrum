@@ -18,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
@@ -44,7 +44,7 @@ jobs:
       # The primary key never matches (it only enables prefix restore);
       # restore-keys finds the latest linux-benchmark-baseline-*.
       - name: Restore Linux baseline
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: benchmark/baselines/linux-latest.txt
           key: linux-benchmark-baseline-never-matches
@@ -88,7 +88,7 @@ jobs:
 
       - name: Save Linux baseline (main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: benchmark/baselines/linux-latest.txt
           key: linux-benchmark-baseline-${{ github.run_id }}
