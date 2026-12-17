@@ -200,8 +200,9 @@ const SystemName = "state"
 // updates apply pending transitions or restarts. Requests accepted from hooks
 // are deferred until the next update.
 //
-// The system resolves and caches the world's [signal.Hub] before processing
-// the machine. Resolution errors leave the machine unchanged. It emits
+// The system resolves the world's [signal.Hub] on every run, so a hub replaced
+// with [core.World.ReplaceResource] is picked up immediately. Resolution
+// errors leave the machine unchanged. It emits
 // [Initialized] after successful initial entry and [Changed] after exit hooks
 // succeed, before enter hooks run. In the engine, these signals expire before
 // fixed ticks.
@@ -213,23 +214,19 @@ const SystemName = "state"
 // and their side effects are not rolled back. A failed initial entry does not
 // emit [Initialized]. A nil machine returns an error from Update.
 func NewSystem[S comparable](machine *Machine[S]) core.SystemFunc {
-	var hub *signal.Hub
 	return func(ctx *core.Context) error {
 		if machine == nil {
 			return errs.Newf("state", "NewSystem", "machine must not be nil")
 		}
+		if ctx == nil || ctx.World == nil {
+			return errs.Newf("state", "NewSystem", "resolve signal hub: context and world must not be nil")
+		}
+		hub, err := ctx.World.Resource[*signal.Hub]()
+		if err != nil {
+			return errs.Wrapf("state", "NewSystem", err, "resolve signal hub; provide *signal.Hub to the world through World.Provide, or construct the game with castrum.New")
+		}
 		if hub == nil {
-			if ctx == nil || ctx.World == nil {
-				return errs.Newf("state", "NewSystem", "resolve signal hub: context and world must not be nil")
-			}
-			resolved, err := ctx.World.Resource[*signal.Hub]()
-			if err != nil {
-				return errs.Wrapf("state", "NewSystem", err, "resolve signal hub; provide *signal.Hub to the world through World.Provide, or construct the game with castrum.New")
-			}
-			if resolved == nil {
-				return errs.Newf("state", "NewSystem", "resolve signal hub: provided *signal.Hub must not be nil")
-			}
-			hub = resolved
+			return errs.Newf("state", "NewSystem", "resolve signal hub: provided *signal.Hub must not be nil")
 		}
 		return machine.apply(ctx, hub)
 	}

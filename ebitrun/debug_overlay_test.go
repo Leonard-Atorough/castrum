@@ -28,7 +28,7 @@ func TestDebugOverlayStatusShowsTimeControl(t *testing.T) {
 	g := castrum.New()
 	o := newDebugOverlay(g)
 
-	line := o.status()
+	line := o.status(g.World().MustResource[*debug.Panel]())
 	if !strings.Contains(line, "fps 0.0") || !strings.Contains(line, "tps 0.0") {
 		t.Errorf("status %q, want the rate fields", line)
 	}
@@ -39,12 +39,12 @@ func TestDebugOverlayStatusShowsTimeControl(t *testing.T) {
 	if err := g.SetTimeScale(0.5); err != nil {
 		t.Fatal(err)
 	}
-	if line = o.status(); !strings.Contains(line, "scale 0.5") {
+	if line = o.status(g.World().MustResource[*debug.Panel]()); !strings.Contains(line, "scale 0.5") {
 		t.Errorf("status %q, want the half-speed scale", line)
 	}
 
 	g.Pause()
-	if line = o.status(); !strings.Contains(line, "paused") || !strings.Contains(line, "scale 0.5") {
+	if line = o.status(g.World().MustResource[*debug.Panel]()); !strings.Contains(line, "paused") || !strings.Contains(line, "scale 0.5") {
 		t.Errorf("status %q, want paused alongside the scale", line)
 	}
 
@@ -52,7 +52,7 @@ func TestDebugOverlayStatusShowsTimeControl(t *testing.T) {
 	if err := g.SetTimeScale(1); err != nil {
 		t.Fatal(err)
 	}
-	if line = o.status(); strings.Contains(line, "paused") || strings.Contains(line, "scale") {
+	if line = o.status(g.World().MustResource[*debug.Panel]()); strings.Contains(line, "paused") || strings.Contains(line, "scale") {
 		t.Errorf("status %q, want time-control fields gone after reset", line)
 	}
 }
@@ -102,18 +102,18 @@ func TestDebugOverlayStatusRespectsPanelToggles(t *testing.T) {
 	panel := g.World().MustResource[*debug.Panel]()
 
 	panel.Toggle(debug.FPS)
-	if line := o.status(); strings.Contains(line, "fps") || !strings.Contains(line, "tps") {
+	if line := o.status(g.World().MustResource[*debug.Panel]()); strings.Contains(line, "fps") || !strings.Contains(line, "tps") {
 		t.Errorf("status %q, want tps only after toggling fps off", line)
 	}
 
 	panel.Toggle(debug.TPS)
-	if line := o.status(); line != "" {
+	if line := o.status(g.World().MustResource[*debug.Panel]()); line != "" {
 		t.Errorf("status %q, want empty with both sections off", line)
 	}
 
 	panel.Toggle(debug.FPS)
 	panel.Toggle(debug.TPS)
-	if line := o.status(); !strings.Contains(line, "fps") || !strings.Contains(line, "tps") {
+	if line := o.status(g.World().MustResource[*debug.Panel]()); !strings.Contains(line, "fps") || !strings.Contains(line, "tps") {
 		t.Errorf("status %q, want both sections after toggling back", line)
 	}
 }

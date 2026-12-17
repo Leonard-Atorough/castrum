@@ -88,20 +88,16 @@ func (s *system) Update(ctx *core.Context) error {
 		s.orphanNoTransf = core.NewQuery2[Contacts, Collider](ctx.World).Exclude[core.WorldTransform]()
 		s.orphanNoColl = core.NewQuery1[Contacts](ctx.World).Exclude[Collider]()
 	}
-	if s.hub == nil {
-		hub, err := ctx.World.Resource[*signal.Hub]()
-		if err != nil {
-			return errs.Wrapf("collision", "system.Update", err, "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
-		}
-		s.hub = hub
+	hub, err := ctx.World.Resource[*signal.Hub]()
+	if err != nil {
+		return errs.Wrapf("collision", "system.Update", err, "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 	}
-	if s.queries == nil {
-		queries, err := ctx.World.Resource[*Queries]()
-		if err != nil {
-			return errs.Wrapf("collision", "system.Update", err, "resolve queries; provide *collision.Queries using collision.NewQueries, or construct the game with castrum.WithCollision")
-		}
-		s.queries = queries
+	s.hub = hub
+	queries, err := ctx.World.Resource[*Queries]()
+	if err != nil {
+		return errs.Wrapf("collision", "system.Update", err, "resolve queries; provide *collision.Queries using collision.NewQueries, or construct the game with castrum.WithCollision")
 	}
+	s.queries = queries
 	s.resetTick()
 
 	if err := s.reconcileContacts(ctx.World); err != nil {

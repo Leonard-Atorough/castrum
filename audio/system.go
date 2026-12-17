@@ -137,13 +137,11 @@ func (s *system) Update(ctx *core.Context) error {
 	if s.oneshots == nil {
 		s.oneshots = core.NewQuery2[Player, oneshot](ctx.World)
 	}
-	if s.hub == nil {
-		resolved, err := ctx.World.Resource[*signal.Hub]()
-		if err != nil {
-			return errs.Wrapf("audio", "system.Update", err, "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
-		}
-		s.hub = resolved
+	hub, err := ctx.World.Resource[*signal.Hub]()
+	if err != nil {
+		return errs.Wrapf("audio", "system.Update", err, "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 	}
+	s.hub = hub
 
 	var done []core.Entity
 	for e, row := range s.players.Execute() {

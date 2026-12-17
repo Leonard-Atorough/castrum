@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/fstest"
 
+	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
 )
 
@@ -208,5 +210,36 @@ func TestDirectorAccessors(t *testing.T) {
 	flush(t, sys, ctx)
 	if roots := d.Roots(); len(roots) != 1 || roots[0] != id {
 		t.Fatalf("Roots after remove = %v, want [%d]", roots, id)
+	}
+}
+
+func TestLoaderForFollowsReplacedLoader(t *testing.T) {
+	world := core.NewWorld()
+	first, err := asset.NewLoader(fstest.MapFS{}, asset.LoaderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := world.Provide(func(*core.World) (*asset.Loader, error) { return first, nil }); err != nil {
+		t.Fatal(err)
+	}
+	second, err := asset.NewLoader(fstest.MapFS{}, asset.LoaderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	d := NewDirector()
+	ctx := &core.Context{World: world}
+	tree := Node{Key: "root", Assets: []Preload{Warm[asset.TextureData]("a.png")}}
+
+	got, err := d.loaderFor(ctx, tree)
+	if err != nil || got != first {
+		t.Fatalf("first loaderFor = %v, %v, want the provided loader", got, err)
+	}
+	if err := world.ReplaceResource(second); err != nil {
+		t.Fatal(err)
+	}
+	got, err = d.loaderFor(ctx, tree)
+	if err != nil || got != second {
+		t.Fatalf("loaderFor after ReplaceResource = %v, %v, want the replacement", got, err)
 	}
 }

@@ -491,3 +491,37 @@ func TestHookRequestSurvivesHookError(t *testing.T) {
 		})
 	}
 }
+
+func TestSystemFollowsReplacedHub(t *testing.T) {
+	m := New[string]().WithInitial("boot")
+	ctx := testContext(t)
+	oldHub := ctx.World.MustResource[*signal.Hub]()
+	oldChanged := oldHub.NewReader[Changed[string]]()
+
+	system := NewSystem(m)
+	if err := system(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	newHub := signal.NewHub()
+	if err := ctx.World.ReplaceResource(newHub); err != nil {
+		t.Fatal(err)
+	}
+	newChanged := newHub.NewReader[Changed[string]]()
+
+	if err := m.Request("play"); err != nil {
+		t.Fatal(err)
+	}
+	if err := system(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Is("play") {
+		t.Fatal("transition did not apply")
+	}
+	if event, ok := newChanged.Next(); !ok || event.To != "play" {
+		t.Fatalf("new hub Changed = %+v, %t, want To=play", event, ok)
+	}
+	if _, ok := oldChanged.Next(); ok {
+		t.Fatal("replaced hub still received a signal")
+	}
+}

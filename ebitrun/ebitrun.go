@@ -36,7 +36,6 @@ type DrawFunc func(ctx *core.Context, screen *ebiten.Image, alpha float64) error
 type Runner struct {
 	g         *castrum.Game
 	win       *window
-	hub       *signal.Hub
 	collector *render.Collector
 	renderer  render.Renderer
 	opts      Options
@@ -113,7 +112,6 @@ func (r *Runner) bind(g *castrum.Game) error {
 		},
 	}
 	r.win = win
-	r.hub = g.World().MustResource[*signal.Hub]()
 	if err := g.World().ReplaceResource[render.Window](win); err != nil {
 		return errs.Wrapf("ebitrun", "Runner.bind", err, "set render window")
 	}
@@ -234,13 +232,20 @@ func (r *Runner) Draw(screen *ebiten.Image) {
 // size, and records the window size in the [render.Window] resource.
 func (r *Runner) Layout(outsideWidth, outsideHeight int) (int, int) {
 	if r.win != nil {
-		if r.win.setWindowSize(outsideWidth, outsideHeight) && r.hub != nil {
-			r.hub.Emit(ViewportChanged{
-				OldWidth:  r.win.OldWidth(),
-				OldHeight: r.win.OldHeight(),
-				NewWidth:  outsideWidth,
-				NewHeight: outsideHeight,
-			})
+		if r.win.setWindowSize(outsideWidth, outsideHeight) {
+			hub, err := r.g.World().Resource[*signal.Hub]()
+			if err != nil {
+				if r.drawErr == nil {
+					r.drawErr = errs.Wrapf("ebitrun", "Runner.Layout", err, "resolve signal hub")
+				}
+			} else if hub != nil {
+				hub.Emit(ViewportChanged{
+					OldWidth:  r.win.OldWidth(),
+					OldHeight: r.win.OldHeight(),
+					NewWidth:  outsideWidth,
+					NewHeight: outsideHeight,
+				})
+			}
 		}
 		vp := r.win.Viewport()
 		return vp.LogicalWidth, vp.LogicalHeight

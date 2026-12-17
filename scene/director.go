@@ -17,8 +17,6 @@ type Director struct {
 	pending   []request
 	instances map[InstanceID]*instance
 	roots     []InstanceID
-
-	loader *asset.Loader
 }
 
 type request struct {
@@ -386,14 +384,11 @@ func (d *Director) loaderFor(ctx *core.Context, tree Node) (*asset.Loader, error
 	if !hasAssets(tree) {
 		return nil, nil
 	}
-	if d.loader == nil {
-		loader, err := ctx.World.Resource[*asset.Loader]()
-		if err != nil {
-			return nil, errs.Wrapf("scene", "Director.loaderFor", err, "system")
-		}
-		d.loader = loader
+	loader, err := ctx.World.Resource[*asset.Loader]()
+	if err != nil {
+		return nil, errs.Wrapf("scene", "Director.loaderFor", err, "system")
 	}
-	return d.loader, nil
+	return loader, nil
 }
 
 func hasAssets(n Node) bool {

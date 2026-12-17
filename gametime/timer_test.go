@@ -537,3 +537,32 @@ func TestRepeatingTimerEmitsOneSignalPerCompletionTick(t *testing.T) {
 		t.Fatalf("signals = %v, want exactly one signal on tick 1", got)
 	}
 }
+
+func TestTimerSystemFollowsReplacedHub(t *testing.T) {
+	world, sys := newTimerHarness(t)
+	oldHub := world.MustResource[*signal.Hub]()
+	oldDone := oldHub.NewReader[Completed]()
+	dt := 100 * time.Millisecond
+	entity := world.NewEntity(NewTimer(dt, false))
+	tick(t, world, sys, 1, dt)
+	for {
+		if _, ok := oldDone.Next(); !ok {
+			break
+		}
+	}
+
+	newHub := signal.NewHub()
+	if err := world.ReplaceResource(newHub); err != nil {
+		t.Fatal(err)
+	}
+	newDone := newHub.NewReader[Completed]()
+
+	entity.Update(world, func(tm *Timer) { tm.Restart() })
+	tick(t, world, sys, 2, dt)
+	if got, ok := newDone.Next(); !ok || got.Entity != entity || got.Tick != 2 {
+		t.Fatalf("new hub Completed = %+v, %t, want entity %d tick 2", got, ok, entity)
+	}
+	if _, ok := oldDone.Next(); ok {
+		t.Fatal("replaced hub still received a signal")
+	}
+}

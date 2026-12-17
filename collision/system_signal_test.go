@@ -129,3 +129,37 @@ func TestSystem_ExitedSignals(t *testing.T) {
 		t.Errorf("entered signals = %v, want only the two signals from tick 1", entries)
 	}
 }
+
+func TestSystemSignalsFollowReplacedHub(t *testing.T) {
+	h := newCollisionHarness(t)
+	player, _ := playerAndWall(t, h.world)
+	oldHub := h.world.MustResource[*signal.Hub]()
+
+	if err := h.step(nil); err != nil {
+		t.Fatalf("collision tick: %v", err)
+	}
+	oldEntered := oldHub.NewReader[Entered]()
+	for {
+		if _, ok := oldEntered.Next(); !ok {
+			break
+		}
+	}
+
+	newHub := signal.NewHub()
+	if err := h.world.ReplaceResource(newHub); err != nil {
+		t.Fatal(err)
+	}
+	exited := newHub.NewReader[Exited]()
+	oldExited := oldHub.NewReader[Exited]()
+
+	player.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 10, Y: 0}})
+	if err := h.step(nil); err != nil {
+		t.Fatalf("collision tick: %v", err)
+	}
+	if _, ok := exited.Next(); !ok {
+		t.Fatal("replaced-in hub did not receive the Exited signal")
+	}
+	if _, ok := oldExited.Next(); ok {
+		t.Fatal("original hub still received a signal after being replaced")
+	}
+}

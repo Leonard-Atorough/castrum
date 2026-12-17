@@ -11,6 +11,7 @@ import (
 	"github.com/Leonard-Atorough/castrum"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/debug"
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 // overlayWindow is how long the debug overlay measures between
@@ -28,7 +29,6 @@ const (
 // the game's pause state, time scale, and debug panel messages.
 type debugOverlay struct {
 	game    *castrum.Game
-	panel   *debug.Panel
 	started bool
 	last    time.Time
 	tick    uint64
@@ -38,12 +38,7 @@ type debugOverlay struct {
 }
 
 func newDebugOverlay(game *castrum.Game) *debugOverlay {
-	o := &debugOverlay{game: game}
-	if game != nil {
-		// The panel is engine wiring castrum.New guarantees.
-		o.panel = game.World().MustResource[*debug.Panel]()
-	}
-	return o
+	return &debugOverlay{game: game}
 }
 
 // sample records one display frame and, once a window has passed,
@@ -71,15 +66,19 @@ func (o *debugOverlay) sample(now time.Time, tick uint64) {
 // the panel's messages, in that order.
 func (o *debugOverlay) draw(ctx *core.Context, screen *ebiten.Image, alpha float64) error {
 	o.sample(time.Now(), ctx.Tick)
-	if line := o.status(); line != "" {
+	panel, err := ctx.World.Resource[*debug.Panel]()
+	if err != nil {
+		return errs.Wrapf("ebitrun", "debugOverlay.draw", err, "resolve debug panel")
+	}
+	if line := o.status(panel); line != "" {
 		ebitenutil.DebugPrint(screen, line)
 	}
 	row := 0
-	for _, line := range o.panel.StatusLines() {
+	for _, line := range panel.StatusLines() {
 		ebitenutil.DebugPrintAt(screen, line, 0, firstMessageY+row*messageRowHeight)
 		row++
 	}
-	for _, message := range o.panel.Lines() {
+	for _, message := range panel.Lines() {
 		ebitenutil.DebugPrintAt(screen, message, 0, firstMessageY+row*messageRowHeight)
 		row++
 	}
@@ -90,12 +89,12 @@ func (o *debugOverlay) draw(ctx *core.Context, screen *ebiten.Image, alpha float
 // enables, then the pause state and time scale when either departs from
 // its default. Paused games still read their true frame rate; the tick
 // rate naturally falls to zero.
-func (o *debugOverlay) status() string {
+func (o *debugOverlay) status(panel *debug.Panel) string {
 	var sections []string
-	if o.panel.Enabled(debug.FPS) {
+	if panel.Enabled(debug.FPS) {
 		sections = append(sections, fmt.Sprintf("fps %.1f", o.fps))
 	}
-	if o.panel.Enabled(debug.TPS) {
+	if panel.Enabled(debug.TPS) {
 		sections = append(sections, fmt.Sprintf("tps %.1f", o.tps))
 	}
 	line := strings.Join(sections, "  ")

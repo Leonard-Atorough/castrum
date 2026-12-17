@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/signal"
 )
 
 func TestSystemInitialSyncAndSelection(t *testing.T) {
@@ -296,5 +297,28 @@ func TestSystemSetSourceRestartsAfterCompletion(t *testing.T) {
 	h.update()
 	if got := h.lastSync(entity.ID()); !got.want.Restart || h.player(entity).Completed() {
 		t.Fatalf("same source after completion = %+v, completed = %t, want restart", got, h.player(entity).Completed())
+	}
+}
+
+func TestSystemFinishedFollowsReplacedHub(t *testing.T) {
+	h := newAudioHarness(t)
+	entity := h.spawn(Track("sound"), DefaultSettings())
+	oldReader := h.hub.NewReader[Finished]()
+	h.update()
+
+	newHub := signal.NewHub()
+	if err := h.world.ReplaceResource(newHub); err != nil {
+		t.Fatal(err)
+	}
+	newReader := newHub.NewReader[Finished]()
+
+	h.ctx.Tick = 7
+	h.controller.setLive(entity.ID(), false)
+	h.update()
+	if got, ok := newReader.Next(); !ok || got.Entity != entity || got.Tick != 7 || got.Audio != "sound" {
+		t.Fatalf("new hub Finished = %+v, %t, want entity %d tick 7 audio sound", got, ok, entity)
+	}
+	if _, ok := oldReader.Next(); ok {
+		t.Fatal("replaced hub still received a signal")
 	}
 }

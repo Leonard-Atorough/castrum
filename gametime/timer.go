@@ -242,27 +242,19 @@ func NewTimerSystem() core.SystemFunc {
 
 type timerSystem struct {
 	timers *core.Query1[Timer]
-	groups *Groups
-	hub    *signal.Hub
 }
 
 func (s *timerSystem) Update(ctx *core.Context) error {
 	if s.timers == nil {
 		s.timers = core.NewQuery1[Timer](ctx.World)
 	}
-	if s.groups == nil {
-		groups, err := ctx.World.Resource[*Groups]()
-		if err != nil {
-			return errs.Wrapf("gametime", "timerSystem.Update", err, "timer system: resolve timer groups; provide *gametime.Groups to the world, typically gametime.NewGroups() through World.Provide")
-		}
-		s.groups = groups
+	groups, err := ctx.World.Resource[*Groups]()
+	if err != nil {
+		return errs.Wrapf("gametime", "timerSystem.Update", err, "timer system: resolve timer groups; provide *gametime.Groups to the world, typically gametime.NewGroups() through World.Provide")
 	}
-	if s.hub == nil {
-		hub, err := ctx.World.Resource[*signal.Hub]()
-		if err != nil {
-			return errs.Wrapf("gametime", "timerSystem.Update", err, "timer system: resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
-		}
-		s.hub = hub
+	hub, err := ctx.World.Resource[*signal.Hub]()
+	if err != nil {
+		return errs.Wrapf("gametime", "timerSystem.Update", err, "timer system: resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 	}
 
 	var groupErr error
@@ -281,11 +273,11 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 
 		dt := ctx.DeltaTime
 		if t.Group != "" {
-			if s.groups.Paused(t.Group) {
+			if groups.Paused(t.Group) {
 				continue
 			}
 
-			scale := s.groups.Scale(t.Group)
+			scale := groups.Scale(t.Group)
 			if scale != 1 {
 				contribution := float64(dt) * scale
 				if math.IsNaN(contribution) || math.IsInf(contribution, 0) ||
@@ -319,7 +311,7 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 			t.Elapsed += dt
 		}
 		if t.CompletedOn == ctx.Tick {
-			s.hub.Emit(Completed{Entity: e, Tick: ctx.Tick})
+			hub.Emit(Completed{Entity: e, Tick: ctx.Tick})
 		}
 	}
 	return groupErr
