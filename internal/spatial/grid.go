@@ -11,7 +11,15 @@ import (
 	"github.com/Leonard-Atorough/castrum/internal/ecs"
 )
 
-const maxCellsPerRange = 4096
+const (
+	// maxCellsPerRange bounds how many cells a query range expands into
+	// before falling back to scanning all indexed entries.
+	maxCellsPerRange = 4096
+	// maxEntryCells bounds how many cells one entry is stored in
+	// per-cell. Larger entries live in the oversized list, so moving them
+	// is O(1) instead of O(cells x occupancy) per-cell removal scans.
+	maxEntryCells = 256
+)
 
 // GridCell identifies a cell in grid coordinates.
 type GridCell struct {
@@ -23,8 +31,9 @@ type GridCell struct {
 
 // Grid indexes entity IDs by conservative axis-aligned bounds. It
 // returns broad-phase candidates only; callers must perform any
-// exact intersection tests themselves. Large bounds and query ranges use
-// entry scans rather than expanding every covered cell.
+// exact intersection tests themselves. Entries covering more than
+// maxEntryCells cells and query ranges covering more than maxCellsPerRange
+// cells use entry scans rather than expanding every covered cell.
 type Grid struct {
 	// cellSize is the width and height of each cell in world units.
 	cellSize float64
@@ -140,16 +149,20 @@ func (idx *Grid) prepareEntry(entityID ecs.EntityID, bounds geom.Rect) (gridEntr
 	}
 	return gridEntry{
 		id: entityID, min: minCell, max: maxCell, bounds: bounds,
-		oversized: exceedsCellBudget(minCell, maxCell),
+		oversized: exceedsBudget(minCell, maxCell, maxEntryCells),
 	}, nil
 }
 
 func exceedsCellBudget(minCell, maxCell GridCell) bool {
+	return exceedsBudget(minCell, maxCell, maxCellsPerRange)
+}
+
+func exceedsBudget(minCell, maxCell GridCell, budget int) bool {
 	// Unsigned differences also handle ranges spanning the signed integer limits.
 	width := uint(maxCell.X) - uint(minCell.X)
 	height := uint(maxCell.Y) - uint(minCell.Y)
-	return width >= maxCellsPerRange || height >= maxCellsPerRange ||
-		(width+1)*(height+1) > maxCellsPerRange
+	return width >= uint(budget) || height >= uint(budget) ||
+		(width+1)*(height+1) > uint(budget)
 }
 
 func (idx *Grid) updateEntry(next gridEntry) {

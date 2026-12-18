@@ -8,6 +8,9 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
+// maxRaycastGridCells bounds how many cells a raycast's bounding box may
+// span before candidates come from a linear scan of all colliders instead
+// of the grid.
 const maxRaycastGridCells = 4096
 
 // Queries provides spatial queries over collider data synchronized by the
@@ -63,6 +66,11 @@ func (q *Queries) Tick() uint64 {
 // Raycast returns the closest hit along segment among colliders whose Layers
 // intersect filter.Mask. It reads the latest successful collision-system sync;
 // before the first sync, it returns no hit.
+//
+// Candidates normally come from the spatial grid. If the segment's bounding
+// box spans more than maxRaycastGridCells cells, the grid is bypassed and
+// every collider is bounds-tested linearly, so very long rays across large
+// maps cost O(all colliders) per cast.
 func (q *Queries) Raycast(segment geom.Segment, filter RaycastFilter) (RaycastHit, bool) {
 	if q == nil || q.broadphase == nil || q.broadphase.grid == nil ||
 		!segment.BoundingBox().IsValid() || !geom.IsFinite(segment.Length()) {
