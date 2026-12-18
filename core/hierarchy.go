@@ -1,16 +1,25 @@
 package core
 
+import "github.com/Leonard-Atorough/castrum/geom"
+
+// HierarchyPropagationSystemName is the name under which castrum.New registers
+// [NewTransformPropagationSystem] in Tick.Resolve.
+const HierarchyPropagationSystemName = "engine.hierarchy-propagation"
+
 // Parent identifies an entity's immediate parent in the transform hierarchy.
+// Use [Commands.Attach] and [Commands.Detach] to keep the parent's [Children]
+// component in sync; direct changes to Parent are not reconciled.
 type Parent struct {
-	// Entity is the parent whose transform contributes to this entity's world
-	// transform.
+	// Entity is the immediate parent. Its [Transform] contributes to world
+	// transforms when present.
 	Entity    Entity
 	noCascade bool
 }
 
-// Children stores child entity handles for an entity.
+// Children stores the handles of an entity's direct children.
 type Children struct {
-	// Entities lists the child entities associated with this entity.
+	// Entities lists the direct children. Use [Commands.Attach] and
+	// [Commands.Detach] to keep this list synchronized with [Parent].
 	Entities []Entity
 	cascade  bool
 }
@@ -49,10 +58,91 @@ func NewTransformPropagationSystem() SystemFunc {
 	}
 }
 
-// NewHeirarchyReconcileSystem returns a placeholder system. It currently does
-// not reconcile [Parent] and [Children] components.
-func NewHeirarchyReconcileSystem() SystemFunc {
-	return func(ctx *Context) error {
+// Attach queues linking child under parent. At [Commands.Flush], it adds the
+// child's [Parent] and records the child in the parent's [Children]. If
+// noCascade is true, the child is orphaned rather than destroyed when the
+// parent is destroyed. Invalid links, including cycles, are reported by
+// [Commands.Flush].
+func (c *Commands) Attach(child, parent Entity, noCascade bool) {
+	c.pending = append(c.pending, attachCommand{child: child, parent: parent, noCascade: noCascade})
+}
+
+// Detach queues removing child's [Parent] link and its corresponding entry in
+// the parent's [Children], applied at the next [Commands.Flush]. It has no
+// effect if child has no parent.
+func (c *Commands) Detach(child Entity) {
+	c.pending = append(c.pending, detachCommand{child: child})
+}
+
+// DestroyTree queues destroying entity and its descendants. A child is
+// destroyed only when its parent is configured to cascade destruction and the
+// child was attached with noCascade false; otherwise the child is orphaned.
+// When an orphan has both [Transform] and [WorldTransform], its current world
+// transform is written back as its local Transform. The operation is applied
+// at the next [Commands.Flush].
+func (c *Commands) DestroyTree(entity Entity) {
+	c.pending = append(c.pending, destroyTreeCommand{entity: entity})
+}
+
+type attachCommand struct {
+	child     Entity
+	parent    Entity
+	noCascade bool
+}
+
+func (c attachCommand) Apply(w *World) error {
+	return c.child.TryAddParent(w, c.parent, c.noCascade)
+}
+
+type detachCommand struct {
+	child Entity
+}
+
+func (c detachCommand) Apply(w *World) error {
+	return c.child.TryRemoveParent(w)
+}
+
+type destroyTreeCommand struct {
+	entity Entity
+}
+
+func (c destroyTreeCommand) Apply(w *World) error {
+	return destroyTree(w, c.entity)
+}
+
+func destroyTree(w *World, e Entity) error {
+	if !w.HasEntity(e) {
 		return nil
 	}
+	if children, ok := e.Component[Children](w); ok {
+		for _, child := range children.Entities {
+			if !w.HasEntity(child) {
+				continue
+			}
+			p, _ := child.Component[Parent](w)
+			if p.noCascade || !children.cascade {
+				if err := orphanChild(w, child); err != nil {
+					return err
+				}
+			} else if err := destroyTree(w, child); err != nil {
+				return err
+			}
+		}
+	}
+	return w.TryDestroyEntity(e)
+}
+
+// orphanChild detaches child from its parent, baking the child's current
+// world transform into its local [Transform] so it does not snap back to its
+// old local position on the next propagation pass.
+func orphanChild(w *World, child Entity) error {
+	if world, ok := child.Component[WorldTransform](w); ok {
+		if _, has := child.Component[Transform](w); has {
+			pos, rot, scale := geom.Transformation2D(world).FromMatrix()
+			if err := child.TrySetComponent(w, Transform{Position: pos, Rotation: rot, Scale: scale}); err != nil {
+				return err
+			}
+		}
+	}
+	return child.TryRemoveParent(w)
 }

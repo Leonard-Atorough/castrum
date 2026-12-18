@@ -25,7 +25,7 @@ func TestTransformPropagationComposesParentAndChild(t *testing.T) {
 	w := NewWorld()
 	parent := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 10, Y: 0}})
 	child := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 1, Y: 0}})
-	if err := child.AddComponent(w, Parent{Entity: parent}); err != nil {
+	if err := child.TryAddComponent(w, Parent{Entity: parent}); err != nil {
 		t.Fatalf("attach parent: %v", err)
 	}
 
@@ -67,7 +67,7 @@ func TestTransformPropagationChain(t *testing.T) {
 			for i, tr := range tc.transforms {
 				e := mustQueryEntity(t, w, tr)
 				if i > 0 {
-					if err := e.AddComponent(w, Parent{Entity: parent}); err != nil {
+					if err := e.TryAddComponent(w, Parent{Entity: parent}); err != nil {
 						t.Fatalf("attach parent: %v", err)
 					}
 				}
@@ -88,11 +88,11 @@ func TestTransformPropagationSkipsTransformlessAncestor(t *testing.T) {
 	w := NewWorld()
 	parent := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 10, Y: 0}})
 	mid := mustQueryEntity(t, w) // logic-only node: no Transform
-	if err := mid.AddComponent(w, Parent{Entity: parent}); err != nil {
+	if err := mid.TryAddComponent(w, Parent{Entity: parent}); err != nil {
 		t.Fatalf("attach: %v", err)
 	}
 	leaf := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 0, Y: 2}})
-	if err := leaf.AddComponent(w, Parent{Entity: mid}); err != nil {
+	if err := leaf.TryAddComponent(w, Parent{Entity: mid}); err != nil {
 		t.Fatalf("attach: %v", err)
 	}
 
@@ -107,7 +107,7 @@ func TestTransformPropagationDoesNotRestampUnchanged(t *testing.T) {
 	w := NewWorld()
 	parent := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 10, Y: 0}})
 	child := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 1, Y: 0}})
-	if err := child.AddComponent(w, Parent{Entity: parent}); err != nil {
+	if err := child.TryAddComponent(w, Parent{Entity: parent}); err != nil {
 		t.Fatalf("attach parent: %v", err)
 	}
 
@@ -122,17 +122,90 @@ func TestTransformPropagationDoesNotRestampUnchanged(t *testing.T) {
 }
 
 func TestHierarchyAttachMaintainsChildren(t *testing.T) {
-	t.Skip("pending reconcile API")
+	w := NewWorld()
+	parent := mustQueryEntity(t, w, Transform{})
+	child := mustQueryEntity(t, w, Transform{})
+
+	var cmds Commands
+	cmds.Attach(child, parent, false)
+	if err := cmds.Flush(w); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+
+	children, ok := parent.Component[Children](w)
+	if !ok || len(children.Entities) != 1 || children.Entities[0] != child {
+		t.Fatalf("parent Children = %v, %v; want [%d]", children.Entities, ok, child.ID())
+	}
+	if p, ok := child.Component[Parent](w); !ok || p.Entity != parent {
+		t.Fatalf("child Parent = %v, %v; want %d", p.Entity, ok, parent.ID())
+	}
 }
 
 func TestHierarchyAttachRejectsCycle(t *testing.T) {
-	t.Skip("pending reconcile API")
+	w := NewWorld()
+	a := mustQueryEntity(t, w, Transform{})
+	b := mustQueryEntity(t, w, Transform{})
+
+	var cmds Commands
+	cmds.Attach(b, a, false)
+	if err := cmds.Flush(w); err != nil {
+		t.Fatalf("flush attach: %v", err)
+	}
+	cmds.Attach(a, b, false) // would create a cycle
+	if err := cmds.Flush(w); err == nil {
+		t.Fatal("flush of cyclic attach should error")
+	}
 }
 
 func TestDestroyParentCascadesToChildren(t *testing.T) {
-	t.Skip("pending cascade wiring in World.DestroyEntity")
+	w := NewWorld()
+	parent := mustQueryEntity(t, w, Transform{})
+	child := mustQueryEntity(t, w, Transform{})
+
+	var cmds Commands
+	cmds.Attach(child, parent, false)
+	if err := cmds.Flush(w); err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.TryUpdate(w, func(c *Children) { c.cascade = true }); err != nil {
+		t.Fatal(err)
+	}
+	cmds.DestroyTree(parent)
+	if err := cmds.Flush(w); err != nil {
+		t.Fatalf("flush destroy: %v", err)
+	}
+	if w.HasEntity(parent) || w.HasEntity(child) {
+		t.Fatalf("cascade destroy left entities: parent=%v child=%v", w.HasEntity(parent), w.HasEntity(child))
+	}
 }
 
 func TestDestroyParentOrphansNoCascadeChild(t *testing.T) {
-	t.Skip("pending cascade wiring in World.DestroyEntity")
+	w := NewWorld()
+	parent := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 10, Y: 0}})
+	child := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 1, Y: 0}})
+
+	var cmds Commands
+	cmds.Attach(child, parent, true) // noCascade: orphan instead of destroy
+	if err := cmds.Flush(w); err != nil {
+		t.Fatal(err)
+	}
+	runPropagation(t, w) // child world transform is now (11, 0)
+
+	cmds.DestroyTree(parent)
+	if err := cmds.Flush(w); err != nil {
+		t.Fatalf("flush destroy: %v", err)
+	}
+	if w.HasEntity(parent) {
+		t.Fatal("parent should be destroyed")
+	}
+	if !w.HasEntity(child) {
+		t.Fatal("noCascade child should survive")
+	}
+	if child.HasComponent[Parent](w) {
+		t.Fatal("orphaned child should have no Parent")
+	}
+	tr, _ := child.Component[Transform](w)
+	if tr.Position != (geom.Vector2{X: 11, Y: 0}) {
+		t.Fatalf("orphaned child local position = %v, want baked world (11, 0)", tr.Position)
+	}
 }

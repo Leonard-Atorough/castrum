@@ -2,6 +2,7 @@ package core
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/internal/ecs"
@@ -146,4 +147,60 @@ func (e Entity) TryRemoveComponent[T any](w *World) error {
 	}
 	return errs.Wrap("core", "Entity.TryRemoveComponent", w.archetypes.RemoveComponents(e.id, types).Error)
 
+}
+
+func (e Entity) TryAddParent(w *World, parent Entity, noCascade bool) error {
+	if !w.HasEntity(e) || !w.HasEntity(parent) || e == parent {
+		return errs.Newf("core", "Entity.TryAddParent", "invalid attach %d -> %d", e.id, parent.id)
+	}
+	for p := parent; w.HasEntity(p); {
+		par, ok := p.Component[Parent](w)
+		if !ok {
+			break
+		}
+		if par.Entity == e {
+			return errs.Newf("core", "Entity.TryAddParent", "cycle detected %d -> %d", e.id, parent.id)
+		}
+		p = par.Entity
+	}
+	if err := addChild(w, parent, e); err != nil {
+		return err
+	}
+	return e.TryAddComponent(w, Parent{Entity: parent, noCascade: noCascade})
+}
+
+func (e Entity) TryRemoveParent(w *World) error {
+	old, ok := e.Component[Parent](w)
+	if !ok {
+		return nil
+	}
+	if err := removeChild(w, old.Entity, e); err != nil {
+		return err
+	}
+	return e.TryRemoveComponent[Parent](w)
+}
+
+func addChild(w *World, parent, child Entity) error {
+	children, ok := parent.Component[Children](w)
+	if !ok {
+		children = Children{Entities: []Entity{child}}
+		return parent.TryAddComponent(w, children)
+	}
+	return parent.TryUpdate(w, func(c *Children) {
+		if slices.Contains(c.Entities, child) {
+			return
+		}
+		c.Entities = append(c.Entities, child)
+	})
+}
+
+func removeChild(w *World, parent, child Entity) error {
+	if !parent.HasComponent[Children](w) {
+		return nil
+	}
+	return parent.TryUpdate(w, func(c *Children) {
+		if i := slices.Index(c.Entities, child); i >= 0 {
+			c.Entities = slices.Delete(c.Entities, i, 1)
+		}
+	})
 }
