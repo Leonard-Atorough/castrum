@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Enhance grid cell management with maxEntryCells constant and budget checks (#376)
 - Handle unknown gamepad axis and improve window size setting behavior
 
 ## [0.5.0-beta.1] - 2026-12-17
