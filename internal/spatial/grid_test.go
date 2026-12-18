@@ -223,13 +223,13 @@ func TestGridLargeEntryTransitions(t *testing.T) {
 
 func TestGridCellBudgetBoundary(t *testing.T) {
 	idx, _ := NewGrid(1)
-	for _, width := range []int{4096, 4097, 4096} {
+	for _, width := range []int{maxEntryCells, maxEntryCells + 1, maxEntryCells} {
 		bounds := geom.Rect{Max: geom.Vector2{X: float64(width - 1)}}
 		if err := idx.Update(1, bounds); err != nil {
 			t.Fatal(err)
 		}
 		wantCells := width
-		if width > 4096 {
+		if width > maxEntryCells {
 			wantCells = 0
 		}
 		if len(idx.cells) != wantCells {
