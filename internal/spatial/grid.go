@@ -19,6 +19,12 @@ const (
 	// per-cell. Larger entries live in the oversized list, so moving them
 	// is O(1) instead of O(cells x occupancy) per-cell removal scans.
 	maxEntryCells = 256
+	// cellsPerPage defines how many cells fit in one page of the grid.
+	cellsPerPage = 64
+	// 2^6 = 64 cells per chunk (page) so each page covers 64 cells in one dimension.
+	pageShift = 6
+	// pageMask is used to extract the cell's position within its page.
+	pageMask = cellsPerPage - 1
 )
 
 // GridCell identifies a cell in grid coordinates.
@@ -27,6 +33,10 @@ type GridCell struct {
 	X int
 	// Y is the cell's vertical grid coordinate.
 	Y int
+}
+
+type page struct {
+	cells [cellsPerPage][cellsPerPage][]*gridEntry
 }
 
 // Grid indexes entity IDs by conservative axis-aligned bounds. It
@@ -38,7 +48,7 @@ type Grid struct {
 	// cellSize is the width and height of each cell in world units.
 	cellSize float64
 	// cells maps occupied cells to pointers to entries owned by entities.
-	cells map[GridCell][]*gridEntry
+	cells map[GridCell]*page
 	// entities owns the indexed entries, keyed by entity ID.
 	entities map[ecs.EntityID]*gridEntry
 	// oversized holds entries whose ranges exceed the cell coverage budget.
@@ -53,6 +63,7 @@ type gridEntry struct {
 	min, max  GridCell
 	bounds    geom.Rect
 	oversized bool
+	slots     []int32
 }
 
 // Change updates or removes one entity's indexed bounds.
@@ -77,7 +88,7 @@ func NewGrid(cellSize float64) (*Grid, error) {
 	}
 	return &Grid{
 		cellSize:     cellSize,
-		cells:        make(map[GridCell][]*gridEntry),
+		cells:        make(map[GridCell]*page),
 		entities:     make(map[ecs.EntityID]*gridEntry),
 		oversized:    make(map[ecs.EntityID]*gridEntry),
 		batchEntries: make([]gridEntry, 0, 16),
