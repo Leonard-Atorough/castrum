@@ -125,7 +125,13 @@ func (h *harness) step() error {
 	if err := h.globalSystem(h.ctx); err != nil {
 		return err
 	}
-	return h.system(h.ctx)
+	if err := h.system(h.ctx); err != nil {
+		return err
+	}
+	// Mirror the scheduler: flush the flight's commands at the boundary.
+	commands := h.ctx.Commands
+	h.ctx.Commands = core.Commands{}
+	return commands.Flush(h.world)
 }
 
 func (h *harness) update() {

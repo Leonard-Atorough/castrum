@@ -50,11 +50,6 @@ func TextLayoutSystem(ctx *core.Context) error {
 		}
 	}
 
-	var orphans []core.Entity
-	for entity := range core.NewQuery1[ComputedText](world).Exclude[Text]().Execute() {
-		orphans = append(orphans, entity)
-	}
-
 	invalidated := loader.Epoch() != epoch
 	if invalidated {
 		slog.Warn("text: font loader invalidated during layout; retrying next pass")
@@ -68,14 +63,10 @@ func TextLayoutSystem(ctx *core.Context) error {
 		if invalidated && item.computed.inputs.Font != "" {
 			continue
 		}
-		if err := item.entity.TryAddComponent(world, item.computed); err != nil {
-			errList = append(errList, errs.Wrapf("text", "TextLayoutSystem", err, "layout: entity %d: store computed text", item.entity.ID()))
-		}
+		ctx.Commands.Add(item.entity, item.computed)
 	}
-	for _, entity := range orphans {
-		if err := entity.TryRemoveComponent[ComputedText](world); err != nil {
-			errList = append(errList, errs.Wrapf("text", "TextLayoutSystem", err, "layout: entity %d: remove computed text", entity.ID()))
-		}
+	for entity := range core.NewQuery1[ComputedText](world).Exclude[Text]().Execute() {
+		ctx.Commands.Remove[ComputedText](entity)
 	}
 	return errors.Join(errList...)
 }

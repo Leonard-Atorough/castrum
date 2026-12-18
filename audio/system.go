@@ -143,7 +143,6 @@ func (s *system) Update(ctx *core.Context) error {
 	}
 	s.hub = hub
 
-	var done []core.Entity
 	for e, row := range s.players.Execute() {
 		p := row.A
 		if err := p.Settings.Validate(); err != nil {
@@ -194,15 +193,8 @@ func (s *system) Update(ctx *core.Context) error {
 	}
 
 	for e, row := range s.oneshots.Execute() {
-		p := row.A
-		if !p.completed {
-			continue
-		}
-		done = append(done, e)
-	}
-	for _, entity := range done {
-		if err := ctx.World.TryDestroyEntity(entity); err != nil {
-			return errs.Wrapf("audio", "system.Update", err, "destroy one-shot")
+		if row.A.completed {
+			ctx.Commands.Destroy(e)
 		}
 	}
 

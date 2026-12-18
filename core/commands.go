@@ -2,15 +2,18 @@ package core
 
 import "github.com/Leonard-Atorough/castrum/errs"
 
-type command interface {
-	apply(*World) error
+// Command is an operation applied to a [World] by [Commands.Flush].
+type Command interface {
+	// Apply executes the operation on w and returns an error if it cannot be
+	// completed.
+	Apply(*World) error
 }
 
 type destroyCommand struct {
 	entity Entity
 }
 
-func (c destroyCommand) apply(w *World) error {
+func (c destroyCommand) Apply(w *World) error {
 	return w.TryDestroyEntity(c.entity)
 }
 
@@ -19,7 +22,7 @@ type addCommand[T any] struct {
 	value  T
 }
 
-func (c addCommand[T]) apply(w *World) error {
+func (c addCommand[T]) Apply(w *World) error {
 	return c.entity.TryAddComponent(w, c.value)
 }
 
@@ -27,7 +30,7 @@ type removeCommand[T any] struct {
 	entity Entity
 }
 
-func (c removeCommand[T]) apply(w *World) error {
+func (c removeCommand[T]) Apply(w *World) error {
 	return c.entity.TryRemoveComponent[T](w)
 }
 
@@ -41,7 +44,7 @@ type spawnCommand struct {
 	result     *spawnResult
 }
 
-func (c spawnCommand) apply(w *World) error {
+func (c spawnCommand) Apply(w *World) error {
 	entity, err := w.TryNewEntity(c.components...)
 	if err != nil {
 		return err
@@ -51,12 +54,12 @@ func (c spawnCommand) apply(w *World) error {
 	return nil
 }
 
-// Commands buffers structural entity operations until [Commands.Flush] runs.
+// Commands queues operations on a [World] until [Commands.Flush] applies them.
 // The zero value is ready to use.
 //
 // Note: Commands is not safe for concurrent access.
 type Commands struct {
-	pending []command
+	pending []Command
 }
 
 // SpawnTicket reports the result of a queued entity creation. Copies of a
@@ -106,6 +109,12 @@ func (c *Commands) Destroy(entity Entity) {
 	c.pending = append(c.pending, destroyCommand{entity: entity})
 }
 
+// Enqueue queues a custom [Command], letting packages outside core define
+// their own deferred operations. Errors are returned by [Commands.Flush].
+func (c *Commands) Enqueue(cmd Command) {
+	c.pending = append(c.pending, cmd)
+}
+
 // HasPending reports whether the buffer contains operations waiting to be flushed.
 func (c *Commands) HasPending() bool {
 	return len(c.pending) != 0
@@ -130,7 +139,7 @@ func (c *Commands) Flush(w *World) error {
 	}()
 
 	for i, cmd := range pending {
-		if err := cmd.apply(w); err != nil {
+		if err := cmd.Apply(w); err != nil {
 			return errs.Wrapf("core", "Commands.Flush", err, "command %d (%T)", i, cmd)
 		}
 	}
