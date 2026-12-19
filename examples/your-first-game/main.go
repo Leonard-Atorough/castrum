@@ -206,10 +206,13 @@ func newGame() (*castrum.Game, error) {
 	)
 
 	turret := g.World().NewEntity(
-		core.Transform{Position: SpawnPos},
+		core.Transform{},
 		sprite.Sprite{Asset: AssetTurret, Style: sprite.Style{Layer: 1}},
 		gametime.NewTimer(FireCooldown, false),
 	)
+	if err := turret.TryAddParent(g.World(), hull, false); err != nil {
+		return nil, err
+	}
 	// A stopped cooldown means the gun is ready.
 	turret.Update(g.World(), func(t *gametime.Timer) { t.Running = false })
 
@@ -355,8 +358,7 @@ func turretSystem() core.SystemFunc {
 		hullTransform, _ := hull.Component[core.Transform](ctx.World)
 		aim := world.Sub(hullTransform.Position)
 		turret.Update(ctx.World, func(t *core.Transform) {
-			t.Position = hullTransform.Position
-			t.Rotation = math.Atan2(aim.X, -aim.Y)
+			t.Rotation = math.Atan2(aim.X, -aim.Y) - hullTransform.Rotation
 		})
 		return nil
 	}
@@ -400,9 +402,9 @@ func hudSystem() core.SystemFunc {
 		})
 
 		gun, _ := turret.Component[gametime.Timer](ctx.World)
-		turretTransform, _ := turret.Component[core.Transform](ctx.World)
+		worldTransform, _ := turret.Component[core.WorldTransform](ctx.World)
 		readout.Update(ctx.World, func(t *core.Transform) {
-			t.Position = turretTransform.Position.Add(geom.Vector2{X: 0, Y: 72})
+			t.Position = worldTransform.MapPoint(geom.Vector2{}).Add(geom.Vector2{X: 0, Y: 72})
 		})
 		readout.Update(ctx.World, func(s *text.Text) {
 			cooling := machine.Is(modePlaying) && gun.Running
@@ -436,9 +438,10 @@ func fireSystem() core.SystemFunc {
 		if gun.Running {
 			return nil
 		}
-		transform, _ := turret.Component[core.Transform](ctx.World)
-		tip := transform.Position.Add(geom.Vector2{X: 0, Y: -BarrelLength}.Rotate(transform.Rotation))
-		if err := spawnBullet(&ctx.Commands, tip, transform.Rotation); err != nil {
+		worldTransform, _ := turret.Component[core.WorldTransform](ctx.World)
+		_, rotation, _ := geom.Transformation2D(worldTransform).FromMatrix()
+		tip := worldTransform.MapPoint(geom.Vector2{X: 0, Y: -BarrelLength})
+		if err := spawnBullet(&ctx.Commands, tip, rotation); err != nil {
 			return err
 		}
 		turret.Update(ctx.World, func(t *gametime.Timer) { t.Restart() })
