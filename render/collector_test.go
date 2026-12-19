@@ -83,6 +83,11 @@ func (s *collectorScene) layoutText() {
 	if err := text.TextLayoutSystem(s.ctx); err != nil {
 		s.t.Fatal(err)
 	}
+	commands := s.ctx.Commands
+	s.ctx.Commands = core.Commands{}
+	if err := commands.Flush(s.ctx.World); err != nil {
+		s.t.Fatal(err)
+	}
 }
 
 func testTransform(x, y float64) core.Transform {
