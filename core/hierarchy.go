@@ -179,11 +179,21 @@ func destroyTree(w *World, e Entity) error {
 
 func orphanChild(w *World, child Entity) error {
 	if m, ok := WorldMatrix(w, child); ok {
-		if _, has := child.Component[Transform](w); has {
-			pos, rot, scale := geom.Transformation2D(m).FromMatrix()
-			if err := child.TrySetComponent(w, Transform{Position: pos, Rotation: rot, Scale: scale}); err != nil {
+		pos, rot, scale := geom.Transformation2D(m).FromMatrix()
+		baked := Transform{Position: pos, Rotation: rot, Scale: scale}
+		if child.HasComponent[Transform](w) {
+			if err := child.TrySetComponent(w, baked); err != nil {
 				return err
 			}
+		} else if err := child.TryAddComponent(w, baked); err != nil {
+			return err
+		}
+		if child.HasComponent[PrevTransform](w) {
+			if err := child.TrySetComponent(w, PrevTransform(m)); err != nil {
+				return err
+			}
+		} else if err := child.TryAddComponent(w, PrevTransform(m)); err != nil {
+			return err
 		}
 	}
 	return child.TryRemoveParent(w)

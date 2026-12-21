@@ -106,3 +106,28 @@ func TestDestroyTreeCascadesUnlessNoCascade(t *testing.T) {
 		t.Fatalf("orphaned child local = %v, want (5, 0)", tr.Position)
 	}
 }
+
+func TestOrphanTransformlessNodeKeepsSubtreeWorldPose(t *testing.T) {
+	w := NewWorld()
+	parent := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 10, Y: 0}})
+	mid := mustQueryEntity(t, w) // transformless intermediate
+	mid.AddParent(w, parent, false)
+	leaf := mustQueryEntity(t, w, Transform{Position: geom.Vector2{X: 1, Y: 2}})
+	leaf.AddParent(w, mid, false)
+	runPropagation(t, w)
+
+	w.DestroyEntity(parent)
+
+	tr, ok := mid.Component[Transform](w)
+	if !ok || tr.Position != (geom.Vector2{X: 10, Y: 0}) {
+		t.Fatalf("orphaned transformless mid Transform = %v, %v; want baked (10, 0)", tr.Position, ok)
+	}
+	prev, _ := mid.Component[PrevTransform](w)
+	if pos, _, _ := geom.Transformation2D(prev).FromMatrix(); pos != (geom.Vector2{X: 10, Y: 0}) {
+		t.Fatalf("orphaned mid PrevTransform position = %v, want baked (10, 0) so no sweep", pos)
+	}
+	runPropagation(t, w)
+	if got := worldPosition(t, leaf, w); got != (geom.Vector2{X: 11, Y: 2}) {
+		t.Fatalf("leaf world position = %v, want (11, 2)", got)
+	}
+}

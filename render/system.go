@@ -55,7 +55,7 @@ func CameraFollowSystem(ctx *core.Context) error {
 			position = camPos.Add(targetPos.Sub(camPos).Mul(t))
 		}
 		if p, ok := e.Component[core.Parent](world); ok && world.HasEntity(p.Entity) {
-			if parentWorld, ok := p.Entity.Component[core.WorldTransform](world); ok {
+			if parentWorld, ok := core.WorldMatrix(world, p.Entity); ok {
 				if inv, ok := geom.Transformation2D(parentWorld).Inverse(); ok {
 					position = inv.MapPoint(position)
 				}
