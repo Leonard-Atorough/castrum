@@ -153,14 +153,23 @@ type destroyTreeCommand struct {
 }
 
 func (c destroyTreeCommand) Apply(w *World) error {
-	return destroyTree(w, c.entity)
+	return w.TryDestroyTree(c.entity)
 }
 
-func destroyTree(w *World, e Entity) error {
-	if !w.HasEntity(e) {
+// DestroyTree destroys entity and its descendants, panicking on error. See
+// [World.TryDestroyTree].
+func (w *World) DestroyTree(entity Entity) {
+	must("World.DestroyTree", entity, w.TryDestroyTree(entity))
+}
+
+// TryDestroyTree destroys entity and its descendants. A child whose
+// [Parent.NoCascade] is true is detached instead, with its current world
+// transform baked into its local [Transform]; its subtree is retained.
+func (w *World) TryDestroyTree(entity Entity) error {
+	if !w.HasEntity(entity) {
 		return nil
 	}
-	if children, ok := e.Component[Children](w); ok {
+	if children, ok := entity.Component[Children](w); ok {
 		for _, child := range slices.Clone(children.Entities) {
 			if !w.HasEntity(child) {
 				continue
@@ -169,12 +178,12 @@ func destroyTree(w *World, e Entity) error {
 				if err := orphanChild(w, child); err != nil {
 					return err
 				}
-			} else if err := destroyTree(w, child); err != nil {
+			} else if err := w.TryDestroyTree(child); err != nil {
 				return err
 			}
 		}
 	}
-	return w.TryDestroyEntity(e)
+	return w.TryDestroyEntity(entity)
 }
 
 func orphanChild(w *World, child Entity) error {
