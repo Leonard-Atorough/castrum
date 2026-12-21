@@ -218,10 +218,10 @@ func NewTransformPropagationSystem() SystemFunc {
 			flat = NewQuery2[WorldTransform, Transform](ctx.World).Exclude[Parent]()
 			nested = NewQuery3[Parent, Transform, WorldTransform](ctx.World)
 		}
-		for _, row := range flat.Execute() {
+		for entity, row := range flat.Execute() {
 			next := WorldTransform(row.B.Matrix())
 			if err := next.Validate(); err != nil {
-				return errs.Wrapf("core", "NewTransformPropagationSystem", err, "flat pass")
+				return errs.Wrapf("core", "NewTransformPropagationSystem", err, "entity %d", entity.ID())
 			}
 			if next != *row.A {
 				*row.A = next
