@@ -35,12 +35,12 @@ type fadeState struct {
 
 func newFade(from, to float64, over time.Duration) (*fadeState, error) {
 	if math.IsNaN(to) {
-		return nil, errs.Newf("audio", "newFade", "mixer: fade target volume cannot be NaN")
+		return nil, errs.Newf("audio", "newFade", "fade target volume cannot be NaN")
 	}
 
 	playhead, err := tween.NewTween(over, nil)
 	if err != nil {
-		return nil, errs.Wrapf("audio", "newFade", err, "mixer: failed to create fade tween")
+		return nil, errs.Wrapf("audio", "newFade", err, "failed to create fade tween")
 	}
 
 	return &fadeState{
@@ -64,7 +64,7 @@ func NewMixer() *Mixer {
 // It cancels any master fade and returns an error for NaN without changing the volume or fade.
 func (m *Mixer) SetMasterVolume(volume float64) error {
 	if math.IsNaN(volume) {
-		return errs.Newf("audio", "Mixer.SetMasterVolume", "mixer: master volume cannot be NaN")
+		return errs.Newf("audio", "Mixer.SetMasterVolume", "master volume cannot be NaN")
 	}
 	m.main.volume = clamp01(volume)
 	m.main.fade = nil
@@ -103,7 +103,7 @@ func (m *Mixer) FadeMaster(to float64, over time.Duration) error {
 // without creating or changing a bus.
 func (m *Mixer) SetBusVolume(name BusName, volume float64) error {
 	if math.IsNaN(volume) {
-		return errs.Newf("audio", "Mixer.SetBusVolume", "mixer: bus volume cannot be NaN")
+		return errs.Newf("audio", "Mixer.SetBusVolume", "bus volume cannot be NaN")
 	}
 	b := m.getOrCreateBus(name)
 	b.volume = clamp01(volume)
@@ -172,14 +172,14 @@ func (m *Mixer) Fade(name BusName, to float64, over time.Duration) error {
 
 func (m *Mixer) update(delta time.Duration) error {
 	if delta < 0 {
-		return errs.Newf("audio", "Mixer.update", "mixer: fade delta must not be negative")
+		return errs.Newf("audio", "Mixer.update", "fade delta must not be negative")
 	}
 	if err := m.main.advanceFade(delta); err != nil {
-		return errs.Wrapf("audio", "Mixer.update", err, "mixer: advance master fade")
+		return errs.Wrapf("audio", "Mixer.update", err, "advance master fade")
 	}
 	for name, b := range m.buses {
 		if err := b.advanceFade(delta); err != nil {
-			return errs.Wrapf("audio", "Mixer.update", err, "mixer: advance bus %q fade", name)
+			return errs.Wrapf("audio", "Mixer.update", err, "advance bus %q fade", name)
 		}
 	}
 	return nil
