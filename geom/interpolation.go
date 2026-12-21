@@ -69,7 +69,7 @@ var eases = map[string]Ease{
 	"easeOutQuad":    EaseOutQuad,
 	"easeInOutQuad":  EaseInOutQuad,
 	"easeInCubic":    EaseInCubic,
-	"easeOutCubic":   EaseInCubic,
+	"easeOutCubic":   EaseOutCubic,
 	"easeInOutCubic": EaseInOutCubic,
 }
 

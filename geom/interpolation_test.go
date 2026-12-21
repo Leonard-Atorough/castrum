@@ -115,17 +115,21 @@ func TestLerp(t *testing.T) {
 	}
 }
 
-func TestEaseNames(t *testing.T) {
-	if len(EaseNames()) != 7 {
-		t.Fatalf("EaseNames() = %v, want seven registered eases", EaseNames())
+func TestEaseByNameMatchesFunctions(t *testing.T) {
+	want := map[string]Ease{
+		"linear": EaseLinear, "easeInQuad": EaseInQuad, "easeOutQuad": EaseOutQuad,
+		"easeInOutQuad": EaseInOutQuad, "easeInCubic": EaseInCubic,
+		"easeOutCubic": EaseOutCubic, "easeInOutCubic": EaseInOutCubic,
 	}
-	for _, name := range EaseNames() {
-		ease, ok := EaseByName(name)
-		if !ok || ease == nil {
-			t.Errorf("EaseByName(%q) = %v, %v, want a registered ease", name, ease, ok)
+	for name, direct := range want {
+		got, ok := EaseByName(name)
+		if !ok {
+			t.Fatalf("EaseByName(%q) not registered", name)
 		}
-	}
-	if ease, ok := EaseByName("unknown"); ok || ease != nil {
-		t.Errorf("EaseByName(%q) = %v, %v, want none", "unknown", ease, ok)
+		for _, x := range []float64{0, 0.25, 0.5, 0.75, 1} {
+			if got(x) != direct(x) {
+				t.Errorf("EaseByName(%q)(%v) = %v, want %v", name, x, got(x), direct(x))
+			}
+		}
 	}
 }
