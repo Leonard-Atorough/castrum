@@ -44,11 +44,6 @@ func (w WorldTransform) MapPoint(p geom.Vector2) geom.Vector2 {
 	return geom.Transformation2D(w).MapPoint(p)
 }
 
-func (w WorldTransform) snapshot() PrevTransform {
-	position, rotation, scale := geom.Transformation2D(w).FromMatrix()
-	return PrevTransform{Position: position, Rotation: rotation, Scale: scale}
-}
-
 // Transform stores an entity's local position, rotation, scale, and offset in
 // 2D space.
 //
@@ -81,6 +76,10 @@ func (t Transform) Matrix() geom.Transformation2D {
 	return m
 }
 
+func (t Transform) localSnapshot() PrevTransform {
+	return PrevTransform{Position: t.Position, Rotation: t.Rotation, Scale: normalized(t.Scale)}
+}
+
 // PrevTransform stores an entity's world transform at the start of a fixed
 // tick. Renderers interpolate between it and [WorldTransform] to smooth motion
 // between ticks.
@@ -96,6 +95,11 @@ type PrevTransform struct {
 	Rotation float64
 	// Scale is the snapshot scale, with zero components normalized to 1.
 	Scale geom.Vector2
+}
+
+// Transform returns p as a local [Transform] with zero Offset.
+func (p PrevTransform) Transform() Transform {
+	return Transform{Position: p.Position, Rotation: p.Rotation, Scale: p.Scale}
 }
 
 const (
@@ -114,14 +118,14 @@ const (
 // so the snapshot represents the tick's starting state. castrum.New registers
 // it in Tick.Prepare under [PrevTransformSystemName].
 func UpdatePrevTransformSystem() SystemFunc {
-	var update *Query2[WorldTransform, PrevTransform]
+	var update *Query2[Transform, PrevTransform]
 	return func(ctx *Context) error {
 		if update == nil {
-			update = NewQuery2[WorldTransform, PrevTransform](ctx.World)
+			update = NewQuery2[Transform, PrevTransform](ctx.World)
 		}
 
 		for _, row := range update.Execute() {
-			*row.B = row.A.snapshot()
+			*row.B = row.A.localSnapshot()
 		}
 		return nil
 	}
@@ -149,6 +153,17 @@ func UpdateGlobalTransformSystem() SystemFunc {
 			}
 		}
 		return nil
+	}
+}
+
+// InterpolateTransform returns the pose lerped from prev to curr by alpha.
+// Position and scale lerp linearly; rotation interpolates as a numeric value,
+// not along the shortest arc. alpha is not clamped.
+func InterpolateTransform(prev, curr Transform, alpha float64) Transform {
+	return Transform{
+		Position: prev.Position.Lerp(curr.Position, alpha),
+		Rotation: prev.Rotation + (curr.Rotation-prev.Rotation)*alpha,
+		Scale:    prev.Scale.Lerp(curr.Scale, alpha),
 	}
 }
 

@@ -24,17 +24,17 @@ const initialFrameCap = 16
 // It is not safe for concurrent use.
 type Collector struct {
 	world        *core.World
-	userCamera   *core.Query3[Camera, core.WorldTransform, core.PrevTransform]
-	engineCamera *core.Query4[Camera, core.WorldTransform, core.PrevTransform, engineCamera]
+	userCamera   *core.Query3[Camera, core.Transform, core.PrevTransform]
+	engineCamera *core.Query4[Camera, core.Transform, core.PrevTransform, engineCamera]
 	loader       *asset.Loader
 	cache        derivedCache
 	frame        Frame
-	images       *core.Query3[sprite.Sprite, core.WorldTransform, core.PrevTransform]
-	rectangles   *core.Query3[primitive.Rectangle, core.WorldTransform, core.PrevTransform]
-	ellipses     *core.Query3[primitive.Ellipse, core.WorldTransform, core.PrevTransform]
-	lines        *core.Query3[primitive.Line, core.WorldTransform, core.PrevTransform]
-	texts        *core.Query4[text.Text, text.ComputedText, core.WorldTransform, core.PrevTransform]
-	animators    *core.Query3[animation.Animator, core.WorldTransform, core.PrevTransform]
+	images       *core.Query3[sprite.Sprite, core.Transform, core.PrevTransform]
+	rectangles   *core.Query3[primitive.Rectangle, core.Transform, core.PrevTransform]
+	ellipses     *core.Query3[primitive.Ellipse, core.Transform, core.PrevTransform]
+	lines        *core.Query3[primitive.Line, core.Transform, core.PrevTransform]
+	texts        *core.Query4[text.Text, text.ComputedText, core.Transform, core.PrevTransform]
+	animators    *core.Query3[animation.Animator, core.Transform, core.PrevTransform]
 }
 
 // NewCollector creates a collector bound to world.
@@ -59,8 +59,8 @@ func NewCollector(world *core.World) *Collector {
 		lines: visibleQuery(world, func(p primitive.Line) bool {
 			return !hidden(p.Style)
 		}),
-		texts: core.NewQuery4[text.Text, text.ComputedText, core.WorldTransform, core.PrevTransform](world).
-			Where(func(_ core.Entity, x *text.Text, _ *text.ComputedText, _ *core.WorldTransform, _ *core.PrevTransform) bool {
+		texts: core.NewQuery4[text.Text, text.ComputedText, core.Transform, core.PrevTransform](world).
+			Where(func(_ core.Entity, x *text.Text, _ *text.ComputedText, _ *core.Transform, _ *core.PrevTransform) bool {
 				return !hidden(x.Style)
 			}),
 		animators: visibleQuery(world, func(a animation.Animator) bool {
@@ -132,7 +132,7 @@ func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
 		if spr.Asset == "" {
 			continue
 		}
-		t := interpolated(prev, tr, alpha)
+		t := core.InterpolateTransform(prev.Transform(), tr, alpha).Matrix()
 
 		id, rect, size, err := c.resolveImageSource(spr.Asset, asset.FileSheet(spr.Asset), spr.Region)
 		if err != nil {
@@ -164,7 +164,7 @@ func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 			continue
 		}
 
-		t := interpolated(prev, tr, alpha)
+		t := core.InterpolateTransform(prev.Transform(), tr, alpha).Matrix()
 		if !visibleShape(t, layout.Bounds.Size(), layout.Bounds.Center(), 0, cull) {
 			continue
 		}
@@ -186,7 +186,7 @@ func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 	for _, row := range c.rectangles.Execute() {
 		rect := *row.A
-		t := interpolated(*row.C, *row.B, alpha)
+		t := core.InterpolateTransform(row.C.Transform(), *row.B, alpha).Matrix()
 		if !visibleShape(t, rect.Size, geom.Vector2{}, shapeExpand(rect.Style, false), cull) {
 			continue
 		}
@@ -198,7 +198,7 @@ func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 	}
 	for _, row := range c.ellipses.Execute() {
 		ellipse := *row.A
-		t := interpolated(*row.C, *row.B, alpha)
+		t := core.InterpolateTransform(row.C.Transform(), *row.B, alpha).Matrix()
 		size := geom.Vector2{X: 2 * ellipse.Radii.X, Y: 2 * ellipse.Radii.Y}
 		if !visibleShape(t, size, geom.Vector2{}, shapeExpand(ellipse.Style, false), cull) {
 			continue
@@ -211,7 +211,7 @@ func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 	}
 	for _, row := range c.lines.Execute() {
 		line := *row.A
-		t := interpolated(*row.C, *row.B, alpha)
+		t := core.InterpolateTransform(row.C.Transform(), *row.B, alpha).Matrix()
 		bounds := geom.Segment{Start: line.From, End: line.To}.BoundingBox()
 		if !visibleShape(t, bounds.Size(), bounds.Center(), shapeExpand(line.Style, true), cull) {
 			continue
@@ -240,7 +240,7 @@ func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha flo
 			return errs.Wrapf("render", "Collector.collectAnimator", err, "collect: animator: entity %d", e.ID())
 		}
 
-		t := interpolated(prev, tr, alpha)
+		t := core.InterpolateTransform(prev.Transform(), tr, alpha).Matrix()
 
 		for _, f := range frames {
 			style := anim.Style
@@ -363,9 +363,9 @@ func (c *Collector) foldCamera(alpha float64, width, height int) (Camera, bool, 
 	return framed, true, nil
 }
 
-func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C, core.WorldTransform, core.PrevTransform] {
-	return core.NewQuery3[C, core.WorldTransform, core.PrevTransform](world).
-		Where(func(_ core.Entity, c *C, _ *core.WorldTransform, _ *core.PrevTransform) bool {
+func visibleQuery[C any](world *core.World, visible func(C) bool) *core.Query3[C, core.Transform, core.PrevTransform] {
+	return core.NewQuery3[C, core.Transform, core.PrevTransform](world).
+		Where(func(_ core.Entity, c *C, _ *core.Transform, _ *core.PrevTransform) bool {
 			return visible(*c)
 		})
 }
@@ -390,15 +390,6 @@ func snapshotShapeStyle(style visual.Style) ShapeStyle {
 
 func shapeOrder(style visual.Style, t geom.Transformation2D, bucket uint8, index int) OrderKey {
 	return OrderKey{Layer: style.Layer, SortOrder: style.SortOrder, WorldY: t.T.Y, Bucket: bucket, Index: uint32(index)}
-}
-
-func interpolated(prev core.PrevTransform, tr core.WorldTransform, alpha float64) geom.Transformation2D {
-	position, rotation, scale := geom.Transformation2D(tr).FromMatrix()
-	return geom.NewTransformation2D(
-		prev.Position.Lerp(position, alpha),
-		prev.Rotation+(rotation-prev.Rotation)*alpha,
-		prev.Scale.Lerp(scale, alpha),
-	)
 }
 
 func visible(t geom.Transformation2D, size geom.Vector2, cull geom.Rect) bool {

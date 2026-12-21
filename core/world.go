@@ -184,7 +184,7 @@ func createTransformComponents(components []any) []any {
 		grown = append(grown, world)
 	}
 	if !hasPrev {
-		grown = append(grown, world.snapshot())
+		grown = append(grown, transform.localSnapshot())
 	}
 	return grown
 }
