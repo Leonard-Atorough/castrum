@@ -278,28 +278,24 @@ func TestTransformation2D_Rotate(t *testing.T) {
 }
 
 func TestTransformation2D_Lerp(t *testing.T) {
-	a := Transformation2D{
-		A: Vector2{X: 2, Y: 1},
-		B: Vector2{X: -1, Y: 4},
-		T: Vector2{X: 10, Y: -6},
-	}
-	b := Transformation2D{
-		A: Vector2{X: 4, Y: 3},
-		B: Vector2{X: 1, Y: 8},
-		T: Vector2{X: -2, Y: 4},
-	}
-	want := Transformation2D{
-		A: Vector2{X: 3, Y: 2},
-		B: Vector2{Y: 6},
-		T: Vector2{X: 4, Y: -1},
-	}
-	if got := a.Lerp(b, 0.5); !transformationAlmostEqual(got, want) {
-		t.Errorf("Lerp(0.5) = %+v, want %+v", got, want)
+	a := NewTransformation2D(Vector2{}, 0, Vector2{X: 1, Y: 1})
+	b := NewTransformation2D(Vector2{X: 10}, math.Pi/2, Vector2{X: 1, Y: 1})
+	half := a.Lerp(b, 0.5)
+	pos, rot, scale := half.FromMatrix()
+	if pos != (Vector2{X: 5}) || math.Abs(rot-math.Pi/4) > 1e-9 || scale != (Vector2{X: 1, Y: 1}) {
+		t.Errorf("Lerp(0.5) = pos %v rot %v scale %v, want (5,0) pi/4 (1,1): rotation must not shrink scale", pos, rot, scale)
 	}
 	if got := a.Lerp(b, 0); !transformationAlmostEqual(got, a) {
 		t.Errorf("Lerp(0) = %+v, want %+v", got, a)
 	}
 	if got := a.Lerp(b, 1); !transformationAlmostEqual(got, b) {
 		t.Errorf("Lerp(1) = %+v, want %+v", got, b)
+	}
+	// Shortest arc: 350deg -> 10deg goes through 0, not the long way.
+	c := NewTransformation2D(Vector2{}, 350.0*math.Pi/180, Vector2{X: 1, Y: 1})
+	d := NewTransformation2D(Vector2{}, 10.0*math.Pi/180, Vector2{X: 1, Y: 1})
+	_, midRot, _ := c.Lerp(d, 0.5).FromMatrix()
+	if math.Abs(midRot) > 1e-9 {
+		t.Errorf("shortest-arc midpoint rot = %v, want 0", midRot)
 	}
 }

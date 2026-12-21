@@ -35,12 +35,21 @@ func Identity() Transformation2D {
 
 // Lerp returns the component-wise linear interpolation of t and o by alpha:
 // the basis vectors and translation lerp independently. alpha is not clamped.
+// Lerp interpolates two transforms as position, rotation, and scale: position
+// and scale lerp linearly and rotation takes the shortest arc, so rotating
+// poses do not shrink mid-interpolation. Both inputs are decomposed with
+// [Transformation2D.FromMatrix], so shear is approximated away.
 func (t Transformation2D) Lerp(o Transformation2D, alpha float64) Transformation2D {
-	return Transformation2D{
-		A: t.A.Lerp(o.A, alpha),
-		B: t.B.Lerp(o.B, alpha),
-		T: t.T.Lerp(o.T, alpha),
+	tPos, tRot, tScale := t.FromMatrix()
+	oPos, oRot, oScale := o.FromMatrix()
+	d := oRot - tRot
+	for d > math.Pi {
+		d -= 2 * math.Pi
 	}
+	for d < -math.Pi {
+		d += 2 * math.Pi
+	}
+	return NewTransformation2D(tPos.Lerp(oPos, alpha), tRot+d*alpha, tScale.Lerp(oScale, alpha))
 }
 
 // FromMatrix extracts position from t's translation and rotation from the
