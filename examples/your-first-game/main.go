@@ -439,7 +439,6 @@ func fireSystem() core.SystemFunc {
 	}
 }
 
-
 func spawnBullet(commands *core.Commands, at geom.Vector2, rotation float64) {
 	commands.Spawn(
 		core.Transform{Position: at, Rotation: rotation},
