@@ -151,3 +151,22 @@ func TestCameraFollowRejectsNonFiniteResult(t *testing.T) {
 		t.Fatalf("non-finite target: got %v, want unchanged", got)
 	}
 }
+
+func TestCameraFollowThroughTransformlessParent(t *testing.T) {
+	w := core.NewWorld()
+	grandparent := w.NewEntity(core.Transform{Position: geom.Vector2{X: 50, Y: 0}})
+	mid := w.NewEntity() // transformless intermediate
+	mid.AddParent(w, grandparent, false)
+	target := w.NewEntity(core.Transform{Position: geom.Vector2{X: 100, Y: 0}})
+	camera := w.NewEntity(Camera{Primary: true, Follow: target}, core.Transform{Position: geom.Vector2{}})
+	camera.AddParent(w, mid, false)
+
+	ctx := &core.Context{World: w, DeltaTime: 16 * time.Millisecond}
+	if err := CameraFollowSystem(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// World target (100, 0) through grandparent world (50, 0) is local (50, 0).
+	if got := cameraPosition(t, w, camera); got != (geom.Vector2{X: 50, Y: 0}) {
+		t.Fatalf("parented snap: got %v, want (50, 0)", got)
+	}
+}
