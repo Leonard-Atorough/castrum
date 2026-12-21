@@ -211,18 +211,30 @@ const HierarchyPropagationSystemName = "engine.hierarchy-propagation"
 // The engine registers it in Tick.Resolve under
 // [HierarchyPropagationSystemName].
 func NewTransformPropagationSystem() SystemFunc {
-	var query *Query2[Transform, WorldTransform]
+	var flat *Query2[WorldTransform, Transform]
+	var nested *Query3[Parent, Transform, WorldTransform]
 	return func(ctx *Context) error {
-		if query == nil {
-			query = NewQuery2[Transform, WorldTransform](ctx.World)
+		if flat == nil {
+			flat = NewQuery2[WorldTransform, Transform](ctx.World).Exclude[Parent]()
+			nested = NewQuery3[Parent, Transform, WorldTransform](ctx.World)
 		}
-		for entity, row := range query.Execute() {
+		for _, row := range flat.Execute() {
+			next := WorldTransform(row.B.Matrix())
+			if err := next.Validate(); err != nil {
+				return errs.Wrapf("core", "NewTransformPropagationSystem", err, "flat pass")
+			}
+			if next != *row.A {
+				*row.A = next
+				row.MarkChangedT[WorldTransform]()
+			}
+		}
+		for entity, row := range nested.Execute() {
 			next, _ := WorldMatrix(ctx.World, entity)
 			if err := next.Validate(); err != nil {
 				return errs.Wrapf("core", "NewTransformPropagationSystem", err, "entity %d", entity.ID())
 			}
-			if next != *row.B {
-				*row.B = next
+			if next != *row.C {
+				*row.C = next
 				row.MarkChangedT[WorldTransform]()
 			}
 		}
