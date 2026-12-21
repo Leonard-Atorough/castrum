@@ -33,6 +33,16 @@ func Identity() Transformation2D {
 	}
 }
 
+// Lerp returns the component-wise linear interpolation of t and o by alpha:
+// the basis vectors and translation lerp independently. alpha is not clamped.
+func (t Transformation2D) Lerp(o Transformation2D, alpha float64) Transformation2D {
+	return Transformation2D{
+		A: t.A.Lerp(o.A, alpha),
+		B: t.B.Lerp(o.B, alpha),
+		T: t.T.Lerp(o.T, alpha),
+	}
+}
+
 // FromMatrix extracts position from t's translation and rotation from the
 // angle of basis vector A. It uses the magnitudes of A and B for the scales,
 // negating scale.Y when the determinant is negative. It cannot represent
