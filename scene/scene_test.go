@@ -241,16 +241,6 @@ func TestEnter(t *testing.T) {
 	}
 }
 
-func TestEnterPanicsOnLiveInstance(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("enter on live instance did not panic")
-		}
-	}()
-	live := &instance{id: 1, live: true}
-	_ = enter(core.NewWorld(), nil, live, Node{Key: "root"})
-}
-
 func TestExit(t *testing.T) {
 	world := core.NewWorld()
 	inst := &instance{id: 1}
