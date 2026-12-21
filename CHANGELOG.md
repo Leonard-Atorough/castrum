@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Implement component hierarchy (#380)
+
 ### Fixed
 - Add support for shear transformation (#378)
 - Use local space interpolation in collector and related systems (#377)
