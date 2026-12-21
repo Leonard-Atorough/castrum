@@ -380,7 +380,7 @@ func TestCollectFoldsFramingIntoCamera(t *testing.T) {
 		camera := w.NewEntity(
 			Camera{Primary: primary},
 			core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}},
-			core.PrevTransform{Scale: geom.Vector2{X: 1, Y: 1}},
+			core.PrevTransform(geom.NewTransformation2D(geom.Vector2{}, 0, geom.Vector2{X: 1, Y: 1})),
 		)
 		if _, _, err := NewCollector(w).Collect(&core.Context{World: w}, 1); err != nil {
 			t.Fatal(err)

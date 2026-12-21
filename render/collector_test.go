@@ -51,16 +51,14 @@ func newCollectorScene(t *testing.T, loader *asset.Loader) *collectorScene {
 	w.NewEntity(
 		Camera{Primary: true},
 		core.Transform{Scale: geom.Vector2{X: 1, Y: 1}},
-		core.PrevTransform{Scale: geom.Vector2{X: 1, Y: 1}},
+		core.PrevTransform(geom.NewTransformation2D(geom.Vector2{}, 0, geom.Vector2{X: 1, Y: 1})),
 	)
 	return &collectorScene{t: t, world: w, ctx: &core.Context{World: w}, collector: NewCollector(w)}
 }
 
 func (s *collectorScene) add(visual any, transform core.Transform) core.Entity {
 	s.t.Helper()
-	return s.addWithPrevious(visual, transform, core.PrevTransform{
-		Position: transform.Position, Rotation: transform.Rotation, Scale: transform.Scale,
-	})
+	return s.addWithPrevious(visual, transform, core.PrevTransform(transform.Matrix()))
 }
 
 func (s *collectorScene) addWithPrevious(visual any, transform core.Transform, previous core.PrevTransform) core.Entity {
@@ -389,7 +387,7 @@ func TestCollectMultipleShapeComponents(t *testing.T) {
 		primitive.Rectangle{Size: geom.Vector2{X: 2, Y: 2}},
 		primitive.Ellipse{Radii: geom.Vector2{X: 1, Y: 1}},
 		primitive.Line{To: geom.Vector2{X: 1}},
-		testTransform(0, 0), core.PrevTransform{Scale: geom.Vector2{X: 1, Y: 1}},
+		testTransform(0, 0), core.PrevTransform(geom.NewTransformation2D(geom.Vector2{}, 0, geom.Vector2{X: 1, Y: 1})),
 	)
 	frame, _ := s.collect(1)
 	checkFrameOrder(t, frame)
@@ -418,11 +416,11 @@ func TestCollectHiddenAndEmpty(t *testing.T) {
 
 func TestCollectInterpolation(t *testing.T) {
 	s := newCollectorScene(t, testLoader(t, collectorFiles(t), asset.CacheReuse))
-	s.addWithPrevious(sprite.Sprite{Asset: "tex.png"},
-		core.Transform{Position: geom.Vector2{X: 10, Y: 6}, Scale: geom.Vector2{X: 3, Y: 2}, Rotation: 1},
-		core.PrevTransform{Position: geom.Vector2{X: -10, Y: 2}, Scale: geom.Vector2{X: 1, Y: 4}, Rotation: -1})
+	prev := core.PrevTransform(geom.NewTransformation2D(geom.Vector2{X: -10, Y: 2}, -1, geom.Vector2{X: 1, Y: 4}))
+	curr := core.Transform{Position: geom.Vector2{X: 10, Y: 6}, Scale: geom.Vector2{X: 3, Y: 2}, Rotation: 1}
+	s.addWithPrevious(sprite.Sprite{Asset: "tex.png"}, curr, prev)
 	frame, _ := s.collect(0.5)
-	want := geom.NewTransformation2D(geom.Vector2{Y: 4}, 0, geom.Vector2{X: 2, Y: 3})
+	want := geom.Transformation2D(prev).Lerp(curr.Matrix(), 0.5)
 	if len(frame.Textures) != 1 || frame.Textures[0].Transformation != want || frame.Order[0].WorldY != 4 {
 		t.Fatalf("interpolated frame = %+v, want transform %+v", frame, want)
 	}

@@ -330,28 +330,31 @@ func TestNewEntityAutoPrevTransform(t *testing.T) {
 		Scale:    geom.Vector2{X: 2, Y: 3},
 	})
 	prev, ok := auto.Component[PrevTransform](w)
-	if !ok || prev.Position != (geom.Vector2{X: 10, Y: 20}) {
-		t.Errorf("auto prev = %v, ok %v, want the spawn position (10, 20)", prev, ok)
+	prevPos, prevRot, prevScale := geom.Transformation2D(prev).FromMatrix()
+	if !ok || prevPos != (geom.Vector2{X: 10, Y: 20}) {
+		t.Errorf("auto prev = %v, ok %v, want the spawn position (10, 20)", prevPos, ok)
 	}
-	if !ok || prev.Rotation != 0.5 || prev.Scale != (geom.Vector2{X: 2, Y: 3}) {
-		t.Errorf("auto prev rotation/scale = %v/%v, want the spawn state 0.5/(2, 3)", prev.Rotation, prev.Scale)
+	if !ok || prevRot != 0.5 || prevScale != (geom.Vector2{X: 2, Y: 3}) {
+		t.Errorf("auto prev rotation/scale = %v/%v, want the spawn state 0.5/(2, 3)", prevRot, prevScale)
 	}
 
 	// A zero scale axis is the unscaled zero value: the snapshot
 	// normalizes it, or interpolation would lerp from 0 at spawn.
 	zeroScale := w.NewEntity(Transform{Position: geom.Vector2{X: 1, Y: 1}})
 	prev, ok = zeroScale.Component[PrevTransform](w)
-	if !ok || prev.Scale != (geom.Vector2{X: 1, Y: 1}) {
-		t.Errorf("zero-scale prev = %v, ok %v, want the zero axis snapshotted as 1", prev, ok)
+	_, _, prevScale = geom.Transformation2D(prev).FromMatrix()
+	if !ok || prevScale != (geom.Vector2{X: 1, Y: 1}) {
+		t.Errorf("zero-scale prev scale = %v, ok %v, want the zero axis snapshotted as 1", prevScale, ok)
 	}
 
 	explicit := w.NewEntity(
 		Transform{Position: geom.Vector2{X: 5, Y: 5}, Scale: geom.Vector2{X: 1, Y: 1}},
-		PrevTransform{Position: geom.Vector2{X: 1, Y: 2}},
+		PrevTransform(geom.NewTransformation2D(geom.Vector2{X: 1, Y: 2}, 0, geom.Vector2{X: 1, Y: 1})),
 	)
 	prev, ok = explicit.Component[PrevTransform](w)
-	if !ok || prev.Position != (geom.Vector2{X: 1, Y: 2}) {
-		t.Errorf("explicit prev = %v, ok %v, want it untouched at (1, 2)", prev, ok)
+	prevPos, _, _ = geom.Transformation2D(prev).FromMatrix()
+	if !ok || prevPos != (geom.Vector2{X: 1, Y: 2}) {
+		t.Errorf("explicit prev = %v, ok %v, want it untouched at (1, 2)", prevPos, ok)
 	}
 
 	bare := w.NewEntity(depA{})
@@ -366,11 +369,12 @@ func TestNewEntityAutoPrevTransform(t *testing.T) {
 	})
 	for i, e := range entities {
 		prev, ok := e.Component[PrevTransform](w)
-		if !ok || prev.Position != (geom.Vector2{X: 7, Y: 8}) {
-			t.Errorf("batch entity %d prev = %v, ok %v, want (7, 8)", i, prev, ok)
+		prevPos, prevRot, prevScale := geom.Transformation2D(prev).FromMatrix()
+		if !ok || prevPos != (geom.Vector2{X: 7, Y: 8}) {
+			t.Errorf("batch entity %d prev = %v, ok %v, want (7, 8)", i, prevPos, ok)
 		}
-		if !ok || prev.Rotation != 0.5 || prev.Scale != (geom.Vector2{X: 2, Y: 3}) {
-			t.Errorf("batch entity %d prev rotation/scale = %v/%v, want 0.5/(2, 3)", i, prev.Rotation, prev.Scale)
+		if !ok || prevRot != 0.5 || prevScale != (geom.Vector2{X: 2, Y: 3}) {
+			t.Errorf("batch entity %d prev rotation/scale = %v/%v, want 0.5/(2, 3)", i, prevRot, prevScale)
 		}
 	}
 }
