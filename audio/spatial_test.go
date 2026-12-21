@@ -281,7 +281,7 @@ func TestSpatialErrors(t *testing.T) {
 		{name: "invalid listener position", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100, Position: geom.Vector2{X: math.NaN()}}, want: "listener position"},
 		{name: "missing camera", listener: &Listener{Enabled: true, Range: 100}, want: "primary camera"},
 		{name: "missing transform", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, want: "Transform"},
-		{name: "invalid source position", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, transform: &core.Transform{Position: geom.Vector2{Y: math.Inf(1)}}, want: "position"},
+		{name: "invalid source position", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, transform: &core.Transform{Position: geom.Vector2{Y: math.Inf(1)}}, want: "finite"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newAudioHarness(t)

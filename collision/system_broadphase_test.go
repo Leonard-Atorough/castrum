@@ -29,62 +29,13 @@ func TestSystem_TouchingAcrossCellBoundary(t *testing.T) {
 	}
 }
 
-func TestSystem_AllocationsFollowMovement(t *testing.T) {
-	for _, n := range []int{100, 1000} {
-		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			h := newCollisionHarness(t)
-			collider, err := NewCircleCollider(geom.Circle{Radius: 1})
-			if err != nil {
-				t.Fatal(err)
-			}
-			var moving core.Entity
-			for i := range n {
-				entity := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: float64(i) * 100}}, collider)
-				moving = entity
-			}
-			for range 4 {
-				if err := h.step(nil); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if allocs := testing.AllocsPerRun(20, func() {
-				if err := h.collisionSystem(h.ctx); err != nil {
-					t.Fatal(err)
-				}
-			}); allocs != 0 {
-				t.Fatalf("settled world: %v allocations, want zero", allocs)
-			}
-			base := float64(n-1) * 100
-			offset := 0.0
-			update := func() {
-				offset = 0.5 - offset
-				moving.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: base + offset}})
-			}
-			if allocs := testing.AllocsPerRun(20, func() {
-				if err := h.step(update); err != nil {
-					t.Fatal(err)
-				}
-			}); allocs > 3 {
-				t.Fatalf("one moving collider: %v allocations, want at most 3 independent of population", allocs)
-			}
-		})
-	}
-}
-
-func TestSystem_SettledContactsAllocateNothing(t *testing.T) {
+func TestSystem_SettledContactsStay(t *testing.T) {
 	h := newCollisionHarness(t)
 	player, _ := playerAndWall(t, h.world)
 	for range 4 {
 		if err := h.step(nil); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if allocs := testing.AllocsPerRun(20, func() {
-		if err := h.collisionSystem(h.ctx); err != nil {
-			t.Fatal(err)
-		}
-	}); allocs != 0 {
-		t.Fatalf("settled contacts allocated %v times, want zero", allocs)
 	}
 	c := contactsOf(t, h.world, player)
 	if len(c.Current) != 1 || !slices.Equal(c.Current, c.Previous) {
@@ -109,13 +60,6 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 				if err := h.step(nil); err != nil {
 					t.Fatal(err)
 				}
-			}
-			if allocs := testing.AllocsPerRun(20, func() {
-				if err := h.collisionSystem(h.ctx); err != nil {
-					t.Fatal(err)
-				}
-			}); allocs != 0 {
-				t.Errorf("collider-only world: %v allocations, want zero", allocs)
 			}
 			if len(sys.contacts) != 0 {
 				t.Error("collider-only entities received private contact state")

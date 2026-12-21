@@ -11,16 +11,22 @@ import (
 // CameraFollowSystemName is the name of the engine's camera follow system.
 const CameraFollowSystemName = "engine.camera-follow"
 
-// CameraFollowSystem moves each camera with [Camera.Follow] set toward its
-// target's position. The engine registers it last in [core.PhaseFixed], after
-// movement systems, so cameras track this tick's final target position; the
-// prev-transform capture and render interpolation keep the motion smooth.
+// CameraFollowSystem moves cameras with [Camera.Follow] set toward their
+// targets in world space. It computes the camera's and target's world
+// positions from their current local transforms and writes the camera's local
+// [core.Transform] position. The engine runs it in Tick.Resolve before
+// transform propagation.
 //
-// With [Camera.FollowSmoothing] > 0 the approach per tick is frame-rate
-// independent: an exponential 1-exp(-dt/τ) by default, or [Camera.FollowEase]
-// applied to the clamped fraction dt/τ. Otherwise the camera snaps. A target
-// that no longer exists or has no [core.Transform] leaves the camera at its
-// last position.
+// [Camera.FollowSmoothing] and [Camera.FollowEase] control the approach using
+// ctx.DeltaTime. When smoothing is disabled or the tick duration is
+// nonpositive, the camera snaps to the target.
+//
+// Cameras without a Transform, or whose target is missing or has no
+// Transform, are skipped. For a camera with a live parent, the result is
+// converted to the parent's local space if its world transform is
+// invertible; otherwise the world-space result is used as the local position.
+// Non-finite results are skipped. The system returns an error if storing a
+// camera transform fails; updates to earlier cameras remain applied.
 func CameraFollowSystem(ctx *core.Context) error {
 	world := ctx.World
 	dt := ctx.DeltaTime.Seconds()
@@ -29,18 +35,31 @@ func CameraFollowSystem(ctx *core.Context) error {
 			return cam.Follow != core.Entity{}
 		}).Execute() {
 		cam, transform := row.A, row.B
-		target, ok := cam.Follow.Component[core.Transform](world)
+		if !cam.Follow.HasComponent[core.Transform](world) {
+			continue
+		}
+		targetWorld, ok := core.WorldMatrix(world, cam.Follow)
 		if !ok {
 			continue
 		}
-		position := target.Position
+		targetPos := targetWorld.MapPoint(geom.Vector2{})
+		camWorld, _ := core.WorldMatrix(world, e)
+		camPos := camWorld.MapPoint(geom.Vector2{})
+		position := targetPos
 		if cam.FollowSmoothing > 0 && !math.IsNaN(cam.FollowSmoothing) && dt > 0 {
 			fraction := min(dt/cam.FollowSmoothing, 1)
 			t := 1 - math.Exp(-fraction)
 			if ease, ok := geom.EaseByName(cam.FollowEase); ok {
 				t = ease(fraction)
 			}
-			position = transform.Position.Add(target.Position.Sub(transform.Position).Mul(t))
+			position = camPos.Add(targetPos.Sub(camPos).Mul(t))
+		}
+		if p, ok := e.Component[core.Parent](world); ok && world.HasEntity(p.Entity) {
+			if parentWorld, ok := core.WorldMatrix(world, p.Entity); ok {
+				if inv, ok := geom.Transformation2D(parentWorld).Inverse(); ok {
+					position = inv.MapPoint(position)
+				}
+			}
 		}
 		if math.IsNaN(position.X) || math.IsInf(position.X, 0) ||
 			math.IsNaN(position.Y) || math.IsInf(position.Y, 0) {

@@ -195,7 +195,7 @@ func BenchmarkCollectInterpolation(b *testing.B) {
 				row.A.Scale = geom.Vector2{X: 1.5, Y: 1.5}
 				e.SetComponent(world, *row.A)
 			}
-			if err := core.UpdateGlobalTransformSystem()(ctx); err != nil {
+			if err := core.NewTransformPropagationSystem()(ctx); err != nil {
 				b.Fatal(err)
 			}
 			if _, _, err := collector.Collect(ctx, 0.5); err != nil {

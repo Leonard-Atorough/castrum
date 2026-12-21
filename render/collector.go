@@ -29,6 +29,7 @@ type Collector struct {
 	loader       *asset.Loader
 	cache        derivedCache
 	frame        Frame
+	frameWorlds  map[core.Entity]geom.Transformation2D
 	images       *core.Query3[sprite.Sprite, core.Transform, core.PrevTransform]
 	rectangles   *core.Query3[primitive.Rectangle, core.Transform, core.PrevTransform]
 	ellipses     *core.Query3[primitive.Ellipse, core.Transform, core.PrevTransform]
@@ -66,8 +67,9 @@ func NewCollector(world *core.World) *Collector {
 		animators: visibleQuery(world, func(a animation.Animator) bool {
 			return !hidden(a.Style)
 		}),
-		cache: newDerivedCache(),
-		frame: NewFrame(initialFrameCap),
+		cache:       newDerivedCache(),
+		frame:       NewFrame(initialFrameCap),
+		frameWorlds: map[core.Entity]geom.Transformation2D{},
 	}
 }
 
@@ -94,6 +96,7 @@ func NewCollector(world *core.World) *Collector {
 func (c *Collector) Collect(ctx *core.Context, alpha float64) (Frame, Camera, error) {
 	c.frame.Reset()
 	c.loader = nil
+	clear(c.frameWorlds)
 	if ctx.World != c.world {
 		return Frame{}, Camera{}, errs.Newf("render", "Collector.Collect", "context belongs to a different world")
 	}
@@ -126,13 +129,32 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (Frame, Camera, er
 	return c.frame, camera, nil
 }
 
+func (c *Collector) frameWorld(e core.Entity, alpha float64) geom.Transformation2D {
+	if m, ok := c.frameWorlds[e]; ok {
+		return m
+	}
+	m := geom.Identity()
+	if tr, ok := e.Component[core.Transform](c.world); ok {
+		if prev, ok := e.Component[core.PrevTransform](c.world); ok {
+			m = geom.Transformation2D(prev).Lerp(tr.Matrix(), alpha)
+		} else {
+			m = tr.Matrix()
+		}
+	}
+	if p, ok := e.Component[core.Parent](c.world); ok && c.world.HasEntity(p.Entity) {
+		m = m.Concat(c.frameWorld(p.Entity, alpha))
+	}
+	c.frameWorlds[e] = m
+	return m
+}
+
 func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
-	for _, row := range c.images.Execute() {
-		spr, tr, prev := *row.A, *row.B, *row.C
+	for e, row := range c.images.Execute() {
+		spr := *row.A
 		if spr.Asset == "" {
 			continue
 		}
-		t := geom.Transformation2D(prev).Lerp(tr.Matrix(), alpha)
+		t := c.frameWorld(e, alpha)
 
 		id, rect, size, err := c.resolveImageSource(spr.Asset, asset.FileSheet(spr.Asset), spr.Region)
 		if err != nil {
@@ -158,13 +180,13 @@ func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
 }
 
 func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
-	for _, row := range c.texts.Execute() {
-		src, layout, tr, prev := *row.A, *row.B, *row.C, *row.D
+	for e, row := range c.texts.Execute() {
+		src, layout := *row.A, *row.B
 		if src.Content == "" || len(layout.Lines) == 0 {
 			continue
 		}
 
-		t := geom.Transformation2D(prev).Lerp(tr.Matrix(), alpha)
+		t := c.frameWorld(e, alpha)
 		if !visibleShape(t, layout.Bounds.Size(), layout.Bounds.Center(), 0, cull) {
 			continue
 		}
@@ -184,9 +206,9 @@ func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 }
 
 func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
-	for _, row := range c.rectangles.Execute() {
+	for e, row := range c.rectangles.Execute() {
 		rect := *row.A
-		t := geom.Transformation2D(*row.C).Lerp(row.B.Matrix(), alpha)
+		t := c.frameWorld(e, alpha)
 		if !visibleShape(t, rect.Size, geom.Vector2{}, shapeExpand(rect.Style, false), cull) {
 			continue
 		}
@@ -196,9 +218,9 @@ func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 		})
 		c.frame.Order = append(c.frame.Order, shapeOrder(rect.Style, t, BucketRectangle, idx))
 	}
-	for _, row := range c.ellipses.Execute() {
+	for e, row := range c.ellipses.Execute() {
 		ellipse := *row.A
-		t := geom.Transformation2D(*row.C).Lerp(row.B.Matrix(), alpha)
+		t := c.frameWorld(e, alpha)
 		size := geom.Vector2{X: 2 * ellipse.Radii.X, Y: 2 * ellipse.Radii.Y}
 		if !visibleShape(t, size, geom.Vector2{}, shapeExpand(ellipse.Style, false), cull) {
 			continue
@@ -209,9 +231,9 @@ func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 		})
 		c.frame.Order = append(c.frame.Order, shapeOrder(ellipse.Style, t, BucketEllipse, idx))
 	}
-	for _, row := range c.lines.Execute() {
+	for e, row := range c.lines.Execute() {
 		line := *row.A
-		t := geom.Transformation2D(*row.C).Lerp(row.B.Matrix(), alpha)
+		t := c.frameWorld(e, alpha)
 		bounds := geom.Segment{Start: line.From, End: line.To}.BoundingBox()
 		if !visibleShape(t, bounds.Size(), bounds.Center(), shapeExpand(line.Style, true), cull) {
 			continue
@@ -234,13 +256,13 @@ func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha flo
 		}
 	}
 	for e, row := range c.animators.Execute() {
-		anim, tr, prev := *row.A, *row.B, *row.C
+		anim := *row.A
 		frames, err := anim.Frames(sets)
 		if err != nil {
 			return errs.Wrapf("render", "Collector.collectAnimator", err, "collect: animator: entity %d", e.ID())
 		}
 
-		t := geom.Transformation2D(prev).Lerp(tr.Matrix(), alpha)
+		t := c.frameWorld(e, alpha)
 
 		for _, f := range frames {
 			style := anim.Style
@@ -349,11 +371,11 @@ func (c *Collector) loadTexture(id asset.ID) (asset.TextureData, error) {
 }
 
 func (c *Collector) foldCamera(alpha float64, width, height int) (Camera, bool, error) {
-	entity, cam, transform, prev, ok := firstPrimary(c.userCamera, c.engineCamera)
+	entity, cam, _, _, ok := firstPrimary(c.userCamera, c.engineCamera)
 	if !ok {
 		return Camera{}, false, nil
 	}
-	framed, err := resolveFraming(cam, prev, transform, alpha, width, height)
+	framed, err := resolveFraming(cam, c.frameWorld(entity, alpha), width, height)
 	if err != nil {
 		return Camera{}, false, err
 	}
