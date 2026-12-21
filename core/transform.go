@@ -5,17 +5,18 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
-// WorldTransform maps points from entity-local space to world space. The
-// engine initializes it when a [Transform] is added and updates it with
-// [UpdateGlobalTransformSystem]. Shear is allowed: the affine basis can
-// represent it and the render path consumes the full matrix.
+// WorldTransform maps points from entity-local space to world space, including
+// ancestor transforms. When a [Transform] is added, a missing WorldTransform
+// is initialized from its local matrix. [NewTransformPropagationSystem]
+// updates it from the hierarchy. The affine matrix can represent shear.
 type WorldTransform geom.Transformation2D
 
 // TrackChanges marks WorldTransform for component change tracking.
 func (w WorldTransform) TrackChanges() {}
 
-// Validate reports an error if w is non-finite or singular. A zero determinant
-// from underflowed tiny-but-independent axes is not treated as singular.
+// Validate reports an error if any matrix component is non-finite, or if the
+// determinant is zero and either basis vector's squared length exceeds 1e-300.
+// Zero and sufficiently small bases are accepted.
 func (w WorldTransform) Validate() error {
 	m := geom.Transformation2D(w)
 	if !m.A.IsFinite() || !m.B.IsFinite() || !m.T.IsFinite() {
@@ -41,8 +42,9 @@ func (w WorldTransform) MapPoint(p geom.Vector2) geom.Vector2 {
 // Transform stores an entity's local position, rotation, scale, and offset in
 // 2D space.
 //
-// When [World.NewEntity] or [Entity.AddComponent] adds a [Transform], the
-// world also adds missing [WorldTransform] and [PrevTransform] components.
+// When [World.NewEntity] or [Entity.AddComponent] adds a Transform, the world
+// also adds missing [WorldTransform] and [PrevTransform] components. With a
+// [Parent], the transform is relative to that parent.
 type Transform struct {
 	// Position is the entity's local position in 2D space.
 	Position geom.Vector2 `json:"position"`
@@ -75,9 +77,8 @@ func (t Transform) localSnapshot() PrevTransform {
 }
 
 // PrevTransform stores an entity's local transform matrix at the start of a
-// fixed tick. Renderers interpolate between it and the current [Transform]
-// to smooth motion between ticks. It is a full matrix so sheared poses
-// interpolate exactly.
+// fixed tick. Rendering interpolates this matrix with the current
+// [Transform.Matrix] and composes it with the interpolated parent transforms.
 //
 // The capture system updates this component; game code should treat it as
 // read-only. An entity without a [PrevTransform] is not rendered.
@@ -87,13 +88,11 @@ const (
 	// PrevTransformSystemName is the name under which castrum.New registers
 	// [UpdatePrevTransformSystem] in Tick.Prepare.
 	PrevTransformSystemName = "engine.prev-transform"
-	// GlobalTransformSystemName is the name under which castrum.New registers
-	// [UpdateGlobalTransformSystem] in Tick.Resolve.
-	GlobalTransformSystemName = "engine.global-transform"
 )
 
 // UpdatePrevTransformSystem returns a system that copies each entity's current
-// [WorldTransform] into its [PrevTransform], when both components are present.
+// local [Transform.Matrix] into its [PrevTransform], when both components are
+// present. The system binds to the world of its first call.
 //
 // Run it at the start of a fixed tick, before systems that change transforms,
 // so the snapshot represents the tick's starting state. castrum.New registers
@@ -107,31 +106,6 @@ func UpdatePrevTransformSystem() SystemFunc {
 
 		for _, row := range update.Execute() {
 			*row.B = row.A.localSnapshot()
-		}
-		return nil
-	}
-}
-
-// UpdateGlobalTransformSystem returns a system that synchronizes each
-// [WorldTransform] from its entity's [Transform.Matrix]. It checks every
-// matching entity and updates only matrices that differ, so direct row writes
-// to Transform are picked up without calling MarkChanged.
-//
-// castrum.New registers it in Tick.Resolve under [GlobalTransformSystemName],
-// after collision and camera-follow systems.
-func UpdateGlobalTransformSystem() SystemFunc {
-	var update *Query2[WorldTransform, Transform]
-	return func(ctx *Context) error {
-		if update == nil {
-			update = NewQuery2[WorldTransform, Transform](ctx.World)
-		}
-
-		for _, row := range update.Execute() {
-			next := WorldTransform(row.B.Matrix())
-			if next != *row.A {
-				*row.A = next
-				row.MarkChanged()
-			}
 		}
 		return nil
 	}

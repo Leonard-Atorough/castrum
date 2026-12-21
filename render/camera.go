@@ -354,8 +354,7 @@ func cameraZoom(prev, curr geom.Vector2, alpha float64) (float64, error) {
 	return prev.Lerp(curr, alpha).X, nil
 }
 
-func resolveFraming(cam Camera, prev core.PrevTransform, curr core.Transform, alpha float64, width, height int) (Camera, error) {
-	m := geom.Transformation2D(prev).Lerp(curr.Matrix(), alpha)
+func resolveFraming(cam Camera, prev core.PrevTransform, m geom.Transformation2D, alpha float64, width, height int) (Camera, error) {
 	position, rotation, scale := m.FromMatrix()
 	_, _, prevScale := geom.Transformation2D(prev).FromMatrix()
 	zoom, err := cameraZoom(prevScale, scale, alpha)

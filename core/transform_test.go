@@ -64,7 +64,7 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 		Rotation: 0.5,
 		Scale:    geom.Vector2{X: 4, Y: 0},
 	})
-	runCapture(t, UpdateGlobalTransformSystem(), w)
+	runCapture(t, NewTransformPropagationSystem(), w)
 	runCapture(t, capture, w)
 
 	prev, ok := entity.Component[PrevTransform](w)
@@ -88,7 +88,7 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 		Rotation: 0.75,
 		Scale:    geom.Vector2{X: 6, Y: 6},
 	})
-	runCapture(t, UpdateGlobalTransformSystem(), w)
+	runCapture(t, NewTransformPropagationSystem(), w)
 	curr, _ := entity.Component[Transform](w)
 	prev, _ = entity.Component[PrevTransform](w)
 	prevPos, prevRot, prevScale = geom.Transformation2D(prev).FromMatrix()
@@ -124,7 +124,7 @@ func TestAddComponentTransformCompletesPair(t *testing.T) {
 
 	runCapture(t, UpdatePrevTransformSystem(), w)
 	entity.SetComponent(w, Transform{Position: geom.Vector2{X: 20, Y: 0}, Scale: geom.Vector2{X: 1, Y: 1}})
-	runCapture(t, UpdateGlobalTransformSystem(), w)
+	runCapture(t, NewTransformPropagationSystem(), w)
 	runCapture(t, UpdatePrevTransformSystem(), w)
 	prev, _ = entity.Component[PrevTransform](w)
 	prevPos, _, _ = geom.Transformation2D(prev).FromMatrix()
