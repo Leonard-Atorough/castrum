@@ -300,8 +300,9 @@ func TestEngineRegistersPrevTransformCapture(t *testing.T) {
 	g := newTestGame(t)
 	entity := g.World().NewEntity(core.Transform{Position: geom.Vector2{X: 7, Y: 7}, Scale: geom.Vector2{X: 1, Y: 1}})
 	prev, ok := entity.Component[core.PrevTransform](g.World())
-	if !ok || prev.Position != (geom.Vector2{X: 7, Y: 7}) {
-		t.Fatalf("spawn prev = %v, ok %v, want the spawn position (7, 7)", prev, ok)
+	prevPos, _, _ := geom.Transformation2D(prev).FromMatrix()
+	if !ok || prevPos != (geom.Vector2{X: 7, Y: 7}) {
+		t.Fatalf("spawn prev = %v, ok %v, want the spawn position (7, 7)", prevPos, ok)
 	}
 
 	g.Schedule().Tick.Prepare.System("move", func(ctx *core.Context) error {
@@ -314,8 +315,9 @@ func TestEngineRegistersPrevTransformCapture(t *testing.T) {
 		t.Fatalf("Advance: %v", err)
 	}
 	prev, ok = entity.Component[core.PrevTransform](g.World())
-	if !ok || prev.Position != (geom.Vector2{X: 7, Y: 7}) {
-		t.Fatalf("after tick prev = %v, ok %v, want tick-start position (7, 7)", prev, ok)
+	prevPos, _, _ = geom.Transformation2D(prev).FromMatrix()
+	if !ok || prevPos != (geom.Vector2{X: 7, Y: 7}) {
+		t.Fatalf("after tick prev = %v, ok %v, want tick-start position (7, 7)", prevPos, ok)
 	}
 	transform, ok := entity.Component[core.Transform](g.World())
 	if !ok || transform.Position != (geom.Vector2{X: 9, Y: 9}) {
@@ -323,8 +325,9 @@ func TestEngineRegistersPrevTransformCapture(t *testing.T) {
 	}
 	advanceTestGame(t, g, time.Second/60)
 	prev, ok = entity.Component[core.PrevTransform](g.World())
-	if !ok || prev.Position != (geom.Vector2{X: 9, Y: 9}) {
-		t.Fatalf("after second tick prev = %v, ok %v, want prior movement (9, 9)", prev, ok)
+	prevPos, _, _ = geom.Transformation2D(prev).FromMatrix()
+	if !ok || prevPos != (geom.Vector2{X: 9, Y: 9}) {
+		t.Fatalf("after second tick prev = %v, ok %v, want prior movement (9, 9)", prevPos, ok)
 	}
 }
 

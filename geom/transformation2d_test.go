@@ -276,3 +276,30 @@ func TestTransformation2D_Rotate(t *testing.T) {
 		t.Errorf("Rotate() = %+v, want %+v", got, want)
 	}
 }
+
+func TestTransformation2D_Lerp(t *testing.T) {
+	a := Transformation2D{
+		A: Vector2{X: 2, Y: 1},
+		B: Vector2{X: -1, Y: 4},
+		T: Vector2{X: 10, Y: -6},
+	}
+	b := Transformation2D{
+		A: Vector2{X: 4, Y: 3},
+		B: Vector2{X: 1, Y: 8},
+		T: Vector2{X: -2, Y: 4},
+	}
+	want := Transformation2D{
+		A: Vector2{X: 3, Y: 2},
+		B: Vector2{Y: 6},
+		T: Vector2{X: 4, Y: -1},
+	}
+	if got := a.Lerp(b, 0.5); !transformationAlmostEqual(got, want) {
+		t.Errorf("Lerp(0.5) = %+v, want %+v", got, want)
+	}
+	if got := a.Lerp(b, 0); !transformationAlmostEqual(got, a) {
+		t.Errorf("Lerp(0) = %+v, want %+v", got, a)
+	}
+	if got := a.Lerp(b, 1); !transformationAlmostEqual(got, b) {
+		t.Errorf("Lerp(1) = %+v, want %+v", got, b)
+	}
+}

@@ -1,35 +1,29 @@
 package core
 
 import (
-	"math"
-
 	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
-const worldTransformShearTolerance = 1e-12
-
 // WorldTransform maps points from entity-local space to world space. The
 // engine initializes it when a [Transform] is added and updates it with
-// [UpdateGlobalTransformSystem].
+// [UpdateGlobalTransformSystem]. Shear is allowed: the affine basis can
+// represent it and the render path consumes the full matrix.
 type WorldTransform geom.Transformation2D
 
 // TrackChanges marks WorldTransform for component change tracking.
 func (w WorldTransform) TrackChanges() {}
 
-// Validate reports an error if w is non-finite, singular, or contains shear
-// beyond the relative tolerance used for floating-point rounding.
+// Validate reports an error if w is non-finite or singular. A zero determinant
+// from underflowed tiny-but-independent axes is not treated as singular.
 func (w WorldTransform) Validate() error {
 	m := geom.Transformation2D(w)
 	if !m.A.IsFinite() || !m.B.IsFinite() || !m.T.IsFinite() {
 		return errs.Newf("core", "WorldTransform.Validate", "WorldTransform must be finite and non-singular")
 	}
-	a, b := m.A.Normalize(), m.B.Normalize()
-	if a == (geom.Vector2{}) || b == (geom.Vector2{}) || a.Cross(b) == 0 {
+	if det := m.Determinant(); det == 0 &&
+		(m.A.LengthSquared() > 1e-300 || m.B.LengthSquared() > 1e-300) {
 		return errs.Newf("core", "WorldTransform.Validate", "WorldTransform must be finite and non-singular")
-	}
-	if math.Abs(a.Dot(b)) > worldTransformShearTolerance {
-		return errs.Newf("core", "WorldTransform.Validate", "WorldTransform must not contain shear")
 	}
 	return nil
 }
@@ -77,30 +71,17 @@ func (t Transform) Matrix() geom.Transformation2D {
 }
 
 func (t Transform) localSnapshot() PrevTransform {
-	return PrevTransform{Position: t.Position, Rotation: t.Rotation, Scale: normalized(t.Scale)}
+	return PrevTransform(t.Matrix())
 }
 
-// PrevTransform stores an entity's world transform at the start of a fixed
-// tick. Renderers interpolate between it and [WorldTransform] to smooth motion
-// between ticks.
-//
-// Rotation is interpolated as a numeric value, not along the shortest arc.
+// PrevTransform stores an entity's local transform matrix at the start of a
+// fixed tick. Renderers interpolate between it and the current [Transform]
+// to smooth motion between ticks. It is a full matrix so sheared poses
+// interpolate exactly.
 //
 // The capture system updates this component; game code should treat it as
 // read-only. An entity without a [PrevTransform] is not rendered.
-type PrevTransform struct {
-	// Position is the snapshot position.
-	Position geom.Vector2
-	// Rotation is the snapshot rotation in radians.
-	Rotation float64
-	// Scale is the snapshot scale, with zero components normalized to 1.
-	Scale geom.Vector2
-}
-
-// Transform returns p as a local [Transform] with zero Offset.
-func (p PrevTransform) Transform() Transform {
-	return Transform{Position: p.Position, Rotation: p.Rotation, Scale: p.Scale}
-}
+type PrevTransform geom.Transformation2D
 
 const (
 	// PrevTransformSystemName is the name under which castrum.New registers
@@ -153,17 +134,6 @@ func UpdateGlobalTransformSystem() SystemFunc {
 			}
 		}
 		return nil
-	}
-}
-
-// InterpolateTransform returns the pose lerped from prev to curr by alpha.
-// Position and scale lerp linearly; rotation interpolates as a numeric value,
-// not along the shortest arc. alpha is not clamped.
-func InterpolateTransform(prev, curr Transform, alpha float64) Transform {
-	return Transform{
-		Position: prev.Position.Lerp(curr.Position, alpha),
-		Rotation: prev.Rotation + (curr.Rotation-prev.Rotation)*alpha,
-		Scale:    prev.Scale.Lerp(curr.Scale, alpha),
 	}
 }
 

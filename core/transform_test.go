@@ -2,7 +2,6 @@ package core
 
 import (
 	"math"
-	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/geom"
@@ -21,12 +20,12 @@ func TestWorldTransformValidation(t *testing.T) {
 	tinyScale := Transform{Scale: geom.Vector2{X: 1e-200, Y: 1e-200}}
 	NewWorld().NewEntity(tinyScale)
 
-	sheared := WorldTransform(geom.Transformation2D{
+	singular := WorldTransform(geom.Transformation2D{
 		A: geom.Vector2{X: 1},
-		B: geom.Vector2{X: 0.2, Y: 1},
+		B: geom.Vector2{X: 2},
 	})
-	if err := sheared.Validate(); err == nil || !strings.Contains(err.Error(), "shear") {
-		t.Errorf("Validate() error = %v, want clear shear error", err)
+	if err := singular.Validate(); err == nil {
+		t.Error("Validate() accepted a singular matrix")
 	}
 
 	rounding := WorldTransform(geom.Transformation2D{
@@ -72,14 +71,15 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 	if !ok {
 		t.Fatal("entity missing PrevTransform after capture")
 	}
-	if prev.Position.X != 20 {
-		t.Fatalf("prev position = %v, want 20 (the tick-start state)", prev.Position)
+	prevPos, prevRot, prevScale := geom.Transformation2D(prev).FromMatrix()
+	if prevPos.X != 20 {
+		t.Fatalf("prev position = %v, want 20 (the tick-start state)", prevPos)
 	}
-	if prev.Rotation != 0.5 {
-		t.Fatalf("prev rotation = %v, want 0.5 (the tick-start state)", prev.Rotation)
+	if prevRot != 0.5 {
+		t.Fatalf("prev rotation = %v, want 0.5 (the tick-start state)", prevRot)
 	}
-	if prev.Scale != (geom.Vector2{X: 4, Y: 1}) {
-		t.Fatalf("prev scale = %v, want (4, 1): the tick-start state with the zero axis normalized", prev.Scale)
+	if prevScale != (geom.Vector2{X: 4, Y: 1}) {
+		t.Fatalf("prev scale = %v, want (4, 1): the tick-start state with the zero axis normalized", prevScale)
 	}
 
 	// The next gameplay move advances curr past prev: the render pair.
@@ -91,14 +91,15 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 	runCapture(t, UpdateGlobalTransformSystem(), w)
 	curr, _ := entity.Component[Transform](w)
 	prev, _ = entity.Component[PrevTransform](w)
-	if prev.Position.X != 20 || curr.Position.X != 30 {
-		t.Fatalf("render pair = (%v, %v), want (20, 30)", prev.Position, curr.Position)
+	prevPos, prevRot, prevScale = geom.Transformation2D(prev).FromMatrix()
+	if prevPos.X != 20 || curr.Position.X != 30 {
+		t.Fatalf("render pair = (%v, %v), want (20, 30)", prevPos, curr.Position)
 	}
-	if prev.Rotation != 0.5 || curr.Rotation != 0.75 {
-		t.Fatalf("render rotation pair = (%v, %v), want (0.5, 0.75)", prev.Rotation, curr.Rotation)
+	if prevRot != 0.5 || curr.Rotation != 0.75 {
+		t.Fatalf("render rotation pair = (%v, %v), want (0.5, 0.75)", prevRot, curr.Rotation)
 	}
-	if prev.Scale != (geom.Vector2{X: 4, Y: 1}) || curr.Scale != (geom.Vector2{X: 6, Y: 6}) {
-		t.Fatalf("render scale pair = (%v, %v), want ((4, 1), (6, 6))", prev.Scale, curr.Scale)
+	if prevScale != (geom.Vector2{X: 4, Y: 1}) || curr.Scale != (geom.Vector2{X: 6, Y: 6}) {
+		t.Fatalf("render scale pair = (%v, %v), want ((4, 1), (6, 6))", prevScale, curr.Scale)
 	}
 }
 
@@ -113,11 +114,12 @@ func TestAddComponentTransformCompletesPair(t *testing.T) {
 	if !ok {
 		t.Fatal("AddComponent(Transform) must attach the pair's PrevTransform")
 	}
-	if prev.Position != pos {
-		t.Fatalf("prev = %v, want the attach position %v", prev.Position, pos)
+	prevPos, prevRot, prevScale := geom.Transformation2D(prev).FromMatrix()
+	if prevPos != pos {
+		t.Fatalf("prev = %v, want the attach position %v", prevPos, pos)
 	}
-	if prev.Rotation != 0.25 || prev.Scale != (geom.Vector2{X: 2, Y: 3}) {
-		t.Fatalf("prev rotation/scale = %v/%v, want the attach state 0.25/(2, 3)", prev.Rotation, prev.Scale)
+	if prevRot != 0.25 || prevScale != (geom.Vector2{X: 2, Y: 3}) {
+		t.Fatalf("prev rotation/scale = %v/%v, want the attach state 0.25/(2, 3)", prevRot, prevScale)
 	}
 
 	runCapture(t, UpdatePrevTransformSystem(), w)
@@ -125,18 +127,20 @@ func TestAddComponentTransformCompletesPair(t *testing.T) {
 	runCapture(t, UpdateGlobalTransformSystem(), w)
 	runCapture(t, UpdatePrevTransformSystem(), w)
 	prev, _ = entity.Component[PrevTransform](w)
-	if prev.Position.X != 20 {
-		t.Fatalf("prev after second capture = %v, want the tick-start position", prev.Position)
+	prevPos, _, _ = geom.Transformation2D(prev).FromMatrix()
+	if prevPos.X != 20 {
+		t.Fatalf("prev after second capture = %v, want the tick-start position", prevPos)
 	}
 }
 
 func TestAddComponentTransformKeepsExistingPrev(t *testing.T) {
 	w := NewWorld()
-	entity := w.NewEntity(PrevTransform{Position: geom.Vector2{X: 1, Y: 2}})
+	entity := w.NewEntity(PrevTransform(geom.NewTransformation2D(geom.Vector2{X: 1, Y: 2}, 0, geom.Vector2{X: 1, Y: 1})))
 	entity.AddComponent(w, Transform{Position: geom.Vector2{X: 8, Y: 8}, Scale: geom.Vector2{X: 1, Y: 1}})
 	prev, _ := entity.Component[PrevTransform](w)
-	if prev.Position.X != 1 || prev.Position.Y != 2 {
-		t.Fatalf("prev = %v, want the explicit (1, 2) preserved", prev.Position)
+	prevPos, _, _ := geom.Transformation2D(prev).FromMatrix()
+	if prevPos.X != 1 || prevPos.Y != 2 {
+		t.Fatalf("prev = %v, want the explicit (1, 2) preserved", prevPos)
 	}
 }
 
@@ -147,14 +151,16 @@ func TestPrevCaptureSkipsEntitiesWithoutTransform(t *testing.T) {
 	runCapture(t, capture, w) // must not error or add PrevTransform to it
 }
 
-func TestInterpolateTransform(t *testing.T) {
-	prev := Transform{Position: geom.Vector2{X: 0, Y: 0}, Rotation: 0, Scale: geom.Vector2{X: 1, Y: 1}}
-	curr := Transform{Position: geom.Vector2{X: 10, Y: -4}, Rotation: 1, Scale: geom.Vector2{X: 3, Y: 5}}
-	got := InterpolateTransform(prev, curr, 0.5)
-	if got.Position != (geom.Vector2{X: 5, Y: -2}) || got.Rotation != 0.5 || got.Scale != (geom.Vector2{X: 2, Y: 3}) {
-		t.Fatalf("InterpolateTransform(0.5) = %+v", got)
+func TestWorldTransformValidateAllowsShear(t *testing.T) {
+	sheared := WorldTransform(geom.Transformation2D{
+		A: geom.Vector2{X: 1},
+		B: geom.Vector2{X: 0.2, Y: 1},
+	})
+	if err := sheared.Validate(); err != nil {
+		t.Fatalf("Validate rejected shear: %v", err)
 	}
-	if got := InterpolateTransform(prev, curr, 1); got != curr {
-		t.Fatalf("InterpolateTransform(1) = %+v, want %+v", got, curr)
+	singular := WorldTransform(geom.Transformation2D{A: geom.Vector2{X: 1}, B: geom.Vector2{X: 2}})
+	if err := singular.Validate(); err == nil {
+		t.Fatal("Validate accepted a singular matrix")
 	}
 }

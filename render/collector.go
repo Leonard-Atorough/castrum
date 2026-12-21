@@ -132,7 +132,7 @@ func (c *Collector) collectImage(cull geom.Rect, alpha float64) error {
 		if spr.Asset == "" {
 			continue
 		}
-		t := core.InterpolateTransform(prev.Transform(), tr, alpha).Matrix()
+		t := geom.Transformation2D(prev).Lerp(tr.Matrix(), alpha)
 
 		id, rect, size, err := c.resolveImageSource(spr.Asset, asset.FileSheet(spr.Asset), spr.Region)
 		if err != nil {
@@ -164,7 +164,7 @@ func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 			continue
 		}
 
-		t := core.InterpolateTransform(prev.Transform(), tr, alpha).Matrix()
+		t := geom.Transformation2D(prev).Lerp(tr.Matrix(), alpha)
 		if !visibleShape(t, layout.Bounds.Size(), layout.Bounds.Center(), 0, cull) {
 			continue
 		}
@@ -186,7 +186,7 @@ func (c *Collector) collectText(cull geom.Rect, alpha float64) error {
 func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 	for _, row := range c.rectangles.Execute() {
 		rect := *row.A
-		t := core.InterpolateTransform(row.C.Transform(), *row.B, alpha).Matrix()
+		t := geom.Transformation2D(*row.C).Lerp(row.B.Matrix(), alpha)
 		if !visibleShape(t, rect.Size, geom.Vector2{}, shapeExpand(rect.Style, false), cull) {
 			continue
 		}
@@ -198,7 +198,7 @@ func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 	}
 	for _, row := range c.ellipses.Execute() {
 		ellipse := *row.A
-		t := core.InterpolateTransform(row.C.Transform(), *row.B, alpha).Matrix()
+		t := geom.Transformation2D(*row.C).Lerp(row.B.Matrix(), alpha)
 		size := geom.Vector2{X: 2 * ellipse.Radii.X, Y: 2 * ellipse.Radii.Y}
 		if !visibleShape(t, size, geom.Vector2{}, shapeExpand(ellipse.Style, false), cull) {
 			continue
@@ -211,7 +211,7 @@ func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 	}
 	for _, row := range c.lines.Execute() {
 		line := *row.A
-		t := core.InterpolateTransform(row.C.Transform(), *row.B, alpha).Matrix()
+		t := geom.Transformation2D(*row.C).Lerp(row.B.Matrix(), alpha)
 		bounds := geom.Segment{Start: line.From, End: line.To}.BoundingBox()
 		if !visibleShape(t, bounds.Size(), bounds.Center(), shapeExpand(line.Style, true), cull) {
 			continue
@@ -240,7 +240,7 @@ func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha flo
 			return errs.Wrapf("render", "Collector.collectAnimator", err, "collect: animator: entity %d", e.ID())
 		}
 
-		t := core.InterpolateTransform(prev.Transform(), tr, alpha).Matrix()
+		t := geom.Transformation2D(prev).Lerp(tr.Matrix(), alpha)
 
 		for _, f := range frames {
 			style := anim.Style

@@ -355,15 +355,17 @@ func cameraZoom(prev, curr geom.Vector2, alpha float64) (float64, error) {
 }
 
 func resolveFraming(cam Camera, prev core.PrevTransform, curr core.Transform, alpha float64, width, height int) (Camera, error) {
-	local := core.InterpolateTransform(prev.Transform(), curr, alpha)
-	zoom, err := cameraZoom(prev.Scale, curr.Scale, alpha)
+	m := geom.Transformation2D(prev).Lerp(curr.Matrix(), alpha)
+	position, rotation, scale := m.FromMatrix()
+	_, _, prevScale := geom.Transformation2D(prev).FromMatrix()
+	zoom, err := cameraZoom(prevScale, scale, alpha)
 	if err != nil {
 		return Camera{}, err
 	}
 	cam.fold(
-		local.Position,
+		position,
 		zoom,
-		local.Rotation,
+		rotation,
 		width, height,
 	)
 	if !cam.Bounds.IsEmpty() {
