@@ -35,15 +35,15 @@ func CameraFollowSystem(ctx *core.Context) error {
 			return cam.Follow != core.Entity{}
 		}).Execute() {
 		cam, transform := row.A, row.B
-		targetWorld, ok := cam.Follow.Component[core.WorldTransform](world)
+		if !cam.Follow.HasComponent[core.Transform](world) {
+			continue
+		}
+		targetWorld, ok := core.WorldMatrix(world, cam.Follow)
 		if !ok {
 			continue
 		}
 		targetPos := targetWorld.MapPoint(geom.Vector2{})
-		camWorld, ok := e.Component[core.WorldTransform](world)
-		if !ok {
-			continue
-		}
+		camWorld, _ := core.WorldMatrix(world, e)
 		camPos := camWorld.MapPoint(geom.Vector2{})
 		position := targetPos
 		if cam.FollowSmoothing > 0 && !math.IsNaN(cam.FollowSmoothing) && dt > 0 {
