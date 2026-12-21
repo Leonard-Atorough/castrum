@@ -146,3 +146,15 @@ func TestPrevCaptureSkipsEntitiesWithoutTransform(t *testing.T) {
 	capture := UpdatePrevTransformSystem()
 	runCapture(t, capture, w) // must not error or add PrevTransform to it
 }
+
+func TestInterpolateTransform(t *testing.T) {
+	prev := Transform{Position: geom.Vector2{X: 0, Y: 0}, Rotation: 0, Scale: geom.Vector2{X: 1, Y: 1}}
+	curr := Transform{Position: geom.Vector2{X: 10, Y: -4}, Rotation: 1, Scale: geom.Vector2{X: 3, Y: 5}}
+	got := InterpolateTransform(prev, curr, 0.5)
+	if got.Position != (geom.Vector2{X: 5, Y: -2}) || got.Rotation != 0.5 || got.Scale != (geom.Vector2{X: 2, Y: 3}) {
+		t.Fatalf("InterpolateTransform(0.5) = %+v", got)
+	}
+	if got := InterpolateTransform(prev, curr, 1); got != curr {
+		t.Fatalf("InterpolateTransform(1) = %+v, want %+v", got, curr)
+	}
+}
