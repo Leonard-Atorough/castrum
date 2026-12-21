@@ -12,18 +12,18 @@ import (
 const CameraFollowSystemName = "engine.camera-follow"
 
 // CameraFollowSystem moves cameras with [Camera.Follow] set toward their
-// targets in world space. It reads the camera's and target's
-// [core.WorldTransform] and writes the camera's local [core.Transform]
-// position. The engine runs it in Tick.Resolve after transform propagation;
-// when scheduling it manually, propagate transforms before calling it.
+// targets in world space. It computes the camera's and target's world
+// positions from their current local transforms and writes the camera's local
+// [core.Transform] position. The engine runs it in Tick.Resolve before
+// transform propagation.
 //
 // [Camera.FollowSmoothing] and [Camera.FollowEase] control the approach using
 // ctx.DeltaTime. When smoothing is disabled or the tick duration is
 // nonpositive, the camera snaps to the target.
 //
-// Cameras without a world transform, or whose target is missing or has no
-// world transform, are skipped. For a camera with a live parent, the result
-// is converted to the parent's local space if its world transform is
+// Cameras without a Transform, or whose target is missing or has no
+// Transform, are skipped. For a camera with a live parent, the result is
+// converted to the parent's local space if its world transform is
 // invertible; otherwise the world-space result is used as the local position.
 // Non-finite results are skipped. The system returns an error if storing a
 // camera transform fails; updates to earlier cameras remain applied.
