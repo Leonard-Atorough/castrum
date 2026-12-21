@@ -1,6 +1,8 @@
 package visual
 
-import "fmt"
+import (
+	"github.com/Leonard-Atorough/castrum/errs"
+)
 
 // Blend selects how a sprite is blended with the background.
 type Blend int
@@ -41,7 +43,7 @@ func (b Blend) IsValid() bool {
 // MarshalJSON encodes b as its symbolic name.
 func (b Blend) MarshalJSON() ([]byte, error) {
 	if !b.IsValid() {
-		return nil, fmt.Errorf("invalid blend mode: %d", b)
+		return nil, errs.Newf("visual", "Blend.MarshalJSON", "invalid blend mode: %d", b)
 	}
 	return []byte(`"` + b.String() + `"`), nil
 }
@@ -57,7 +59,7 @@ func (b *Blend) UnmarshalJSON(data []byte) error {
 	case `"BlendScreen"`:
 		*b = BlendScreen
 	default:
-		return fmt.Errorf("invalid blend mode: %s", str)
+		return errs.Newf("visual", "Blend.UnmarshalJSON", "invalid blend mode: %s", str)
 	}
 	return nil
 }
@@ -95,7 +97,7 @@ func (f Filter) IsValid() bool {
 
 func (f Filter) MarshalJSON() ([]byte, error) {
 	if !f.IsValid() {
-		return nil, fmt.Errorf("invalid filter mode: %d", f)
+		return nil, errs.Newf("visual", "Filter.MarshalJSON", "invalid filter mode: %d", f)
 	}
 	return []byte(`"` + f.String() + `"`), nil
 }
@@ -108,7 +110,7 @@ func (f *Filter) UnmarshalJSON(data []byte) error {
 	case `"FilterLinear"`:
 		*f = FilterLinear
 	default:
-		return fmt.Errorf("invalid filter mode: %s", str)
+		return errs.Newf("visual", "Filter.UnmarshalJSON", "invalid filter mode: %s", str)
 	}
 	return nil
 }

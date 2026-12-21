@@ -116,7 +116,7 @@ type instance struct {
 
 func enter(world *core.World, loader *asset.Loader, inst *instance, tree Node) error {
 	if inst.live {
-		panic("scene: enter called on already live instance")
+		return errs.Newf("scene", "enter", "enter called on already live instance")
 	}
 	if err := preload(loader, tree); err != nil {
 		return err

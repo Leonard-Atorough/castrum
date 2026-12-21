@@ -116,7 +116,7 @@ func (s *Stage) Add(systems ...core.SystemFunc) {
 // It panics if key is empty. Duplicate keys are detected by [Schedule.Compose].
 func (s *Stage) System(key Key, run core.SystemFunc) Registration {
 	if key == "" {
-		panic("key cannot be empty")
+		panic(errs.Newf("schedule", "Stage.System", "key cannot be empty").Error())
 	}
 	s.entries = append(s.entries, entry{key: key, run: run})
 	return Registration{stage: s, index: len(s.entries) - 1}

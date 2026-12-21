@@ -6,9 +6,10 @@ package schedule
 
 import (
 	"fmt"
-	"github.com/Leonard-Atorough/castrum/errs"
 	"slices"
 	"strings"
+
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 // Schedule holds the Startup stage and the stages of a fixed tick and a frame.
@@ -230,7 +231,7 @@ type DuplicateKeyError struct {
 
 // Error names the duplicate key.
 func (e DuplicateKeyError) Error() string {
-	return "package: schedule, call: DuplicateKey, message: duplicate key: " + string(e.Key)
+	return errs.Newf("schedule", "DuplicateKey", "duplicate key: %s", e.Key).Error()
 }
 
 // UnknownSystemError identifies a Key referenced but not registered in the same
@@ -242,7 +243,7 @@ type UnknownSystemError struct {
 
 // Error names the missing key and its constraint.
 func (e UnknownSystemError) Error() string {
-	return fmt.Sprintf("package: schedule, call: UnknownSystem, message: unknown system %s in %s", e.Key, e.Direction)
+	return errs.Newf("schedule", "UnknownSystem", "unknown system %s in %s", e.Key, e.Direction).Error()
 }
 
 // DependencyCycleError reports one dependency cycle. Path lists the keys in
@@ -253,5 +254,5 @@ type DependencyCycleError struct {
 
 // Error describes the cycle using its path.
 func (e DependencyCycleError) Error() string {
-	return fmt.Sprintf("package: schedule, call: DependencyCycle, message: dependency cycle: %s", e.Path)
+	return errs.Newf("schedule", "DependencyCycle", "dependency cycle: %s", e.Path).Error()
 }
