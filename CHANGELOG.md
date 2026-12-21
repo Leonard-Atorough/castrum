@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Implement component hierarchy (#380)
 
 ### Changed
+- Implement MustComponent, error-free component accessor (#382)
 - Use hierarchy in the engine (#381)
 
 ### Fixed
