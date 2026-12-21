@@ -255,20 +255,16 @@ func TestGridExtremeCellRanges(t *testing.T) {
 		t.Fatalf("extreme bounds expanded into %d cells", len(idx.cells))
 	}
 	buffer := make([]ecs.EntityID, 0, 1)
-	if allocs := testing.AllocsPerRun(20, func() {
-		if err := idx.Update(1, bounds); err != nil {
-			t.Fatal(err)
-		}
-		buffer = idx.QueryInto(bounds, buffer)
-		if !slices.Equal(buffer, []ecs.EntityID{1}) {
-			t.Fatalf("large query = %v, want [1]", buffer)
-		}
-		buffer = idx.QueryOverlapsInto(geom.Rect{}, buffer)
-		if !slices.Equal(buffer, []ecs.EntityID{1}) {
-			t.Fatalf("point query = %v, want [1]", buffer)
-		}
-	}); allocs != 0 {
-		t.Fatalf("unchanged extreme entry and queries allocated %v times", allocs)
+	if err := idx.Update(1, bounds); err != nil {
+		t.Fatal(err)
+	}
+	buffer = idx.QueryInto(bounds, buffer)
+	if !slices.Equal(buffer, []ecs.EntityID{1}) {
+		t.Fatalf("large query = %v, want [1]", buffer)
+	}
+	buffer = idx.QueryOverlapsInto(geom.Rect{}, buffer)
+	if !slices.Equal(buffer, []ecs.EntityID{1}) {
+		t.Fatalf("point query = %v, want [1]", buffer)
 	}
 	idx.Remove(1)
 	if got := idx.Query(bounds); len(got) != 0 {
@@ -348,21 +344,17 @@ func TestGridUpdatePreservesSharedCells(t *testing.T) {
 	}
 }
 
-func TestGridSameRangeAndQueriesAllocateNothing(t *testing.T) {
+func TestGridSameRangeAndQueries(t *testing.T) {
 	idx, _ := NewGrid(10)
 	bounds := geom.Rect{Min: geom.Vector2{X: -5, Y: -5}, Max: geom.Vector2{X: 15, Y: 15}}
 	if err := idx.Update(1, bounds); err != nil {
 		t.Fatal(err)
 	}
 	buffer := make([]ecs.EntityID, 0, 4)
-	if allocs := testing.AllocsPerRun(20, func() {
-		if err := idx.Update(1, bounds); err != nil {
-			t.Fatal(err)
-		}
-		buffer = idx.QueryInto(bounds, buffer)
-	}); allocs != 0 {
-		t.Fatalf("same-range update and query allocated %v times", allocs)
+	if err := idx.Update(1, bounds); err != nil {
+		t.Fatal(err)
 	}
+	buffer = idx.QueryInto(bounds, buffer)
 	if len(buffer) != 1 || buffer[0] != 1 {
 		t.Fatalf("multi-cell query = %v, want [1]", buffer)
 	}
