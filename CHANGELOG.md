@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use hierarchy in the engine (#381)
 
 ### Fixed
+- Correct mapping for easeOutCubic to use the proper function (#384)
 - Add support for shear transformation (#378)
 - Use local space interpolation in collector and related systems (#377)
 - Enhance grid cell management with maxEntryCells constant and budget checks (#376)
