@@ -122,7 +122,7 @@ func enter(world *core.World, loader *asset.Loader, inst *instance, tree Node) e
 		return err
 	}
 
-	entities, err := spawnTree(world, nil, "", tree)
+	entities, err := spawnTree(world, nil, core.Entity{}, "", tree)
 	if err != nil {
 		return errors.Join(err, destroy(world, entities))
 	}
@@ -132,15 +132,20 @@ func enter(world *core.World, loader *asset.Loader, inst *instance, tree Node) e
 	return nil
 }
 
-func spawnTree(world *core.World, entities []core.Entity, path string, n Node) ([]core.Entity, error) {
+func spawnTree(world *core.World, entities []core.Entity, parent core.Entity, path string, n Node) ([]core.Entity, error) {
 	entity, err := world.TryNewEntity(n.Components...)
 	if err != nil {
 		return entities, errs.Wrapf("scene", "spawnTree", err, "spawn node %q", join(path, n.Key))
 	}
 	entities = append(entities, entity)
 	nodePath := join(path, n.Key)
+	if parent != (core.Entity{}) {
+		if err := entity.TryAddParent(world, parent, false); err != nil {
+			return entities, errs.Wrapf("scene", "spawnTree", err, "attach node %q", nodePath)
+		}
+	}
 	for _, c := range n.Children {
-		if entities, err = spawnTree(world, entities, nodePath, c); err != nil {
+		if entities, err = spawnTree(world, entities, entity, nodePath, c); err != nil {
 			return entities, err
 		}
 	}
@@ -157,9 +162,20 @@ func exit(world *core.World, inst *instance) error {
 
 func destroy(world *core.World, entities []core.Entity) error {
 	var errList []error
+	var roots []core.Entity
 	for _, ent := range entities {
-		if err := world.TryDestroyEntity(ent); err != nil {
-			errList = append(errList, errs.Wrapf("scene", "destroy", err, "destroy entity %d", ent.ID()))
+		if !world.HasEntity(ent) {
+			errList = append(errList, errs.Newf("scene", "destroy", "destroy entity %d: not live", ent.ID()))
+			continue
+		}
+		if p, ok := ent.Component[core.Parent](world); ok && world.HasEntity(p.Entity) {
+			continue
+		}
+		roots = append(roots, ent)
+	}
+	for _, root := range roots {
+		if err := world.TryDestroyTree(root); err != nil {
+			errList = append(errList, errs.Wrapf("scene", "destroy", err, "destroy entity %d", root.ID()))
 		}
 	}
 	return errors.Join(errList...)
