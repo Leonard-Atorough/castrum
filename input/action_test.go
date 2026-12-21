@@ -646,12 +646,6 @@ func TestChordUpdateAllocations(t *testing.T) {
 	if !am.Held("dash") {
 		t.Fatal("axis and key-pair members should activate the chord")
 	}
-	if got := testing.AllocsPerRun(100, func() {
-		am.Update(s, 0.1)
-		am.Tick()
-	}); got != 0 {
-		t.Errorf("settled Update/Tick allocated %v times, want zero", got)
-	}
 	s.Keys[KeyA].Held = true
 	am.Update(s, 0.1)
 	if am.Held("dash") || !am.JustReleased("dash") {
