@@ -23,23 +23,16 @@ import (
 // then use it from the game loop.
 type Registry struct {
 	world          *core.World
-	components     map[string]*componentEntry
-	componentTypes map[reflect.Type]*componentEntry
-	resources      map[string]*resourceEntry
-	resourceTypes  map[reflect.Type]*resourceEntry
+	components     map[string]*entry
+	componentTypes map[reflect.Type]*entry
+	resources      map[string]*entry
+	resourceTypes  map[reflect.Type]*entry
 	assets         map[string]*assetEntry
 }
 
 var validatableType = reflect.TypeFor[core.Validatable]()
 
-type componentEntry struct {
-	key    string
-	typ    reflect.Type
-	decode func(rd io.Reader) (any, error)
-	encode func(w io.Writer, value any) error
-}
-
-type resourceEntry struct {
+type entry struct {
 	key    string
 	typ    reflect.Type
 	decode func(rd io.Reader) (any, error)
@@ -61,10 +54,10 @@ type assetEntry struct {
 func NewRegistry(world *core.World) *Registry {
 	return &Registry{
 		world:          world,
-		components:     make(map[string]*componentEntry),
-		componentTypes: make(map[reflect.Type]*componentEntry),
-		resources:      make(map[string]*resourceEntry),
-		resourceTypes:  make(map[reflect.Type]*resourceEntry),
+		components:     make(map[string]*entry),
+		componentTypes: make(map[reflect.Type]*entry),
+		resources:      make(map[string]*entry),
+		resourceTypes:  make(map[reflect.Type]*entry),
 		assets:         make(map[string]*assetEntry),
 	}
 }
@@ -143,7 +136,7 @@ func (r *Registry) Component[T any](key string) error {
 	if err := codecs.SetJSON[T](); err != nil {
 		return errs.Wrapf("serialization", "Registry.Component", err, "component %q", key)
 	}
-	entry := &componentEntry{
+	entry := &entry{
 		key: key,
 		typ: typ,
 		decode: func(rd io.Reader) (any, error) {
@@ -194,7 +187,7 @@ func (r *Registry) Resource[T any](key string) error {
 	if err := codecs.SetJSON[T](); err != nil {
 		return errs.Wrapf("serialization", "Registry.Resource", err, "resource %q", key)
 	}
-	entry := &resourceEntry{
+	entry := &entry{
 		key: key,
 		typ: typ,
 		decode: func(rd io.Reader) (any, error) {
