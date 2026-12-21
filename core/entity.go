@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"reflect"
 
 	"github.com/Leonard-Atorough/castrum/errs"
@@ -36,6 +37,18 @@ func (e Entity) ID() EntityID {
 // entity does not exist or does not have T.
 func (e Entity) Component[T any](w *World) (T, bool) {
 	return w.archetypes.ComponentAs[T](e.id)
+}
+
+// MustComponent returns the entity's component of type T, panicking if the
+// entity does not exist or does not have T. Use it only for components
+// guaranteed by construction; use [Entity.Component] when the component may
+// be absent.
+func (e Entity) MustComponent[T any](w *World) T {
+	value, ok := e.Component[T](w)
+	if !ok {
+		panic(fmt.Sprintf("castrum: MustComponent[%s]: entity %d does not have the component", reflect.TypeFor[T](), e.id))
+	}
+	return value
 }
 
 // ChangedOn returns the ticks when T was added and most recently changed.
