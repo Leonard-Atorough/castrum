@@ -23,7 +23,12 @@ type Row1[A any] struct {
 // MarkChanged stamps the pass tick on every tracked component in the row.
 // Call it after writing through a row pointer when change detection matters.
 func (r Row1[A]) MarkChanged() {
-	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
+	r.arch.StampChangedT[A](r.idx, r.tick)
+}
+
+// MarkChangedT stamps the pass tick only on the row component of type T.
+func (r Row1[A]) MarkChangedT[T any]() {
+	r.arch.StampChangedT[T](r.idx, r.tick)
 }
 
 // Query1 selects entities with all specified component types and yields
@@ -164,8 +169,13 @@ type Row2[A, B any] struct {
 // MarkChanged stamps the pass tick on every tracked component in the row.
 // Call it after writing through a row pointer when change detection matters.
 func (r Row2[A, B]) MarkChanged() {
-	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
+	r.arch.StampChangedT[A](r.idx, r.tick)
+	r.arch.StampChangedT[B](r.idx, r.tick)
+}
+
+// MarkChangedT stamps the pass tick only on the row component of type T.
+func (r Row2[A, B]) MarkChangedT[T any]() {
+	r.arch.StampChangedT[T](r.idx, r.tick)
 }
 
 // Query2 selects entities with all specified component types and yields
@@ -311,9 +321,14 @@ type Row3[A, B, C any] struct {
 // MarkChanged stamps the pass tick on every tracked component in the row.
 // Call it after writing through a row pointer when change detection matters.
 func (r Row3[A, B, C]) MarkChanged() {
-	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
+	r.arch.StampChangedT[A](r.idx, r.tick)
+	r.arch.StampChangedT[B](r.idx, r.tick)
+	r.arch.StampChangedT[C](r.idx, r.tick)
+}
+
+// MarkChangedT stamps the pass tick only on the row component of type T.
+func (r Row3[A, B, C]) MarkChangedT[T any]() {
+	r.arch.StampChangedT[T](r.idx, r.tick)
 }
 
 // Query3 selects entities with all specified component types and yields
@@ -464,10 +479,15 @@ type Row4[A, B, C, D any] struct {
 // MarkChanged stamps the pass tick on every tracked component in the row.
 // Call it after writing through a row pointer when change detection matters.
 func (r Row4[A, B, C, D]) MarkChanged() {
-	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick)
+	r.arch.StampChangedT[A](r.idx, r.tick)
+	r.arch.StampChangedT[B](r.idx, r.tick)
+	r.arch.StampChangedT[C](r.idx, r.tick)
+	r.arch.StampChangedT[D](r.idx, r.tick)
+}
+
+// MarkChangedT stamps the pass tick only on the row component of type T.
+func (r Row4[A, B, C, D]) MarkChangedT[T any]() {
+	r.arch.StampChangedT[T](r.idx, r.tick)
 }
 
 // Query4 selects entities with all specified component types and yields
@@ -623,11 +643,16 @@ type Row5[A, B, C, D, E any] struct {
 // MarkChanged stamps the pass tick on every tracked component in the row.
 // Call it after writing through a row pointer when change detection matters.
 func (r Row5[A, B, C, D, E]) MarkChanged() {
-	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick)
+	r.arch.StampChangedT[A](r.idx, r.tick)
+	r.arch.StampChangedT[B](r.idx, r.tick)
+	r.arch.StampChangedT[C](r.idx, r.tick)
+	r.arch.StampChangedT[D](r.idx, r.tick)
+	r.arch.StampChangedT[E](r.idx, r.tick)
+}
+
+// MarkChangedT stamps the pass tick only on the row component of type T.
+func (r Row5[A, B, C, D, E]) MarkChangedT[T any]() {
+	r.arch.StampChangedT[T](r.idx, r.tick)
 }
 
 // Query5 selects entities with all specified component types and yields
@@ -788,12 +813,17 @@ type Row6[A, B, C, D, E, F any] struct {
 // MarkChanged stamps the pass tick on every tracked component in the row.
 // Call it after writing through a row pointer when change detection matters.
 func (r Row6[A, B, C, D, E, F]) MarkChanged() {
-	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[F](), r.idx, r.tick)
+	r.arch.StampChangedT[A](r.idx, r.tick)
+	r.arch.StampChangedT[B](r.idx, r.tick)
+	r.arch.StampChangedT[C](r.idx, r.tick)
+	r.arch.StampChangedT[D](r.idx, r.tick)
+	r.arch.StampChangedT[E](r.idx, r.tick)
+	r.arch.StampChangedT[F](r.idx, r.tick)
+}
+
+// MarkChangedT stamps the pass tick only on the row component of type T.
+func (r Row6[A, B, C, D, E, F]) MarkChangedT[T any]() {
+	r.arch.StampChangedT[T](r.idx, r.tick)
 }
 
 // Query6 selects entities with all specified component types and yields
@@ -959,13 +989,18 @@ type Row7[A, B, C, D, E, F, G any] struct {
 // MarkChanged stamps the pass tick on every tracked component in the row.
 // Call it after writing through a row pointer when change detection matters.
 func (r Row7[A, B, C, D, E, F, G]) MarkChanged() {
-	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[F](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[G](), r.idx, r.tick)
+	r.arch.StampChangedT[A](r.idx, r.tick)
+	r.arch.StampChangedT[B](r.idx, r.tick)
+	r.arch.StampChangedT[C](r.idx, r.tick)
+	r.arch.StampChangedT[D](r.idx, r.tick)
+	r.arch.StampChangedT[E](r.idx, r.tick)
+	r.arch.StampChangedT[F](r.idx, r.tick)
+	r.arch.StampChangedT[G](r.idx, r.tick)
+}
+
+// MarkChangedT stamps the pass tick only on the row component of type T.
+func (r Row7[A, B, C, D, E, F, G]) MarkChangedT[T any]() {
+	r.arch.StampChangedT[T](r.idx, r.tick)
 }
 
 // Query7 selects entities with all specified component types and yields
@@ -1136,14 +1171,19 @@ type Row8[A, B, C, D, E, F, G, H any] struct {
 // MarkChanged stamps the pass tick on every tracked component in the row.
 // Call it after writing through a row pointer when change detection matters.
 func (r Row8[A, B, C, D, E, F, G, H]) MarkChanged() {
-	r.arch.StampChanged(reflect.TypeFor[A](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[B](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[C](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[D](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[E](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[F](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[G](), r.idx, r.tick)
-	r.arch.StampChanged(reflect.TypeFor[H](), r.idx, r.tick)
+	r.arch.StampChangedT[A](r.idx, r.tick)
+	r.arch.StampChangedT[B](r.idx, r.tick)
+	r.arch.StampChangedT[C](r.idx, r.tick)
+	r.arch.StampChangedT[D](r.idx, r.tick)
+	r.arch.StampChangedT[E](r.idx, r.tick)
+	r.arch.StampChangedT[F](r.idx, r.tick)
+	r.arch.StampChangedT[G](r.idx, r.tick)
+	r.arch.StampChangedT[H](r.idx, r.tick)
+}
+
+// MarkChangedT stamps the pass tick only on the row component of type T.
+func (r Row8[A, B, C, D, E, F, G, H]) MarkChangedT[T any]() {
+	r.arch.StampChangedT[T](r.idx, r.tick)
 }
 
 // Query8 selects entities with all specified component types and yields

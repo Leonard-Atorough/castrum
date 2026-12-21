@@ -433,7 +433,7 @@ func TestCollectCameraSnapshot(t *testing.T) {
 		t.Fatal("camera missing")
 	}
 	cameraEntity.SetComponent(s.world, core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}})
-	if err := core.UpdateGlobalTransformSystem()(s.ctx); err != nil {
+	if err := core.NewTransformPropagationSystem()(s.ctx); err != nil {
 		t.Fatal(err)
 	}
 	s.add(sprite.Sprite{Asset: "tex.png"}, testTransform(56, 0))

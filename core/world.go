@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/internal/ecs"
@@ -44,7 +45,7 @@ func NewWorld() *World {
 // NewEntity creates an entity with the given components and returns its
 // handle. Components must be non-nil, non-pointer values that pass
 // validation. Adding a [Transform] also adds a missing [WorldTransform] and
-// [PrevTransform]; the previous transform is initialized from the world
+// [PrevTransform]; the previous transform is initialized from the local
 // transform.
 //
 // NewEntity panics if a component is nil, is a pointer, or fails
@@ -111,16 +112,37 @@ func (w *World) HasEntity(entity Entity) bool {
 	return w.archetypes.HasEntity(entity.id)
 }
 
-// DestroyEntity removes entity and all its components. It panics if entity
-// does not identify a live entity in the world; use [World.TryDestroyEntity]
-// to handle that case, or [Commands.Destroy] to defer destruction to a flush.
+// DestroyEntity removes entity and all its components. It removes entity from
+// its parent's children and detaches its live children, which remain in the
+// world. A detached child's world transform is decomposed into its local
+// [Transform], if it has one. To destroy descendants as well, use
+// [Commands.DestroyTree].
+//
+// DestroyEntity panics if entity is not live or destruction fails. Use
+// [World.TryDestroyEntity] to handle errors, or [Commands.Destroy] to defer
+// destruction until a flush.
 func (w *World) DestroyEntity(entity Entity) {
 	must("World.DestroyEntity", entity, w.TryDestroyEntity(entity))
 }
 
 // TryDestroyEntity is [World.DestroyEntity] with an error return instead of a
-// panic.
+// panic. If destruction fails, hierarchy changes already made are not rolled
+// back.
 func (w *World) TryDestroyEntity(entity Entity) error {
+	if p, ok := entity.Component[Parent](w); ok {
+		if err := removeChild(w, p.Entity, entity); err != nil {
+			return errs.Wrap("core", "World.TryDestroyEntity", err)
+		}
+	}
+	if children, ok := entity.Component[Children](w); ok {
+		for _, child := range slices.Clone(children.Entities) {
+			if w.HasEntity(child) {
+				if err := orphanChild(w, child); err != nil {
+					return errs.Wrap("core", "World.TryDestroyEntity", err)
+				}
+			}
+		}
+	}
 	res := w.archetypes.Destroy(entity.id)
 	return errs.Wrap("core", "World.TryDestroyEntity", res.Error)
 }

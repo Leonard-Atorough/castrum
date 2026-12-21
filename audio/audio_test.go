@@ -91,7 +91,7 @@ func newAudioHarnessWithWorld(t *testing.T, world *core.World) *harness {
 		controller:   controller,
 		ctx:          &core.Context{World: world},
 		system:       NewAudioSystem(controller),
-		globalSystem: core.UpdateGlobalTransformSystem(),
+		globalSystem: core.NewTransformPropagationSystem(),
 	}
 }
 

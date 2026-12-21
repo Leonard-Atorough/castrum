@@ -39,7 +39,7 @@ func newCollisionHarness(t *testing.T) *collisionharness {
 		world:           world,
 		ctx:             ctx,
 		collisionSystem: NewSystem(),
-		globalSystem:    core.UpdateGlobalTransformSystem(),
+		globalSystem:    core.NewTransformPropagationSystem(),
 	}
 }
 
