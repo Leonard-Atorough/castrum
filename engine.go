@@ -79,10 +79,11 @@ func (g *Game) wireEngine(options *Options) error {
 
 	tick, frame := g.schedule.Tick, g.schedule.Frame
 	tick.Prepare.System(core.PrevTransformSystemName, core.UpdatePrevTransformSystem())
+	tick.Resolve.System(render.CameraFollowSystemName, render.CameraFollowSystem)
 	tick.Resolve.System(
 		core.HierarchyPropagationSystemName,
 		core.NewTransformPropagationSystem(),
-	)
+	).After(render.CameraFollowSystemName)
 
 	scheduler := gametime.NewScheduler(g.world)
 	if err := g.world.InsertResource(scheduler); err != nil {
@@ -101,8 +102,6 @@ func (g *Game) wireEngine(options *Options) error {
 		return errs.Wrapf("castrum", "Game.wireEngine", err, "provide collision queries")
 	}
 	tick.Resolve.System(collision.SystemName, collision.NewSystem()).After(core.HierarchyPropagationSystemName)
-	tick.Resolve.System(render.CameraFollowSystemName, render.CameraFollowSystem).
-		After(core.HierarchyPropagationSystemName)
 
 	hub := signal.NewHub()
 	if err := g.world.InsertResource(hub); err != nil {

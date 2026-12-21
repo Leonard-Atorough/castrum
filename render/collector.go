@@ -371,11 +371,11 @@ func (c *Collector) loadTexture(id asset.ID) (asset.TextureData, error) {
 }
 
 func (c *Collector) foldCamera(alpha float64, width, height int) (Camera, bool, error) {
-	entity, cam, _, prev, ok := firstPrimary(c.userCamera, c.engineCamera)
+	entity, cam, _, _, ok := firstPrimary(c.userCamera, c.engineCamera)
 	if !ok {
 		return Camera{}, false, nil
 	}
-	framed, err := resolveFraming(cam, prev, c.frameWorld(entity, alpha), alpha, width, height)
+	framed, err := resolveFraming(cam, c.frameWorld(entity, alpha), width, height)
 	if err != nil {
 		return Camera{}, false, err
 	}

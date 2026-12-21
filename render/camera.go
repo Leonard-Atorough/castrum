@@ -213,7 +213,7 @@ func (c Camera) Translate(transform core.Transform, displacement geom.Vector2, w
 			return geom.Vector2{}, errs.Newf("render", "Camera.Translate", "camera movement: %s must be finite, got %v", value.name, value.value)
 		}
 	}
-	zoom, err := cameraZoom(transform.Scale, transform.Scale, 1)
+	zoom, err := cameraZoom(transform.Scale)
 	if err != nil {
 		return geom.Vector2{}, err
 	}
@@ -320,44 +320,29 @@ func anchorOffset(anchor geom.Vector2, width, height int) geom.Vector2 {
 	}
 }
 
-func cameraZoom(prev, curr geom.Vector2, alpha float64) (float64, error) {
-	if prev.X == 0 {
-		prev.X = 1
+func cameraZoom(scale geom.Vector2) (float64, error) {
+	if scale.X == 0 {
+		scale.X = 1
 	}
-	if prev.Y == 0 {
-		prev.Y = 1
+	if scale.Y == 0 {
+		scale.Y = 1
 	}
-	if curr.X == 0 {
-		curr.X = 1
+	if math.IsInf(scale.X, 0) || math.IsInf(scale.Y, 0) ||
+		math.IsNaN(scale.X) || math.IsNaN(scale.Y) {
+		return 0, errs.Newf("render", "cameraZoom", "camera zoom (Transform.Scale) must be finite, scale %v", scale)
 	}
-	if curr.Y == 0 {
-		curr.Y = 1
+	if scale.X <= 0 || scale.Y <= 0 {
+		return 0, errs.Newf("render", "cameraZoom", "camera zoom (Transform.Scale) must be positive, scale %v", scale)
 	}
-	for _, s := range []struct {
-		when  string
-		scale geom.Vector2
-	}{
-		{"previous", prev},
-		{"current", curr},
-	} {
-		if math.IsInf(s.scale.X, 0) || math.IsInf(s.scale.Y, 0) ||
-			math.IsNaN(s.scale.X) || math.IsNaN(s.scale.Y) {
-			return 0, errs.Newf("render", "cameraZoom", "camera zoom (Transform.Scale) must be finite, %s scale %v", s.when, s.scale)
-		}
-		if s.scale.X <= 0 || s.scale.Y <= 0 {
-			return 0, errs.Newf("render", "cameraZoom", "camera zoom (Transform.Scale) must be positive, %s scale %v", s.when, s.scale)
-		}
-		if s.scale.X != s.scale.Y {
-			return 0, errs.Newf("render", "cameraZoom", "camera zoom (Transform.Scale) must be uniform, %s scale %v", s.when, s.scale)
-		}
+	if scale.X != scale.Y {
+		return 0, errs.Newf("render", "cameraZoom", "camera zoom (Transform.Scale) must be uniform, scale %v", scale)
 	}
-	return prev.Lerp(curr, alpha).X, nil
+	return scale.X, nil
 }
 
-func resolveFraming(cam Camera, prev core.PrevTransform, m geom.Transformation2D, alpha float64, width, height int) (Camera, error) {
+func resolveFraming(cam Camera, m geom.Transformation2D, width, height int) (Camera, error) {
 	position, rotation, scale := m.FromMatrix()
-	_, _, prevScale := geom.Transformation2D(prev).FromMatrix()
-	zoom, err := cameraZoom(prevScale, scale, alpha)
+	zoom, err := cameraZoom(scale)
 	if err != nil {
 		return Camera{}, err
 	}

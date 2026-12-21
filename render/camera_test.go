@@ -314,23 +314,19 @@ func TestSpawnCamera(t *testing.T) {
 func TestCameraZoom(t *testing.T) {
 	// Zero scale components mean 1, so a camera spawned without an explicit
 	// scale renders at zoom 1.
-	if zoom, err := cameraZoom(geom.Vector2{}, geom.Vector2{}, 0.5); err != nil || zoom != 1 {
-		t.Errorf("zero scales: zoom=%v err=%v, want 1 and no error", zoom, err)
-	}
-	// Mid-interpolation lerps toward the current scale.
-	if zoom, err := cameraZoom(geom.Vector2{X: 1, Y: 1}, geom.Vector2{X: 3, Y: 3}, 0.5); err != nil || zoom != 2 {
-		t.Errorf("lerp: zoom=%v err=%v, want 2 and no error", zoom, err)
+	if zoom, err := cameraZoom(geom.Vector2{}); err != nil || zoom != 1 {
+		t.Errorf("zero scale: zoom=%v err=%v, want 1 and no error", zoom, err)
 	}
 	for _, tc := range []struct {
-		name       string
-		prev, curr geom.Vector2
+		name  string
+		scale geom.Vector2
 	}{
-		{"negative zoom", geom.Vector2{X: -1, Y: -1}, geom.Vector2{X: 1, Y: 1}},
-		{"non-uniform zoom", geom.Vector2{X: 1, Y: 1}, geom.Vector2{X: 1, Y: 2}},
-		{"infinite zoom", geom.Vector2{X: math.Inf(1), Y: math.Inf(1)}, geom.Vector2{X: math.Inf(1), Y: math.Inf(1)}},
-		{"nan zoom", geom.Vector2{X: math.NaN(), Y: math.NaN()}, geom.Vector2{X: 1, Y: 1}},
+		{"negative zoom", geom.Vector2{X: -1, Y: -1}},
+		{"non-uniform zoom", geom.Vector2{X: 1, Y: 2}},
+		{"infinite zoom", geom.Vector2{X: math.Inf(1), Y: math.Inf(1)}},
+		{"nan zoom", geom.Vector2{X: math.NaN(), Y: math.NaN()}},
 	} {
-		if _, err := cameraZoom(tc.prev, tc.curr, 0.5); err == nil {
+		if _, err := cameraZoom(tc.scale); err == nil {
 			t.Errorf("%s should fail validation", tc.name)
 		}
 	}
