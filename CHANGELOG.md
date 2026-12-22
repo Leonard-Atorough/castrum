@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use hierarchy in the engine (#381)
 
 ### Fixed
+- **breaking:** Rename TextLayoutSystem to LayoutSystem and update references (#386)
 - Replace remaining error messages with err package formatting (#385)
 - Correct mapping for easeOutCubic to use the proper function (#384)
 - Add support for shear transformation (#378)
