@@ -231,7 +231,7 @@ func TestUnknownAttenuationRejected(t *testing.T) {
 	if got := h.lastSync(entity.ID()).want; !got.Playing || got.Volume != 0.75 {
 		t.Fatalf("registered curve playback = %+v, want attenuation applied", got)
 	}
-	if err := core.TryVoid(func() { entity.Update(h.world, func(p *Player) { p.Settings.Attenuation = "bogus" }) }); err == nil || !strings.Contains(err.Error(), "attenuation") {
+	if err := entity.TryUpdate(h.world, func(p *Player) { p.Settings.Attenuation = "bogus" }); err == nil || !strings.Contains(err.Error(), "attenuation") {
 		t.Fatalf("TryUpdate() = %v, want unknown attenuation error", err)
 	}
 	mustPanic(t, "Update", func() {

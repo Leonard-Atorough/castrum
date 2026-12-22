@@ -379,7 +379,7 @@ func (c *Collector) foldCamera(alpha float64, width, height int) (Camera, bool, 
 	if err != nil {
 		return Camera{}, false, err
 	}
-	if err := core.TryVoid(func() { entity.SetComponent(c.world, framed) }); err != nil {
+	if err := entity.TrySetComponent(c.world, framed); err != nil {
 		return Camera{}, false, err
 	}
 	return framed, true, nil

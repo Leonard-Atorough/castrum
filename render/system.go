@@ -66,7 +66,7 @@ func CameraFollowSystem(ctx *core.Context) error {
 			continue
 		}
 		transform.Position = position
-		if err := core.TryVoid(func() { e.SetComponent(world, *transform) }); err != nil {
+		if err := e.TrySetComponent(world, *transform); err != nil {
 			return errs.Wrapf("render", "CameraFollowSystem", err, "camera follow: entity %d: store transform", e.ID())
 		}
 	}

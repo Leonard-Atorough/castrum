@@ -87,7 +87,7 @@ func (w *World) Resource[T any]() (T, error) {
 func (w *World) MustResource[T any]() T {
 	value, err := w.Resource[T]()
 	if err != nil {
-		panic(Failure{errs.Frame{Package: "core", Call: "World.MustResource", Message: fmt.Sprintf("resource %s", reflect.TypeFor[T]()), Err: err}})
+		panic(fmt.Sprintf("castrum: MustResource[%s]: %v", reflect.TypeFor[T](), err))
 	}
 	return value
 }

@@ -72,18 +72,33 @@ func run() error {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
 	})
 
-	oneShot := spawnBar(g.World(), rowY0, oneShotDuration, false, "")
+	oneShot, err := spawnBar(g.World(), rowY0, oneShotDuration, false, "")
+	if err != nil {
+		return err
+	}
 
 	// Repeating timers carry overshoot into the next interval.
-	pulse := spawnBar(g.World(), rowY0+rowDY, pulseDuration, true, "")
+	pulse, err := spawnBar(g.World(), rowY0+rowDY, pulseDuration, true, "")
+	if err != nil {
+		return err
+	}
 
 	// NewTimer starts timers running, so pause this one before the loop.
-	held := spawnBar(g.World(), rowY0+2*rowDY, heldDuration, false, "")
+	held, err := spawnBar(g.World(), rowY0+2*rowDY, heldDuration, false, "")
+	if err != nil {
+		return err
+	}
 	held.Update(g.World(), func(t *gametime.Timer) { t.Running = false })
 
 	// Group pauses do not change the timers' Running fields.
-	combat := spawnBar(g.World(), rowY0+3*rowDY, combatDuration, true, combatGroup)
-	ui := spawnBar(g.World(), rowY0+4*rowDY, uiDuration, true, uiGroup)
+	combat, err := spawnBar(g.World(), rowY0+3*rowDY, combatDuration, true, combatGroup)
+	if err != nil {
+		return err
+	}
+	ui, err := spawnBar(g.World(), rowY0+4*rowDY, uiDuration, true, uiGroup)
+	if err != nil {
+		return err
+	}
 
 	panel := g.World().MustResource[*debug.Panel]()
 
@@ -160,10 +175,10 @@ func run() error {
 }
 
 // spawnBar creates a timer entity with a bar display.
-func spawnBar(world *core.World, y float64, duration time.Duration, repeating bool, group string) core.Entity {
+func spawnBar(world *core.World, y float64, duration time.Duration, repeating bool, group string) (core.Entity, error) {
 	timer := gametime.NewTimer(duration, repeating)
 	timer.Group = group
-	return world.NewEntity(
+	return world.TryNewEntity(
 		core.Transform{Position: geom.Vector2{X: barWidth / 2, Y: y}},
 		barSprite(runningColor),
 		timer,

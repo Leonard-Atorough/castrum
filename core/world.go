@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 
@@ -47,19 +48,27 @@ func NewWorld() *World {
 // [PrevTransform]; the previous transform is initialized from the local
 // transform.
 //
-// NewEntity panics with a [Failure] if a component is nil, is a pointer, or
-// fails [Validatable] validation, or if entity IDs are exhausted. Use [Try]
-// when components come from runtime data.
+// NewEntity panics if a component is nil, is a pointer, or fails
+// [Validatable] validation, or if entity IDs are exhausted. Use
+// [World.TryNewEntity] when components come from runtime data.
 func (w *World) NewEntity(components ...any) Entity {
+	entity, err := w.TryNewEntity(components...)
+	return must("World.NewEntity", entity, err)
+}
+
+// TryNewEntity is [World.NewEntity] with an error return instead of a panic.
+// It returns the zero entity and the error on failure, creating nothing.
+func (w *World) TryNewEntity(components ...any) (Entity, error) {
 	components = createTransformComponents(components)
+
 	if err := validateComponents(components); err != nil {
-		fail("World.NewEntity", err)
+		return Entity{}, errs.Wrap("core", "World.TryNewEntity", err)
 	}
 	id, err := w.archetypes.Create(componentTypes(components), components)
 	if err != nil {
-		fail("World.NewEntity", err)
+		return Entity{}, errs.Wrap("core", "World.TryNewEntity", err)
 	}
-	return NewEntity(id)
+	return NewEntity(id), nil
 }
 
 // NewEntities creates count entities with the same components and returns
@@ -68,25 +77,34 @@ func (w *World) NewEntity(components ...any) Entity {
 // [World.NewEntity]. Each entity receives a shallow copy of each component;
 // referenced data remains shared.
 //
-// NewEntities panics with a [Failure] if count is not positive or if creation
-// fails as described by [World.NewEntity].
+// NewEntities panics if count is not positive or if creation fails as
+// described by [World.NewEntity]. Use [World.TryNewEntities] to handle errors.
 func (w *World) NewEntities(count int, components ...any) []Entity {
+	entities, err := w.TryNewEntities(count, components...)
+	return must("World.NewEntities", entities, err)
+}
+
+// TryNewEntities is [World.NewEntities] with an error return instead of a
+// panic. If creation fails, it returns an error and no handles, and creates
+// no entities.
+func (w *World) TryNewEntities(count int, components ...any) ([]Entity, error) {
 	if count <= 0 {
-		fail("World.NewEntities", errs.Newf("core", "World.NewEntities", "count must be positive, got %d", count))
+		return nil, errs.Newf("core", "World.TryNewEntities", "count must be positive, got %d", count)
 	}
+
 	components = createTransformComponents(components)
 	if err := validateComponents(components); err != nil {
-		fail("World.NewEntities", err)
+		return nil, errs.Wrap("core", "World.TryNewEntities", err)
 	}
 	ids, err := w.archetypes.CreateBatch(count, componentTypes(components), components)
 	if err != nil {
-		fail("World.NewEntities", err)
+		return nil, errs.Wrap("core", "World.TryNewEntities", err)
 	}
 	entities := make([]Entity, len(ids))
 	for i, id := range ids {
 		entities[i] = NewEntity(id)
 	}
-	return entities
+	return entities, nil
 }
 
 // HasEntity reports whether entity identifies a live entity in the world.
@@ -100,80 +118,64 @@ func (w *World) HasEntity(entity Entity) bool {
 // [Transform], if it has one. To destroy descendants as well, use
 // [Commands.DestroyTree].
 //
-// DestroyEntity panics with a [Failure] if entity is not live or destruction
-// fails, or use [Commands.Destroy] to defer destruction until a flush.
+// DestroyEntity panics if entity is not live or destruction fails. Use
+// [World.TryDestroyEntity] to handle errors, or [Commands.Destroy] to defer
+// destruction until a flush.
 func (w *World) DestroyEntity(entity Entity) {
+	must("World.DestroyEntity", entity, w.TryDestroyEntity(entity))
+}
+
+// TryDestroyEntity is [World.DestroyEntity] with an error return instead of a
+// panic. If destruction fails, hierarchy changes already made are not rolled
+// back.
+func (w *World) TryDestroyEntity(entity Entity) error {
 	if p, ok := entity.Component[Parent](w); ok {
-		removeChild(w, p.Entity, entity)
+		if err := removeChild(w, p.Entity, entity); err != nil {
+			return errs.Wrap("core", "World.TryDestroyEntity", err)
+		}
 	}
 	if children, ok := entity.Component[Children](w); ok {
 		for _, child := range slices.Clone(children.Entities) {
 			if w.HasEntity(child) {
-				orphanChild(w, child)
+				if err := orphanChild(w, child); err != nil {
+					return errs.Wrap("core", "World.TryDestroyEntity", err)
+				}
 			}
 		}
 	}
 	res := w.archetypes.Destroy(entity.id)
-	if res.Error != nil {
-		fail("World.DestroyEntity", res.Error)
-	}
+	return errs.Wrap("core", "World.TryDestroyEntity", res.Error)
 }
 
 // DestroyEntities removes entities in order. It panics at the first entity
 // that does not identify a live entity; entities removed before that remain
-// destroyed, and later entities are unchanged.
+// destroyed, and later entities are unchanged. Use [World.TryDestroyEntities]
+// to return the error instead.
 func (w *World) DestroyEntities(entities []Entity) {
 	for _, entity := range entities {
 		w.DestroyEntity(entity)
 	}
 }
 
-// Try runs fn and returns its result. If fn panics with a [Failure], Try
-// returns that failure as an error. Any other panic is re-panicked: bugs
-// always halt, only engine-declared failures are recoverable.
-//
-// A method that fails inside fn may have partially mutated the world before
-// panicking; Try does not roll back — it is not transactional. Use Try for
-// runtime-data paths such as deserialization, where failure is legitimate and
-// recoverable.
-//
-// Try only catches [Failure] panics raised on the calling goroutine. Panics
-// from other goroutines are not recovered; a worker must report its failures
-// through its own result channel. Invariant violations (for example,
-// structural mutation during query iteration) panic with a bare value, not a
-// Failure, and are always re-panicked.
-func Try[T any](fn func() T) (result T, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			if f, ok := r.(Failure); ok {
-				err = f
-				return
-			}
-			panic(r)
+// TryDestroyEntities is [World.DestroyEntities] with an error return instead
+// of a panic. Entities removed before an error remain destroyed; later entities
+// are unchanged.
+func (w *World) TryDestroyEntities(entities []Entity) error {
+	for _, entity := range entities {
+		if err := w.TryDestroyEntity(entity); err != nil {
+			return errs.Wrap("core", "World.TryDestroyEntities", err)
 		}
-	}()
-	return fn(), nil
+	}
+	return nil
 }
 
-// TryVoid is [Try] for a function with no return value, such as
-// [Entity.Update] or [Entity.AddComponent].
-func TryVoid(fn func()) error {
-	_, err := Try(func() any { fn(); return nil })
-	return err
-}
-
-// must panics with a [Failure] breadcrumb when err is non-nil and returns v
+// must panics with a breadcrumb message when err is non-nil and returns v
 // otherwise.
 func must[T any](call string, v T, err error) T {
 	if err != nil {
-		fail(call, err)
+		panic(fmt.Sprintf("castrum: %s: %v", call, err))
 	}
 	return v
-}
-
-// fail panics with a [Failure] breadcrumb.
-func fail(call string, err error) {
-	panic(Failure{errs.Frame{Package: "core", Call: call, Err: err}})
 }
 
 func createTransformComponents(components []any) []any {

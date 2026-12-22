@@ -112,13 +112,7 @@ func mustPanic(t *testing.T, call string, fn func()) {
 			t.Errorf("%s should panic", call)
 			return
 		}
-		msg, ok := r.(string)
-		if !ok {
-			if fe, isErr := r.(error); isErr {
-				msg, ok = fe.Error(), true
-			}
-		}
-		if !ok || !strings.Contains(msg, call) {
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, call) {
 			t.Errorf("panic = %v, want a message naming %q", r, call)
 		}
 	}()
