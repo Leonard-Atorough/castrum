@@ -60,6 +60,11 @@ or snapshots are needed.
 
 Open pull requests against `main` and use the [pull request template](.github/pull_request_template.md) to give reviewers a summary, relevant checks, and any compatibility notes. Keep the change focused. CI validates PR titles using Conventional Commit types, such as `feat:`, `fix:`, or `docs:`. Mark breaking changes with `!` (for example, `feat!:`) and explain the migration needs. Release notes and versioning are derived from conventional commit history.
 
+To label an experimental change in the changelog, start the title's subject
+with `? `, for example `feat: ? add spatial audio`. It can be combined with
+breaking changes, as in `feat!: ? replace spatial audio`. The marker does not
+affect versioning.
+
 ### AI-assisted contributions
 
 AI tools may assist with code, tests, research, planning, and prose or documentation. Do not use them to create media submitted as part of Castrum, including images, audio, video, or game assets.

@@ -29,18 +29,12 @@ type Children struct {
 // unchanged, so its world pose can change. If noCascade is true,
 // [Commands.DestroyTree] detaches e instead of destroying its subtree.
 //
-// AddParent panics if either entity is not live, the link would form a cycle,
-// or updating the hierarchy fails. Use [Entity.TryAddParent] to handle errors
-// or [Commands.Attach] to defer the operation.
+// AddParent panics with a [Failure] if either entity is not live, the link
+// would form a cycle, or updating the hierarchy fails. Use [TryVoid] to
+// handle errors or [Commands.Attach] to defer the operation.
 func (e Entity) AddParent(w *World, parent Entity, noCascade bool) {
-	must("Entity.AddParent", e, e.TryAddParent(w, parent, noCascade))
-}
-
-// TryAddParent is [Entity.AddParent] with an error return instead of a panic.
-// Hierarchy changes made before an error are not rolled back.
-func (e Entity) TryAddParent(w *World, parent Entity, noCascade bool) error {
 	if !w.HasEntity(e) || !w.HasEntity(parent) || e == parent {
-		return errs.Newf("core", "Entity.TryAddParent", "invalid attach %d -> %d", e.id, parent.id)
+		fail("Entity.AddParent", errs.Newf("core", "Entity.AddParent", "invalid attach %d -> %d", e.id, parent.id))
 	}
 	for p := parent; w.HasEntity(p); {
 		par, ok := p.Component[Parent](w)
@@ -48,14 +42,12 @@ func (e Entity) TryAddParent(w *World, parent Entity, noCascade bool) error {
 			break
 		}
 		if par.Entity == e {
-			return errs.Newf("core", "Entity.TryAddParent", "cycle detected %d -> %d", e.id, parent.id)
+			fail("Entity.AddParent", errs.Newf("core", "Entity.AddParent", "cycle detected %d -> %d", e.id, parent.id))
 		}
 		p = par.Entity
 	}
-	if err := addChild(w, parent, e); err != nil {
-		return errs.Wrap("core", "Entity.TryAddParent", err)
-	}
-	return errs.Wrap("core", "Entity.TryAddParent", e.TryAddComponent(w, Parent{Entity: parent, NoCascade: noCascade}))
+	addChild(w, parent, e)
+	e.AddComponent(w, Parent{Entity: parent, NoCascade: noCascade})
 }
 
 // RemoveParent detaches e from its parent and removes e from the parent's
@@ -63,47 +55,37 @@ func (e Entity) TryAddParent(w *World, parent Entity, noCascade bool) error {
 // can change. An entity without a [Parent], including a non-live entity,
 // is unchanged.
 //
-// RemoveParent panics if updating the hierarchy fails. Use
-// [Entity.TryRemoveParent] to handle errors or [Commands.Detach] to defer
-// the operation.
+// RemoveParent panics with a [Failure] if updating the hierarchy fails. Use
+// [TryVoid] to handle errors or [Commands.Detach] to defer the operation.
 func (e Entity) RemoveParent(w *World) {
-	must("Entity.RemoveParent", e, e.TryRemoveParent(w))
-}
-
-// TryRemoveParent is [Entity.RemoveParent] with an error return instead of a
-// panic. Hierarchy changes made before an error are not rolled back.
-func (e Entity) TryRemoveParent(w *World) error {
 	old, ok := e.Component[Parent](w)
 	if !ok {
-		return nil
+		return
 	}
-	if err := removeChild(w, old.Entity, e); err != nil {
-		return errs.Wrap("core", "Entity.TryRemoveParent", err)
-	}
-	return errs.Wrap("core", "Entity.TryRemoveParent", e.TryRemoveComponent[Parent](w))
+	removeChild(w, old.Entity, e)
+	e.RemoveComponent[Parent](w)
 }
 
-func addChild(w *World, parent, child Entity) error {
+func addChild(w *World, parent, child Entity) {
 	if old, ok := child.Component[Parent](w); ok {
-		if err := removeChild(w, old.Entity, child); err != nil {
-			return err
-		}
+		removeChild(w, old.Entity, child)
 	}
 	if _, ok := parent.Component[Children](w); !ok {
-		return parent.TryAddComponent(w, Children{Entities: []Entity{child}})
+		parent.AddComponent(w, Children{Entities: []Entity{child}})
+		return
 	}
-	return parent.TryUpdate(w, func(c *Children) {
+	parent.Update(w, func(c *Children) {
 		if !slices.Contains(c.Entities, child) {
 			c.Entities = append(c.Entities, child)
 		}
 	})
 }
 
-func removeChild(w *World, parent, child Entity) error {
+func removeChild(w *World, parent, child Entity) {
 	if !parent.HasComponent[Children](w) {
-		return nil
+		return
 	}
-	return parent.TryUpdate(w, func(c *Children) {
+	parent.Update(w, func(c *Children) {
 		if i := slices.Index(c.Entities, child); i >= 0 {
 			c.Entities = slices.Delete(c.Entities, i, i+1)
 		}
@@ -137,7 +119,7 @@ type attachCommand struct {
 }
 
 func (c attachCommand) Apply(w *World) error {
-	return c.child.TryAddParent(w, c.parent, c.noCascade)
+	return TryVoid(func() { c.child.AddParent(w, c.parent, c.noCascade) })
 }
 
 type detachCommand struct {
@@ -145,7 +127,7 @@ type detachCommand struct {
 }
 
 func (c detachCommand) Apply(w *World) error {
-	return c.child.TryRemoveParent(w)
+	return TryVoid(func() { c.child.RemoveParent(w) })
 }
 
 type destroyTreeCommand struct {
@@ -153,21 +135,16 @@ type destroyTreeCommand struct {
 }
 
 func (c destroyTreeCommand) Apply(w *World) error {
-	return w.TryDestroyTree(c.entity)
+	return TryVoid(func() { w.DestroyTree(c.entity) })
 }
 
-// DestroyTree destroys entity and its descendants, panicking on error. See
-// [World.TryDestroyTree].
+// DestroyTree destroys entity and its descendants, panicking with a
+// [Failure] on error. A child whose [Parent.NoCascade] is true is detached
+// instead, with its current world transform baked into its local
+// [Transform]; its subtree is retained.
 func (w *World) DestroyTree(entity Entity) {
-	must("World.DestroyTree", entity, w.TryDestroyTree(entity))
-}
-
-// TryDestroyTree destroys entity and its descendants. A child whose
-// [Parent.NoCascade] is true is detached instead, with its current world
-// transform baked into its local [Transform]; its subtree is retained.
-func (w *World) TryDestroyTree(entity Entity) error {
 	if !w.HasEntity(entity) {
-		return nil
+		return
 	}
 	if children, ok := entity.Component[Children](w); ok {
 		for _, child := range slices.Clone(children.Entities) {
@@ -175,33 +152,28 @@ func (w *World) TryDestroyTree(entity Entity) error {
 				continue
 			}
 			if p, ok := child.Component[Parent](w); ok && p.NoCascade {
-				if err := orphanChild(w, child); err != nil {
-					return err
-				}
-			} else if err := w.TryDestroyTree(child); err != nil {
-				return err
+				orphanChild(w, child)
+			} else {
+				w.DestroyTree(child)
 			}
 		}
 	}
-	return w.TryDestroyEntity(entity)
+	w.DestroyEntity(entity)
 }
 
-func orphanChild(w *World, child Entity) error {
+func orphanChild(w *World, child Entity) {
 	m, ok := WorldMatrix(w, child)
 	if !ok {
-		return child.TryRemoveParent(w)
+		child.RemoveParent(w)
+		return
 	}
 	pos, rot, scale := geom.Transformation2D(m).FromMatrix()
 
 	if child.HasComponent[PrevTransform](w) {
-		if err := child.TryRemoveComponent[PrevTransform](w); err != nil {
-			return err
-		}
+		child.RemoveComponent[PrevTransform](w)
 	}
-	if err := child.TryAddComponent(w, Transform{Position: pos, Rotation: rot, Scale: scale}); err != nil {
-		return err
-	}
-	return child.TryRemoveParent(w)
+	child.AddComponent(w, Transform{Position: pos, Rotation: rot, Scale: scale})
+	child.RemoveParent(w)
 }
 
 // HierarchyPropagationSystemName is the engine's transform propagation system

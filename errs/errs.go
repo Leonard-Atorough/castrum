@@ -26,6 +26,7 @@
 package errs
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -96,10 +97,11 @@ func Wrapf(pkg, call string, err error, format string, args ...any) error {
 }
 
 // Chain returns the consecutive [Frame] values in err, starting with the
-// outermost frame. It stops at the first error that is not a [Frame] and does
-// not unwrap non-frame errors. The underlying error remains available through
-// err for [errors.Is] and [errors.As]; when a frame wraps it, its text appears
-// in the rendered error.
+// outermost frame. It unwraps through non-frame errors (such as a wrapper
+// carrying a Frame) via [errors.Unwrap] and stops at the first error that
+// unwraps to nil. The underlying error remains available through err for
+// [errors.Is] and [errors.As]; when a frame wraps it, its text appears in
+// the rendered error.
 func Chain(err error) []Frame {
 	var out []Frame
 	for err != nil {
@@ -115,7 +117,11 @@ func Chain(err error) []Frame {
 			}
 			return out
 		default:
-			return out
+			next := errors.Unwrap(err)
+			if next == nil || next == err {
+				return out
+			}
+			err = next
 		}
 	}
 	return out
