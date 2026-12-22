@@ -7,9 +7,8 @@ import (
 	"reflect"
 )
 
-// ErrResourceNotRegistered reports that [World.Resource] or
-// [World.MustResource] was called for a type that is not registered.
-// Distinguish it from resolution failures with errors.Is.
+// ErrResourceNotRegistered identifies a request for an unregistered resource.
+// It may also occur in a constructor's error chain; use [errors.Is] to check.
 var ErrResourceNotRegistered = errors.New("resource is not registered")
 
 // ErrResourceProtected reports an attempt to replace a protected resource.
@@ -31,14 +30,15 @@ type resourceEntry[T any] struct {
 }
 
 // Provide registers a resource constructor. The resource is created on its
-// first [World.Resource] request. It returns an error if T is already
-// registered.
+// first [World.Resource] request; a failed constructor is retried on the next
+// request. Provide returns an error if T is already registered.
 func (w *World) Provide[T any](ctor func(*World) (T, error)) error {
 	return w.provide(ctor, false)
 }
 
 // ProvideEager registers a resource constructor for resolution by
-// [World.ResolveEager]. It returns an error if T is already registered.
+// [World.ResolveEager] or the first [World.Resource] request, whichever comes
+// first. It returns an error if T is already registered.
 func (w *World) ProvideEager[T any](ctor func(*World) (T, error)) error {
 	return w.provide(ctor, true)
 }
@@ -62,9 +62,9 @@ func (w *World) provide[T any](ctor func(*World) (T, error), eager bool) error {
 }
 
 // Resource returns the registered resource of type T, resolving it on first
-// access. It returns [ErrResourceNotRegistered] if T is not registered, and
-// the resolution error if the resource's constructor fails.
-// A successful nil interface result is returned as the zero value of T.
+// access. It returns [ErrResourceNotRegistered] if T is not registered, or
+// an error if construction or validation fails. A successful nil interface
+// result is returned as the zero value of T; a typed nil is returned as-is.
 func (w *World) Resource[T any]() (T, error) {
 	typ := reflect.TypeFor[T]()
 
@@ -82,8 +82,8 @@ func (w *World) Resource[T any]() (T, error) {
 }
 
 // MustResource returns the resource of type T, panicking if it is not
-// registered or cannot be resolved. Use it only for resources guaranteed by
-// engine-owned wiring; use [World.Resource] when the resource may be absent.
+// registered or cannot be resolved. A successfully resolved nil is returned.
+// Use [World.Resource] when absence or construction failure needs handling.
 func (w *World) MustResource[T any]() T {
 	value, err := w.Resource[T]()
 	if err != nil {
@@ -92,15 +92,17 @@ func (w *World) MustResource[T any]() T {
 	return value
 }
 
-// InsertResource stores value as the resource of type T, returning an error if a
-// resource of the same type is already registered.
+// InsertResource stores value as the resource of type T. It returns an error
+// if value is a nil interface or nil pointer, fails validation, or T is
+// already registered.
 func (w *World) InsertResource[T any](value T) error {
 	return w.insertResource(value, false)
 }
 
 // InsertProtectedResource stores value as a resource that cannot be replaced.
-// It returns an error if value is nil, fails validation, or T is already
-// registered. Protection does not prevent mutation of the stored value.
+// It returns an error if value is a nil interface or nil pointer, fails
+// validation, or T is already registered. Protection does not prevent
+// mutation of the stored value.
 func (w *World) InsertProtectedResource[T any](value T) error {
 	return w.insertResource(value, true)
 }
@@ -119,8 +121,9 @@ func (w *World) insertResource[T any](value T, protected bool) error {
 
 // ReplaceResource replaces the resource of type T with value, discarding any
 // pending constructor for T. It returns an error if T is not registered, value
-// is nil or fails validation, or T is protected. A protected resource returns
-// [ErrResourceProtected]. On error the world is unchanged.
+// is a nil interface or nil pointer or fails validation, or T is protected or
+// being resolved. A protected resource returns [ErrResourceProtected]. On
+// error the world is unchanged.
 func (w *World) ReplaceResource[T any](value T) error {
 	typ := reflect.TypeFor[T]()
 	if err := validateResource(typ, value); err != nil {

@@ -16,7 +16,8 @@ import (
 //
 // The world stamps writes made through [World.NewEntity],
 // [World.NewEntities], [Entity.AddComponent], [Entity.SetComponent], and
-// [Entity.Update]. Writes that bypass these APIs are not stamped.
+// [Entity.Update]. Other direct writes are not stamped automatically. For
+// query row writes, call the row's MarkChanged or MarkChangedT method.
 type TrackChanges interface {
 	// TrackChanges opts the component type into per-row change tracking.
 	TrackChanges()
