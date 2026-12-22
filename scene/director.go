@@ -98,10 +98,10 @@ func (d *Director) Spawn(ctx *core.Context, owner InstanceID, components ...any)
 	if !inst.live {
 		return core.Entity{}, errs.Newf("scene", "Director.Spawn", "owner instance id %d is not live", owner)
 	}
-	ent, err := ctx.World.TryNewEntity(components...)
-	if err != nil {
-		return core.Entity{}, err
+	if err := core.ValidateComponents(components...); err != nil {
+		return core.Entity{}, errs.Wrap("scene", "Director.Spawn", err)
 	}
+	ent := ctx.World.NewEntity(components...)
 	inst.entities = append(inst.entities, ent)
 	return ent, nil
 }

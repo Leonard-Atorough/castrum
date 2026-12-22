@@ -113,10 +113,6 @@ func TestNewEntitiesCreatesBatch(t *testing.T) {
 func TestNewEntitiesRejectsNonPositiveCount(t *testing.T) {
 	w := NewWorld()
 	for _, count := range []int{0, -1} {
-		entities, err := w.TryNewEntities(count, position{})
-		if err == nil || entities != nil || !strings.Contains(err.Error(), "count must be positive") {
-			t.Errorf("TryNewEntities(%d) = %v, %v; want positive-count error and no entities", count, entities, err)
-		}
 		mustPanic(t, "NewEntities", func() { w.NewEntities(count, position{}) })
 	}
 	entity := w.NewEntity(position{})
@@ -129,9 +125,8 @@ func TestNewEntitiesFailureLeavesNoEntities(t *testing.T) {
 	w := NewWorld()
 	w.NewEntity(position{x: 0})
 
-	entities, err := w.TryNewEntities(2, position{x: 1}, nil)
-	if err == nil || entities != nil {
-		t.Fatalf("invalid batch = %v, %v; want an error and no entities", entities, err)
+	if err := ValidateComponents(position{x: 1}, nil); err == nil {
+		t.Fatal("ValidateComponents accepted a nil component")
 	}
 	if w.HasEntity(NewEntity(2)) || w.HasEntity(NewEntity(3)) {
 		t.Fatal("failed batch must not leave entities behind")
@@ -158,9 +153,6 @@ func TestDestroyEntityTwice(t *testing.T) {
 	w := NewWorld()
 	e := w.NewEntity(position{})
 	w.DestroyEntity(e)
-	if err := w.TryDestroyEntity(e); err == nil {
-		t.Error("destroying an already-destroyed entity should error via TryDestroyEntity")
-	}
 	mustPanic(t, "DestroyEntity", func() { w.DestroyEntity(e) })
 }
 
@@ -183,9 +175,7 @@ func TestDestroyEntitiesStopsAtFirstError(t *testing.T) {
 	e1 := w.NewEntity(position{})
 	e2 := w.NewEntity(position{})
 	w.DestroyEntity(e1)
-	if err := w.TryDestroyEntities([]Entity{e1, e2}); err == nil {
-		t.Error("TryDestroyEntities should fail when any entity fails to destroy")
-	}
+	mustPanic(t, "DestroyEntity", func() { w.DestroyEntities([]Entity{e1, e2}) })
 	if !w.HasEntity(e2) {
 		t.Error("TryDestroyEntities should stop at the first failure, leaving later entities untouched")
 	}
@@ -252,20 +242,14 @@ func TestEntitySetComponentMissing(t *testing.T) {
 	w := NewWorld()
 	e := w.NewEntity(queryPos{X: 1, Y: 1})
 
-	if err := e.TrySetComponent(w, queryVel{X: 2, Y: 2}); err == nil {
-		t.Fatal("TrySetComponent for a type the entity lacks should error")
-	}
 	mustPanic(t, "SetComponent", func() { e.SetComponent(w, queryVel{X: 2, Y: 2}) })
 	ghost := NewEntity(9999)
-	if err := ghost.TrySetComponent(w, queryPos{}); err == nil {
-		t.Fatal("TrySetComponent for a nonexistent entity should error")
-	}
 	mustPanic(t, "SetComponent", func() { ghost.SetComponent(w, queryPos{}) })
 }
 func TestNewEntityNilComponent(t *testing.T) {
 	w := NewWorld()
-	if _, err := w.TryNewEntity(queryPos{X: 1, Y: 1}, nil); err == nil {
-		t.Fatal("TryNewEntity with a nil component should return an error")
+	if err := ValidateComponents(queryPos{X: 1, Y: 1}, nil); err == nil {
+		t.Fatal("ValidateComponents accepted a nil component")
 	}
 	mustPanic(t, "NewEntity", func() { w.NewEntity(queryPos{X: 1, Y: 1}, nil) })
 
@@ -276,8 +260,8 @@ func TestNewEntityNilComponent(t *testing.T) {
 	}
 
 	// NewEntities propagates the error without partial results.
-	if entities, err := w.TryNewEntities(2, queryPos{X: 3, Y: 3}, nil); err == nil || entities != nil {
-		t.Fatal("TryNewEntities with a nil component should return an error and no entities")
+	if err := ValidateComponents(queryPos{X: 3, Y: 3}, nil); err == nil {
+		t.Fatal("ValidateComponents accepted a nil component in a batch")
 	}
 }
 
@@ -286,12 +270,12 @@ func TestWorldCreationRejectsPointerComponents(t *testing.T) {
 	for _, component := range []*queryPos{{X: 1}, nilPointer} {
 		t.Run(fmt.Sprintf("%v", component), func(t *testing.T) {
 			w := NewWorld()
-			if _, err := w.TryNewEntity(component); err == nil || !strings.Contains(err.Error(), "pointer") {
-				t.Fatalf("TryNewEntity error = %v, want pointer error", err)
+			if err := ValidateComponents(component); err == nil || !strings.Contains(err.Error(), "pointer") {
+				t.Fatalf("ValidateComponents error = %v, want pointer error", err)
 			}
 			mustPanic(t, "NewEntity", func() { w.NewEntity(component) })
-			if entities, err := w.TryNewEntities(2, component); err == nil || !strings.Contains(err.Error(), "pointer") || entities != nil {
-				t.Fatalf("TryNewEntities = %v, %v; want pointer error and no entities", entities, err)
+			if err := ValidateComponents(component); err == nil || !strings.Contains(err.Error(), "pointer") {
+				t.Fatalf("ValidateComponents error = %v, want pointer error", err)
 			}
 			entity := w.NewEntity(queryPos{X: 2})
 			if entity.ID() != 1 {

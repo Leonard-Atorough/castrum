@@ -544,7 +544,7 @@ type spawnEnemyCommand struct {
 	at geom.Vector2
 }
 
-func (c spawnEnemyCommand) Apply(w *core.World) error {
+func (c spawnEnemyCommand) Apply(w *core.World) {
 	hull := w.NewEntity(
 		core.Transform{Position: c.at},
 		sprite.Sprite{Asset: AssetEnemy},
@@ -556,7 +556,6 @@ func (c spawnEnemyCommand) Apply(w *core.World) error {
 		sprite.Sprite{Asset: AssetEnemyTurret, Style: sprite.Style{Layer: 1}},
 	)
 	turret.AddParent(w, hull, false)
-	return nil
 }
 
 func spawnEnemy(commands *core.Commands, at geom.Vector2) {

@@ -128,9 +128,7 @@ func (s *system) reconcileContacts(world *core.World) error {
 		s.attachEntities = append(s.attachEntities, e)
 	}
 	for _, entity := range s.attachEntities {
-		if err := entity.TryAddComponent(world, Contacts{}); err != nil {
-			return errs.Wrapf("collision", "system.reconcileContacts", err, "attach contacts to entity %d", entity.ID())
-		}
+		entity.AddComponent(world, Contacts{})
 		delete(s.contacts, entity.ID())
 	}
 
@@ -143,9 +141,7 @@ func (s *system) reconcileContacts(world *core.World) error {
 	}
 	{
 		for _, entity := range s.attachEntities {
-			if err := entity.TryRemoveComponent[Contacts](world); err != nil {
-				return errs.Wrapf("collision", "system.reconcileContacts", err, "detach contacts from entity %d", entity.ID())
-			}
+			entity.RemoveComponent[Contacts](world)
 			delete(s.contacts, entity.ID())
 		}
 	}
@@ -241,9 +237,7 @@ func (s *system) writeContacts(world *core.World, tick uint64) error {
 		if slices.Equal(current, buffers.current) && slices.Equal(previous, buffers.previous) {
 			continue
 		}
-		if err := entity.TrySetComponent(world, Contacts{Current: current, Previous: previous}); err != nil {
-			return errs.Wrapf("collision", "system.writeContacts", err, "write contacts to entity %d", id)
-		}
+		entity.SetComponent(world, Contacts{Current: current, Previous: previous})
 		s.emitEdges(id, current, previous, tick)
 		buffers.spare = buffers.previous
 		buffers.previous, buffers.current = previous, current

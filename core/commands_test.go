@@ -1,7 +1,6 @@
 package core
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -18,9 +17,7 @@ func TestContextCommands(t *testing.T) {
 	if entity.HasComponent[commandTestValue](w) {
 		t.Fatal("command changed the world before Flush")
 	}
-	if err := ctx.Commands.Flush(w); err != nil {
-		t.Fatalf("Flush: %v", err)
-	}
+	ctx.Commands.Flush(w)
 	if got, ok := entity.Component[commandTestValue](w); !ok || got.value != 1 {
 		t.Fatalf("component after Flush = %+v, %t; want {value:1}, true", got, ok)
 	}
@@ -36,9 +33,7 @@ func TestCommandsSpawnTicketResolvesAfterFlush(t *testing.T) {
 	if _, ok := ticket.Entity(); ok {
 		t.Fatal("ticket resolved before Flush")
 	}
-	if err := commands.Flush(w); err != nil {
-		t.Fatalf("Flush: %v", err)
-	}
+	commands.Flush(w)
 	entity, ok := ticket.Entity()
 	if !ok {
 		t.Fatal("ticket did not resolve after Flush")
@@ -54,9 +49,7 @@ func TestCommandsSpawnTicketStaysUnresolvedOnFailure(t *testing.T) {
 	var component *commandTestValue
 	ticket := commands.Spawn(component)
 
-	if err := commands.Flush(w); err == nil {
-		t.Fatal("Flush accepted a pointer component")
-	}
+	commands.Flush(w)
 	if _, ok := ticket.Entity(); ok {
 		t.Fatal("ticket resolved after its spawn failed")
 	}
@@ -67,9 +60,7 @@ func TestCommandsFlushesInOrder(t *testing.T) {
 	entity := w.NewEntity(commandTestValue{value: 0})
 
 	var commands Commands
-	if err := commands.Flush(w); err != nil {
-		t.Fatalf("Flush empty commands: %v", err)
-	}
+	commands.Flush(w)
 	commands.Add(entity, commandTestValue{value: 1})
 	commands.Remove[commandTestValue](entity)
 	commands.Add(entity, commandTestValue{value: 2})
@@ -77,9 +68,7 @@ func TestCommandsFlushesInOrder(t *testing.T) {
 	if got, ok := entity.Component[commandTestValue](w); !ok || got.value != 0 {
 		t.Fatalf("component before Flush = %+v, %t; want {value:0}, true", got, ok)
 	}
-	if err := commands.Flush(w); err != nil {
-		t.Fatalf("Flush: %v", err)
-	}
+	commands.Flush(w)
 	if got, ok := entity.Component[commandTestValue](w); !ok || got.value != 2 {
 		t.Fatalf("component after Flush = %+v, %t; want {value:2}, true", got, ok)
 	}
@@ -88,46 +77,37 @@ func TestCommandsFlushesInOrder(t *testing.T) {
 	if !w.HasEntity(entity) {
 		t.Fatal("Destroy changed the world before Flush")
 	}
-	if err := commands.Flush(w); err != nil {
-		t.Fatalf("Flush destroy: %v", err)
-	}
+	commands.Flush(w)
 	if w.HasEntity(entity) {
 		t.Fatal("entity still exists after Flush")
 	}
 }
 
-func TestCommandsFlushStopsAtFirstErrorAndDiscardsRemainder(t *testing.T) {
+func TestCommandsFlushSkipsFailedCommandAndContinues(t *testing.T) {
 	w := NewWorld()
 	first := w.NewEntity()
 	last := w.NewEntity()
 
 	var commands Commands
 	commands.Destroy(first)
-	commands.Destroy(NewEntity(999))
+	commands.Destroy(NewEntity(999)) // fails: not live; logged and skipped
 	commands.Add(last, commandTestValue{value: 1})
 
-	err := commands.Flush(w)
-	if err == nil || !strings.Contains(err.Error(), "command 1") {
-		t.Fatalf("Flush error = %v, want failure at command 1", err)
-	}
+	commands.Flush(w)
 	if w.HasEntity(first) {
 		t.Fatal("operation before the failure was not applied")
 	}
-	if last.HasComponent[commandTestValue](w) {
-		t.Fatal("operation after the failure was applied")
+	if got, ok := last.Component[commandTestValue](w); !ok || got.value != 1 {
+		t.Fatal("operation after the failure was skipped")
 	}
 
-	if err := commands.Flush(w); err != nil {
-		t.Fatalf("Flush after failed batch: %v", err)
-	}
-	if last.HasComponent[commandTestValue](w) {
-		t.Fatal("operation after the failure remained queued")
+	commands.Flush(w)
+	if w.HasEntity(first) || !last.HasComponent[commandTestValue](w) {
+		t.Fatal("a failed command must not remain queued")
 	}
 
 	commands.Add(last, commandTestValue{value: 2})
-	if err := commands.Flush(w); err != nil {
-		t.Fatalf("Flush reused commands: %v", err)
-	}
+	commands.Flush(w)
 	if got, ok := last.Component[commandTestValue](w); !ok || got.value != 2 {
 		t.Fatalf("component after reusing commands = %+v, %t; want {value:2}, true", got, ok)
 	}

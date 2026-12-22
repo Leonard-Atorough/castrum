@@ -86,7 +86,7 @@ func TestTimerValidate(t *testing.T) {
 func TestTimerValidationAtSpawn(t *testing.T) {
 	world := core.NewWorld()
 
-	if _, err := world.TryNewEntity(NewTimer(0, false)); err == nil ||
+	if err := core.ValidateComponents(NewTimer(0, false)); err == nil ||
 		!strings.Contains(err.Error(), "Timer") {
 		t.Errorf("zero duration at spawn = %v, want an error naming Timer", err)
 	}

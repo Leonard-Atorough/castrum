@@ -41,8 +41,12 @@ func newGame() (*castrum.Game, error) {
 	})
 
 	spawn := func(component any, position geom.Vector2) error {
-		_, err := g.World().TryNewEntity(component, core.Transform{Position: position})
-		return err
+		components := []any{component, core.Transform{Position: position}}
+		if err := core.ValidateComponents(components...); err != nil {
+			return err
+		}
+		g.World().NewEntity(components...)
+		return nil
 	}
 
 	if err := spawn(text.Text{
