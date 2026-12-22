@@ -4,10 +4,11 @@
 // provides its world to each [SystemFunc] through a [Context]; [NewWorld]
 // also creates a standalone world. Create entities with [World.NewEntity]
 // and use their [Entity] handles to read or update individual components.
-// Direct operations panic on invalid input or invalid entity state; use their
-// Try variants, such as [World.TryNewEntity], when failures need handling.
-// A system can return an error to stop the schedule; the scheduler does not
-// convert panics into errors.
+// Direct operations panic on invalid input or invalid entity state; when
+// components come from runtime data, validate them with [ValidateComponents]
+// or [ValidateComponent] first and return the error instead. A system can
+// return an error to stop the schedule; the scheduler does not convert panics
+// into errors.
 //
 // Typed queries, created with functions such as [NewQuery2], select entities
 // by their component types. Execute a query to iterate over entities and rows

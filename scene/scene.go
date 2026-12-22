@@ -133,21 +133,21 @@ func enter(world *core.World, loader *asset.Loader, inst *instance, tree Node) e
 }
 
 func spawnTree(world *core.World, entities []core.Entity, parent core.Entity, path string, n Node) ([]core.Entity, error) {
-	entity, err := world.TryNewEntity(n.Components...)
-	if err != nil {
+	if err := core.ValidateComponents(n.Components...); err != nil {
 		return entities, errs.Wrapf("scene", "spawnTree", err, "spawn node %q", join(path, n.Key))
 	}
+	entity := world.NewEntity(n.Components...)
 	entities = append(entities, entity)
 	nodePath := join(path, n.Key)
 	if parent != (core.Entity{}) {
-		if err := entity.TryAddParent(world, parent, false); err != nil {
-			return entities, errs.Wrapf("scene", "spawnTree", err, "attach node %q", nodePath)
-		}
+		entity.AddParent(world, parent, false)
 	}
 	for _, c := range n.Children {
-		if entities, err = spawnTree(world, entities, entity, nodePath, c); err != nil {
-			return entities, err
+		children, err := spawnTree(world, entities, entity, nodePath, c)
+		if err != nil {
+			return children, err
 		}
+		entities = children
 	}
 	return entities, nil
 }
@@ -174,8 +174,8 @@ func destroy(world *core.World, entities []core.Entity) error {
 		roots = append(roots, ent)
 	}
 	for _, root := range roots {
-		if err := world.TryDestroyTree(root); err != nil {
-			errList = append(errList, errs.Wrapf("scene", "destroy", err, "destroy entity %d", root.ID()))
+		if world.HasEntity(root) {
+			world.DestroyTree(root)
 		}
 	}
 	return errors.Join(errList...)

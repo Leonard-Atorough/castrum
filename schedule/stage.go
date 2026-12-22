@@ -94,10 +94,7 @@ func (s *Stage) Run(ctx *core.Context) error {
 			}
 		}
 		for i := range batches {
-			batch := &batches[i]
-			if err := batch.commands.Flush(ctx.World); err != nil {
-				return errs.Wrapf("schedule", "Stage.Run", err, "%s system %q", stageNames[s.id], batch.label)
-			}
+			batches[i].commands.Flush(ctx.World)
 		}
 		clear(batches)
 	}

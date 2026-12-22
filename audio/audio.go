@@ -306,5 +306,8 @@ func oneShot(world *core.World, src Source, s Settings, pos geom.Vector2) (core.
 	if err != nil {
 		return core.Entity{}, err
 	}
-	return world.TryNewEntity(player, core.Transform{Position: pos}, oneshot{})
+	if err := core.ValidateComponents(player, core.Transform{Position: pos}, oneshot{}); err != nil {
+		return core.Entity{}, err
+	}
+	return world.NewEntity(player, core.Transform{Position: pos}, oneshot{}), nil
 }

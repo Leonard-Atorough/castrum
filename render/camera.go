@@ -58,10 +58,11 @@ func NewCamera(w *core.World, cam Camera, position geom.Vector2, zoom float64) (
 	if zoom == 0 {
 		zoom = 1
 	}
-	return w.TryNewEntity(
-		cam,
-		core.Transform{Position: position, Scale: geom.Vector2{X: zoom, Y: zoom}},
-	)
+	components := []any{cam, core.Transform{Position: position, Scale: geom.Vector2{X: zoom, Y: zoom}}}
+	if err := core.ValidateComponents(components...); err != nil {
+		return core.Entity{}, err
+	}
+	return w.NewEntity(components...), nil
 }
 
 func (c *Camera) fold(position geom.Vector2, zoom, rotation float64, width, height int) {
@@ -272,11 +273,15 @@ type engineCamera struct{}
 // origin with zoom 1. [Collector] uses it when no user-spawned primary camera
 // is available.
 func SpawnEngineCamera(w *core.World) (core.Entity, error) {
-	return w.TryNewEntity(
+	components := []any{
 		Camera{Primary: true},
 		core.Transform{Position: geom.Vector2{}, Scale: geom.Vector2{X: 1, Y: 1}},
 		engineCamera{},
-	)
+	}
+	if err := core.ValidateComponents(components...); err != nil {
+		return core.Entity{}, err
+	}
+	return w.NewEntity(components...), nil
 }
 
 // PrimaryCamera returns the world's primary camera entity, preferring user

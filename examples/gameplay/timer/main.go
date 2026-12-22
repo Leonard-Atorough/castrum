@@ -178,11 +178,15 @@ func run() error {
 func spawnBar(world *core.World, y float64, duration time.Duration, repeating bool, group string) (core.Entity, error) {
 	timer := gametime.NewTimer(duration, repeating)
 	timer.Group = group
-	return world.TryNewEntity(
+	components := []any{
 		core.Transform{Position: geom.Vector2{X: barWidth / 2, Y: y}},
 		barSprite(runningColor),
 		timer,
-	)
+	}
+	if err := core.ValidateComponents(components...); err != nil {
+		return core.Entity{}, err
+	}
+	return world.NewEntity(components...), nil
 }
 
 func barSprite(fill *color.RGBA) primitive.Rectangle {

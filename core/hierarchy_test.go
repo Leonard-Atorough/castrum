@@ -41,9 +41,7 @@ func TestAttachRejectsCycle(t *testing.T) {
 	a := mustQueryEntity(t, w, Transform{})
 	b := mustQueryEntity(t, w, Transform{})
 	a.AddParent(w, b, false)
-	if err := b.TryAddParent(w, a, false); err == nil {
-		t.Fatal("cyclic attach should error")
-	}
+	mustPanic(t, "AddParent", func() { b.AddParent(w, a, false) })
 }
 
 func TestPropagationComposesHierarchy(t *testing.T) {
@@ -92,9 +90,7 @@ func TestDestroyTreeCascadesUnlessNoCascade(t *testing.T) {
 
 	var cmds Commands
 	cmds.DestroyTree(parent)
-	if err := cmds.Flush(w); err != nil {
-		t.Fatalf("flush: %v", err)
-	}
+	cmds.Flush(w)
 
 	if w.HasEntity(parent) || w.HasEntity(cascaded) {
 		t.Fatal("cascaded entities should be destroyed")
