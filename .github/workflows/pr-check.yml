@@ -30,6 +30,7 @@ jobs:
             chore
             ci
             build
+            revert
           requireScope: false
 
   lint:
