@@ -78,7 +78,7 @@ func (s *collectorScene) collect(alpha float64) (Frame, Camera) {
 
 func (s *collectorScene) layoutText() {
 	s.t.Helper()
-	if err := text.TextLayoutSystem(s.ctx); err != nil {
+	if err := text.LayoutSystem(s.ctx); err != nil {
 		s.t.Fatal(err)
 	}
 }

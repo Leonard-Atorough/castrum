@@ -12,7 +12,7 @@ import (
 )
 
 // ComputedText holds a text block's local pixel bounds and its lines in reading
-// order. On an entity it is maintained by [TextLayoutSystem]; edit [Text]
+// order. On an entity it is maintained by [LayoutSystem]; edit [Text]
 // rather than the computed lines.
 type ComputedText struct {
 	// Bounds of the text block relative to the [AnchorX] and [AnchorY] anchors.
