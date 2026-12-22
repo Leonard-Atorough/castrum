@@ -152,14 +152,14 @@ func TestColliderCanCollideWith(t *testing.T) {
 func TestColliderValidationAtSpawn(t *testing.T) {
 	w := core.NewWorld()
 
-	if _, err := w.TryNewEntity(Collider{shape: circleShape(geom.Circle{Radius: -8})}); err == nil ||
+	if _, err := core.Try(func() core.Entity { return w.NewEntity(Collider{shape: circleShape(geom.Circle{Radius: -8})}) }); err == nil ||
 		!strings.Contains(err.Error(), "Collider") {
 		t.Errorf("negative radius at spawn = %v, want an error naming Collider", err)
 	}
 	mustPanic(t, "World.NewEntity", func() {
 		w.NewEntity(Collider{shape: circleShape(geom.Circle{Radius: -8})})
 	})
-	if _, err := w.TryNewEntity(Collider{}); err == nil {
+	if _, err := core.Try(func() core.Entity { return w.NewEntity(Collider{}) }); err == nil {
 		t.Error("nil shape at spawn should error")
 	}
 	mustPanic(t, "World.NewEntity", func() {

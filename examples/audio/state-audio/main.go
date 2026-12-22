@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Leonard-Atorough/castrum"
-	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/audio"
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/debug"
@@ -66,7 +65,8 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		if err := mixer.Fade(musicBus, 1, duckOver); err != nil {
 			return err
 		}
-		return swapSource(ctx.World, musicEntity, audioassets.Stage1)
+		musicEntity.Update(ctx.World, func(p *audio.Player) { p.SetSource(audio.Track(audioassets.Stage1)) })
+		return nil
 	})
 	machine.OnEnter(combat, func(ctx *core.Context) error {
 		if _, err := audio.OneShot(ctx.World, audio.Track(audioassets.Hit00), audio.Settings{
@@ -78,7 +78,8 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		if err := mixer.Fade(musicBus, combatDuck, duckOver); err != nil {
 			return err
 		}
-		return swapSource(ctx.World, musicEntity, audioassets.BossFight)
+		musicEntity.Update(ctx.World, func(p *audio.Player) { p.SetSource(audio.Track(audioassets.BossFight)) })
+		return nil
 	})
 
 	panel := g.World().MustResource[*debug.Panel]()
@@ -112,12 +113,4 @@ func readout(machine *state.Machine[mode], music core.Entity) core.SystemFunc {
 		panel.Status("music", "music: "+string(p.Current()))
 		return nil
 	}
-}
-
-func swapSource(world *core.World, music core.Entity, track asset.ID) error {
-	return music.TryUpdate(world, func(p *audio.Player) {
-		if p.Current() != track {
-			p.SetSource(audio.Track(track))
-		}
-	})
 }

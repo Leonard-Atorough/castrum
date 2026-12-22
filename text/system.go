@@ -70,12 +70,12 @@ func LayoutSystem(ctx *core.Context) error {
 		if invalidated && item.computed.inputs.Font != "" {
 			continue
 		}
-		if err := item.entity.TryAddComponent(world, item.computed); err != nil {
+		if err := core.TryVoid(func() { item.entity.AddComponent(world, item.computed) }); err != nil {
 			errList = append(errList, errs.Wrapf("text", "TextLayoutSystem", err, "layout: entity %d: store computed text", item.entity.ID()))
 		}
 	}
 	for _, entity := range orphans {
-		if err := entity.TryRemoveComponent[ComputedText](world); err != nil {
+		if err := core.TryVoid(func() { entity.RemoveComponent[ComputedText](world) }); err != nil {
 			errList = append(errList, errs.Wrapf("text", "TextLayoutSystem", err, "layout: entity %d: remove computed text", entity.ID()))
 		}
 	}

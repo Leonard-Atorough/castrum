@@ -40,31 +40,22 @@ func newGame() (*castrum.Game, error) {
 		t.Position = geom.Vector2{X: screenW / 2, Y: screenH / 2}
 	})
 
-	spawn := func(component any, position geom.Vector2) error {
-		_, err := g.World().TryNewEntity(component, core.Transform{Position: position})
-		return err
-	}
-
-	if err := spawn(text.Text{
+	g.World().NewEntity(text.Text{
 		Content: "Primitive blend modes",
 		Size:    40,
 		Style: visual.Style{
 			Color: &color.RGBA{R: 235, G: 240, B: 255, A: 255},
 			Layer: 3,
 		},
-	}, geom.Vector2{X: screenW / 2, Y: 55}); err != nil {
-		return nil, err
-	}
-	if err := spawn(text.Text{
+	}, core.Transform{Position: geom.Vector2{X: screenW / 2, Y: 55}})
+	g.World().NewEntity(text.Text{
 		Content: "Same charcoal background and translucent ellipses; only the blend mode changes.",
 		Size:    20,
 		Style: visual.Style{
 			Color: &color.RGBA{R: 175, G: 185, B: 205, A: 255},
 			Layer: 3,
 		},
-	}, geom.Vector2{X: screenW / 2, Y: 110}); err != nil {
-		return nil, err
-	}
+	}, core.Transform{Position: geom.Vector2{X: screenW / 2, Y: 110}})
 
 	examples := []blendExample{
 		{name: "Normal", blend: visual.BlendNormal},
@@ -74,25 +65,21 @@ func newGame() (*castrum.Game, error) {
 	centers := []float64{220, 640, 1060}
 	for i, example := range examples {
 		x := centers[i]
-		if err := spawn(text.Text{
+		g.World().NewEntity(text.Text{
 			Content: example.name,
 			Size:    28,
 			Style: visual.Style{
 				Color: &color.RGBA{R: 240, G: 240, B: 245, A: 255},
 				Layer: 3,
 			},
-		}, geom.Vector2{X: x, Y: 165}); err != nil {
-			return nil, err
-		}
-		if err := spawn(primitive.Rectangle{
+		}, core.Transform{Position: geom.Vector2{X: x, Y: 165}})
+		g.World().NewEntity(primitive.Rectangle{
 			Size: geom.Vector2{X: 350, Y: 420},
 			Style: visual.Style{
 				Color: &color.RGBA{R: 34, G: 38, B: 52, A: 255},
 				Layer: 0,
 			},
-		}, geom.Vector2{X: x, Y: panelY}); err != nil {
-			return nil, err
-		}
+		}, core.Transform{Position: geom.Vector2{X: x, Y: panelY}})
 		for _, oval := range []struct {
 			offset float64
 			color  *color.RGBA
@@ -101,7 +88,7 @@ func newGame() (*castrum.Game, error) {
 			{offset: -58, color: &color.RGBA{R: 190, G: 38, B: 12, A: 190}, order: -1},
 			{offset: 58, color: &color.RGBA{R: 12, G: 82, B: 190, A: 190}, order: 1},
 		} {
-			if err := spawn(primitive.Ellipse{
+			g.World().NewEntity(primitive.Ellipse{
 				Radii: geom.Vector2{X: 112, Y: 118},
 				Style: visual.Style{
 					Color:     oval.color,
@@ -109,9 +96,7 @@ func newGame() (*castrum.Game, error) {
 					SortOrder: oval.order,
 					Blend:     example.blend,
 				},
-			}, geom.Vector2{X: x + oval.offset, Y: panelY}); err != nil {
-				return nil, err
-			}
+			}, core.Transform{Position: geom.Vector2{X: x + oval.offset, Y: panelY}})
 		}
 	}
 

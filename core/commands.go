@@ -14,7 +14,7 @@ type destroyCommand struct {
 }
 
 func (c destroyCommand) Apply(w *World) error {
-	return w.TryDestroyEntity(c.entity)
+	return TryVoid(func() { w.DestroyEntity(c.entity) })
 }
 
 type addCommand[T any] struct {
@@ -23,7 +23,7 @@ type addCommand[T any] struct {
 }
 
 func (c addCommand[T]) Apply(w *World) error {
-	return c.entity.TryAddComponent(w, c.value)
+	return TryVoid(func() { c.entity.AddComponent(w, c.value) })
 }
 
 type removeCommand[T any] struct {
@@ -31,7 +31,7 @@ type removeCommand[T any] struct {
 }
 
 func (c removeCommand[T]) Apply(w *World) error {
-	return c.entity.TryRemoveComponent[T](w)
+	return TryVoid(func() { c.entity.RemoveComponent[T](w) })
 }
 
 type spawnResult struct {
@@ -45,7 +45,7 @@ type spawnCommand struct {
 }
 
 func (c spawnCommand) Apply(w *World) error {
-	entity, err := w.TryNewEntity(c.components...)
+	entity, err := Try(func() Entity { return w.NewEntity(c.components...) })
 	if err != nil {
 		return err
 	}
@@ -83,8 +83,8 @@ func (t SpawnTicket) Entity() (Entity, bool) {
 	return t.result.entity, true
 }
 
-// Add queues [Entity.TryAddComponent] for entity. Component validation and
-// other errors are returned by [Commands.Flush].
+// Add queues [Entity.AddComponent] for entity. A command that fails during
+// [Commands.Flush] is logged and skipped.
 func (c *Commands) Add[T any](entity Entity, value T) {
 	c.pending = append(c.pending, addCommand[T]{entity: entity, value: value})
 }
@@ -92,8 +92,8 @@ func (c *Commands) Add[T any](entity Entity, value T) {
 // Spawn queues creating an entity with components and returns a ticket for it.
 // Spawn copies the variadic components slice but does not deep-copy its values.
 // The ticket resolves after its command succeeds during [Commands.Flush].
-// Components must satisfy [World.TryNewEntity]'s requirements; validation and
-// creation errors are returned by [Commands.Flush].
+// Components must satisfy [World.NewEntity]'s requirements; a spawn that fails
+// during Flush is logged, skipped, and leaves the ticket unresolved.
 func (c *Commands) Spawn(components ...any) SpawnTicket {
 	result := &spawnResult{}
 	copied := append([]any(nil), components...)
@@ -101,14 +101,14 @@ func (c *Commands) Spawn(components ...any) SpawnTicket {
 	return SpawnTicket{result: result}
 }
 
-// Remove queues [Entity.TryRemoveComponent] for entity. Errors are returned
-// by [Commands.Flush].
+// Remove queues [Entity.RemoveComponent] for entity. A command that fails
+// during [Commands.Flush] is logged and skipped.
 func (c *Commands) Remove[T any](entity Entity) {
 	c.pending = append(c.pending, removeCommand[T]{entity: entity})
 }
 
-// Destroy queues [World.TryDestroyEntity] for entity. Errors are returned by
-// [Commands.Flush].
+// Destroy queues [World.DestroyEntity] for entity. A command that fails
+// during [Commands.Flush] is logged and skipped.
 func (c *Commands) Destroy(entity Entity) {
 	c.pending = append(c.pending, destroyCommand{entity: entity})
 }

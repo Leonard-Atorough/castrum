@@ -98,7 +98,7 @@ func (d *Director) Spawn(ctx *core.Context, owner InstanceID, components ...any)
 	if !inst.live {
 		return core.Entity{}, errs.Newf("scene", "Director.Spawn", "owner instance id %d is not live", owner)
 	}
-	ent, err := ctx.World.TryNewEntity(components...)
+	ent, err := core.Try(func() core.Entity { return ctx.World.NewEntity(components...) })
 	if err != nil {
 		return core.Entity{}, err
 	}
