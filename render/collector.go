@@ -82,7 +82,7 @@ func NewCollector(world *core.World) *Collector {
 // call that returns an error. Colors and the camera are snapshots.
 //
 // Text is included only when it has a [text.ComputedText] layout. Run
-// [text.TextLayoutSystem] after text edits and before collection. Collected
+// [text.LayoutSystem] after text edits and before collection. Collected
 // text lines are copies of the layout. A missing primary camera returns an
 // empty frame and an unframed camera. Asset loading requires a loader only
 // when the frame needs an asset.

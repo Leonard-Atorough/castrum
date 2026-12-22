@@ -9,7 +9,9 @@ import (
 	"github.com/Leonard-Atorough/castrum/errs"
 )
 
-// TextLayoutSystem maintains [ComputedText] for entities with [Text] and
+const LayoutSystemName = "engine.text-layout"
+
+// LayoutSystem maintains [ComputedText] for entities with [Text] and
 // removes it when Text is removed. It requires an *[asset.Loader] resource.
 // Valid text with no content has empty bounds and no lines.
 // The engine registers it in Frame.Present under "engine.text-layout".
@@ -18,7 +20,7 @@ import (
 // If loading a font fails, the system logs a warning, leaves the entity
 // without usable layout, and retries on the next pass. Invalid text instead
 // contributes to the returned error; other entities are still processed.
-func TextLayoutSystem(ctx *core.Context) error {
+func LayoutSystem(ctx *core.Context) error {
 	world := ctx.World
 	loader, err := world.Resource[*asset.Loader]()
 	if err != nil {
