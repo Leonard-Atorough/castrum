@@ -160,7 +160,7 @@ func BenchmarkCollectMixed(b *testing.B) {
 		}
 	}
 	ctx := drawCtx(world)
-	if err := text.TextLayoutSystem(ctx); err != nil {
+	if err := text.LayoutSystem(ctx); err != nil {
 		b.Fatal(err)
 	}
 	frame, _, err := collector.Collect(ctx, 0.5)
