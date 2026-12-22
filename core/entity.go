@@ -33,8 +33,8 @@ func (e Entity) ID() EntityID {
 	return e.id
 }
 
-// Component returns the entity's component of type T. It reports false if the
-// entity does not exist or does not have T.
+// Component returns a shallow copy of the entity's component of type T.
+// It reports false if the entity does not exist or does not have T.
 func (e Entity) Component[T any](w *World) (T, bool) {
 	return w.archetypes.ComponentAs[T](e.id)
 }
@@ -68,8 +68,6 @@ func (e Entity) HasComponent[T any](w *World) bool {
 // pointer type, or value fails validation; validate runtime data with
 // [ValidateComponent] first. A validation failure leaves the stored component
 // unchanged.
-//
-// The write is allocation-free: the value lands in the typed column directly.
 func (e Entity) SetComponent[T any](w *World, value T) {
 	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
 		fail("Entity.SetComponent", errs.Newf("core", "Entity.SetComponent", "component %v is a pointer", reflect.TypeFor[T]()))
@@ -81,12 +79,12 @@ func (e Entity) SetComponent[T any](w *World, value T) {
 
 // Update applies fn to the entity's stored component of type T in place, then
 // validates and stamps it. It panics if the entity or component does not exist,
-// or if the component fn leaves behind fails validation. A validation failure
-// restores the previous value.
+// T is a pointer type, or the component fn leaves behind fails validation. A
+// validation failure restores the previous value, but not referenced data.
 //
 // fn mutates the component directly: the pointer is valid only for fn's
 // duration and must not be retained, like a typed query row; a panicking fn
-// leaves its mutations behind. The write is allocation-free.
+// leaves its mutations behind.
 func (e Entity) Update[T any](w *World, fn func(*T)) {
 	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
 		fail("Entity.Update", errs.Newf("core", "Entity.Update", "component %v is a pointer", reflect.TypeFor[T]()))

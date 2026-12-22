@@ -26,7 +26,8 @@ func (r Row1[A]) MarkChanged() {
 	r.arch.StampChangedT[A](r.idx, r.tick)
 }
 
-// MarkChangedT stamps the pass tick only on the row component of type T.
+// MarkChangedT stamps the pass tick on this entity's component of type T,
+// if it is present and tracked.
 func (r Row1[A]) MarkChangedT[T any]() {
 	r.arch.StampChangedT[T](r.idx, r.tick)
 }
@@ -89,7 +90,8 @@ func (q *Query1[A]) Where(fn func(ent Entity, a *A) bool) *Query1[A] {
 	return q
 }
 
-// Rewind resets the query to its initial state, clearing any cached watermarks.
+// Rewind restores the change-filter state from before the most recent
+// completed pass. Call it once to retry that pass; it does not undo world changes.
 func (q *Query1[A]) Rewind() {
 	q.base.rewind()
 }
@@ -173,7 +175,8 @@ func (r Row2[A, B]) MarkChanged() {
 	r.arch.StampChangedT[B](r.idx, r.tick)
 }
 
-// MarkChangedT stamps the pass tick only on the row component of type T.
+// MarkChangedT stamps the pass tick on this entity's component of type T,
+// if it is present and tracked.
 func (r Row2[A, B]) MarkChangedT[T any]() {
 	r.arch.StampChangedT[T](r.idx, r.tick)
 }
@@ -236,7 +239,8 @@ func (q *Query2[A, B]) Where(fn func(ent Entity, a *A, b *B) bool) *Query2[A, B]
 	return q
 }
 
-// Rewind resets the query to its initial state, clearing any cached watermarks.
+// Rewind restores the change-filter state from before the most recent
+// completed pass. Call it once to retry that pass; it does not undo world changes.
 func (q *Query2[A, B]) Rewind() {
 	q.base.rewind()
 }
@@ -326,7 +330,8 @@ func (r Row3[A, B, C]) MarkChanged() {
 	r.arch.StampChangedT[C](r.idx, r.tick)
 }
 
-// MarkChangedT stamps the pass tick only on the row component of type T.
+// MarkChangedT stamps the pass tick on this entity's component of type T,
+// if it is present and tracked.
 func (r Row3[A, B, C]) MarkChangedT[T any]() {
 	r.arch.StampChangedT[T](r.idx, r.tick)
 }
@@ -389,7 +394,8 @@ func (q *Query3[A, B, C]) Where(fn func(ent Entity, a *A, b *B, c *C) bool) *Que
 	return q
 }
 
-// Rewind resets the query to its initial state, clearing any cached watermarks.
+// Rewind restores the change-filter state from before the most recent
+// completed pass. Call it once to retry that pass; it does not undo world changes.
 func (q *Query3[A, B, C]) Rewind() {
 	q.base.rewind()
 }
@@ -485,7 +491,8 @@ func (r Row4[A, B, C, D]) MarkChanged() {
 	r.arch.StampChangedT[D](r.idx, r.tick)
 }
 
-// MarkChangedT stamps the pass tick only on the row component of type T.
+// MarkChangedT stamps the pass tick on this entity's component of type T,
+// if it is present and tracked.
 func (r Row4[A, B, C, D]) MarkChangedT[T any]() {
 	r.arch.StampChangedT[T](r.idx, r.tick)
 }
@@ -548,7 +555,8 @@ func (q *Query4[A, B, C, D]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D) b
 	return q
 }
 
-// Rewind resets the query to its initial state, clearing any cached watermarks.
+// Rewind restores the change-filter state from before the most recent
+// completed pass. Call it once to retry that pass; it does not undo world changes.
 func (q *Query4[A, B, C, D]) Rewind() {
 	q.base.rewind()
 }
@@ -650,7 +658,8 @@ func (r Row5[A, B, C, D, E]) MarkChanged() {
 	r.arch.StampChangedT[E](r.idx, r.tick)
 }
 
-// MarkChangedT stamps the pass tick only on the row component of type T.
+// MarkChangedT stamps the pass tick on this entity's component of type T,
+// if it is present and tracked.
 func (r Row5[A, B, C, D, E]) MarkChangedT[T any]() {
 	r.arch.StampChangedT[T](r.idx, r.tick)
 }
@@ -713,7 +722,8 @@ func (q *Query5[A, B, C, D, E]) Where(fn func(ent Entity, a *A, b *B, c *C, d *D
 	return q
 }
 
-// Rewind resets the query to its initial state, clearing any cached watermarks.
+// Rewind restores the change-filter state from before the most recent
+// completed pass. Call it once to retry that pass; it does not undo world changes.
 func (q *Query5[A, B, C, D, E]) Rewind() {
 	q.base.rewind()
 }
@@ -821,7 +831,8 @@ func (r Row6[A, B, C, D, E, F]) MarkChanged() {
 	r.arch.StampChangedT[F](r.idx, r.tick)
 }
 
-// MarkChangedT stamps the pass tick only on the row component of type T.
+// MarkChangedT stamps the pass tick on this entity's component of type T,
+// if it is present and tracked.
 func (r Row6[A, B, C, D, E, F]) MarkChangedT[T any]() {
 	r.arch.StampChangedT[T](r.idx, r.tick)
 }
@@ -884,7 +895,8 @@ func (q *Query6[A, B, C, D, E, F]) Where(fn func(ent Entity, a *A, b *B, c *C, d
 	return q
 }
 
-// Rewind resets the query to its initial state, clearing any cached watermarks.
+// Rewind restores the change-filter state from before the most recent
+// completed pass. Call it once to retry that pass; it does not undo world changes.
 func (q *Query6[A, B, C, D, E, F]) Rewind() {
 	q.base.rewind()
 }
@@ -998,7 +1010,8 @@ func (r Row7[A, B, C, D, E, F, G]) MarkChanged() {
 	r.arch.StampChangedT[G](r.idx, r.tick)
 }
 
-// MarkChangedT stamps the pass tick only on the row component of type T.
+// MarkChangedT stamps the pass tick on this entity's component of type T,
+// if it is present and tracked.
 func (r Row7[A, B, C, D, E, F, G]) MarkChangedT[T any]() {
 	r.arch.StampChangedT[T](r.idx, r.tick)
 }
@@ -1061,7 +1074,8 @@ func (q *Query7[A, B, C, D, E, F, G]) Where(fn func(ent Entity, a *A, b *B, c *C
 	return q
 }
 
-// Rewind resets the query to its initial state, clearing any cached watermarks.
+// Rewind restores the change-filter state from before the most recent
+// completed pass. Call it once to retry that pass; it does not undo world changes.
 func (q *Query7[A, B, C, D, E, F, G]) Rewind() {
 	q.base.rewind()
 }
@@ -1181,7 +1195,8 @@ func (r Row8[A, B, C, D, E, F, G, H]) MarkChanged() {
 	r.arch.StampChangedT[H](r.idx, r.tick)
 }
 
-// MarkChangedT stamps the pass tick only on the row component of type T.
+// MarkChangedT stamps the pass tick on this entity's component of type T,
+// if it is present and tracked.
 func (r Row8[A, B, C, D, E, F, G, H]) MarkChangedT[T any]() {
 	r.arch.StampChangedT[T](r.idx, r.tick)
 }
@@ -1244,7 +1259,8 @@ func (q *Query8[A, B, C, D, E, F, G, H]) Where(fn func(ent Entity, a *A, b *B, c
 	return q
 }
 
-// Rewind resets the query to its initial state, clearing any cached watermarks.
+// Rewind restores the change-filter state from before the most recent
+// completed pass. Call it once to retry that pass; it does not undo world changes.
 func (q *Query8[A, B, C, D, E, F, G, H]) Rewind() {
 	q.base.rewind()
 }

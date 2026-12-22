@@ -10,9 +10,8 @@ import (
 // Command is an operation that can be queued with [Commands.Enqueue] and
 // applied to a [World] by [Commands.Flush].
 type Command interface {
-	// Apply performs the operation. Commands cannot fail the schedule:
-	// report recoverable failures by logging with [slog.Warn]; misuse
-	// panics like any other engine call.
+	// Apply performs the operation. Report recoverable failures by logging
+	// with [slog.Warn]; a panic propagates out of Flush.
 	Apply(*World)
 }
 
@@ -74,8 +73,9 @@ func (c spawnCommand) Apply(w *World) {
 
 // Commands buffers entity operations until [Commands.Flush] applies them.
 // Systems can use [Context.Commands] to defer structural changes until their
-// flight ends, including changes requested during query iteration. The zero
-// value is ready to use.
+// flight ends, including changes requested during query iteration. If a
+// system returns an error, the scheduler discards commands queued in that
+// flight. The zero value is ready to use.
 //
 // Commands is not safe for concurrent use.
 type Commands struct {
@@ -101,8 +101,10 @@ func (t SpawnTicket) Entity() (Entity, bool) {
 	return t.result.entity, true
 }
 
-// Add queues [Entity.AddComponent] for entity. A command that fails during
-// [Commands.Flush] is logged and skipped.
+// Add queues [Entity.AddComponent] for entity. A value rejected by
+// [ValidateComponent] is logged and skipped during [Commands.Flush]. The
+// operation panics if entity is not live or adding the component otherwise
+// fails.
 func (c *Commands) Add[T any](entity Entity, value T) {
 	c.pending = append(c.pending, addCommand[T]{entity: entity, value: value})
 }
@@ -110,8 +112,9 @@ func (c *Commands) Add[T any](entity Entity, value T) {
 // Spawn queues creating an entity with components and returns a ticket for it.
 // Spawn copies the variadic components slice but does not deep-copy its values.
 // The ticket resolves after its command succeeds during [Commands.Flush].
-// Components must satisfy [World.NewEntity]'s requirements; a spawn that fails
-// during Flush is logged, skipped, and leaves the ticket unresolved.
+// Components rejected by [ValidateComponents] are logged and skipped during
+// Flush, leaving the ticket unresolved. Other creation failures panic; see
+// [World.NewEntity].
 func (c *Commands) Spawn(components ...any) SpawnTicket {
 	result := &spawnResult{}
 	copied := append([]any(nil), components...)
@@ -119,20 +122,20 @@ func (c *Commands) Spawn(components ...any) SpawnTicket {
 	return SpawnTicket{result: result}
 }
 
-// Remove queues [Entity.RemoveComponent] for entity. A command that fails during
-// [Commands.Flush] is logged and skipped.
+// Remove queues [Entity.RemoveComponent] for entity. A non-live entity is
+// logged and skipped during [Commands.Flush]. Other removal failures panic.
 func (c *Commands) Remove[T any](entity Entity) {
 	c.pending = append(c.pending, removeCommand[T]{entity: entity})
 }
 
-// Destroy queues [World.DestroyEntity] for entity. A command that fails during
-// [Commands.Flush] is logged and skipped.
+// Destroy queues [World.DestroyEntity] for entity. A non-live entity is
+// logged and skipped during [Commands.Flush]. Other destruction failures panic.
 func (c *Commands) Destroy(entity Entity) {
 	c.pending = append(c.pending, destroyCommand{entity: entity})
 }
 
 // Enqueue queues cmd for application by [Commands.Flush]. The command must
-// not be nil. Commands cannot fail the flush; see [Command.Apply].
+// not be nil. See [Command.Apply] for failure handling.
 func (c *Commands) Enqueue(cmd Command) {
 	c.pending = append(c.pending, cmd)
 }
@@ -147,10 +150,10 @@ func (c *Commands) HasPending() bool {
 // managing a buffer manually, call Flush only after active query passes have
 // returned.
 //
-// Commands cannot fail the flush: a command that hits a recoverable failure
-// logs it with [slog.Warn] and skips itself, and later operations still run.
-// Changes made before a failure are not rolled back. Operations queued on
-// this buffer during a flush remain pending for a later flush.
+// Built-in commands log and skip certain invalid operations; later commands
+// still run. A panic propagates and discards the remaining commands from this
+// flush. Earlier changes are not rolled back. Operations queued on this buffer
+// during a flush remain pending for a later flush.
 func (c *Commands) Flush(w *World) {
 	if len(c.pending) == 0 {
 		return

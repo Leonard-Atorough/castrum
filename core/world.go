@@ -50,8 +50,8 @@ func NewWorld() *World {
 //
 // NewEntity panics if a component is nil, is a pointer, or fails
 // [Validatable] validation, or if entity IDs are exhausted. When components
-// come from runtime data, validate them with [ValidateComponents] first and
-// return the error instead of panicking.
+// come from runtime data, use [ValidateComponents] to check the supplied
+// values before creating the entity. Generated components are also validated.
 func (w *World) NewEntity(components ...any) Entity {
 	components = createTransformComponents(components)
 
@@ -66,14 +66,9 @@ func (w *World) NewEntity(components ...any) Entity {
 }
 
 // NewEntities creates count entities with the same components and returns
-// their handles. Count must be positive. Components must be non-nil,
-// non-pointer values that pass validation. Transform handling matches
-// [World.NewEntity]. Each entity receives a shallow copy of each component;
-// referenced data remains shared.
-//
-// NewEntities panics if count is not positive or if creation fails as
-// described by [World.NewEntity]. When components come from runtime data,
-// validate them with [ValidateComponents] first.
+// their handles. Each receives a shallow copy of each component; referenced
+// data remains shared. Component and transform rules match [World.NewEntity].
+// It panics if count is not positive or creation fails.
 func (w *World) NewEntities(count int, components ...any) []Entity {
 	if count <= 0 {
 		fail("World.NewEntities", errs.Newf("core", "World.NewEntities", "count must be positive, got %d", count))
@@ -105,8 +100,9 @@ func (w *World) HasEntity(entity Entity) bool {
 // [Transform], if it has one. To destroy descendants as well, use
 // [Commands.DestroyTree].
 //
-// DestroyEntity panics if entity is not live or destruction fails, or use
-// [Commands.Destroy] to defer destruction until a flush.
+// DestroyEntity panics if entity is not live or destruction fails. Hierarchy
+// changes made before a failure are not rolled back. Use [Commands.Destroy]
+// to defer destruction until a flush.
 func (w *World) DestroyEntity(entity Entity) {
 	if p, ok := entity.Component[Parent](w); ok {
 		removeChild(w, p.Entity, entity)
@@ -124,9 +120,8 @@ func (w *World) DestroyEntity(entity Entity) {
 	}
 }
 
-// DestroyEntities removes entities in order. It panics at the first entity
-// that does not identify a live entity; entities removed before that remain
-// destroyed, and later entities are unchanged.
+// DestroyEntities removes entities in order. If destruction fails, it panics;
+// earlier entities remain destroyed and later entities are not attempted.
 func (w *World) DestroyEntities(entities []Entity) {
 	for _, entity := range entities {
 		w.DestroyEntity(entity)
@@ -172,18 +167,19 @@ func createTransformComponents(components []any) []any {
 	return grown
 }
 
-// ValidateComponents reports whether components would be accepted by
-// [World.NewEntity]: each must be non-nil, a non-pointer value, and pass
-// [Validatable] validation when it implements that contract. Runtime-data
-// paths (scene loading, deserialization) call it before [World.NewEntity] so
-// bad data surfaces as an error instead of a panic.
+// ValidateComponents checks supplied component values for [World.NewEntity].
+// It returns an error if a value is nil, is a pointer, or fails [Validatable]
+// validation. It does not check generated components or whether entity IDs
+// are available. Use it to report invalid runtime data before creating an
+// entity.
 func ValidateComponents(components ...any) error {
 	return validateComponents(components)
 }
 
-// ValidateComponent reports whether a single component value would be
-// accepted by [Entity.AddComponent] or [Entity.SetComponent]. It is the
-// per-value form of [ValidateComponents].
+// ValidateComponent checks a component value before it is added or set. It
+// rejects pointers and calls [Validatable.Validate] on the value if it
+// implements that interface. It does not reject a nil interface or check the
+// entity, generated components, or pointer-receiver validation.
 func ValidateComponent[T any](value T) error {
 	var c any = value
 	if err := validateComponentPointer(c); err != nil {

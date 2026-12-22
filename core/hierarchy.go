@@ -92,14 +92,15 @@ func removeChild(w *World, parent, child Entity) {
 	})
 }
 
-// Attach queues [Entity.AddParent] for child. Errors are returned by
-// [Commands.Flush].
+// Attach queues [Entity.AddParent] for child. If either entity is not live,
+// the command is logged and skipped during [Commands.Flush]. Other attachment
+// failures panic.
 func (c *Commands) Attach(child, parent Entity, noCascade bool) {
 	c.pending = append(c.pending, attachCommand{child: child, parent: parent, noCascade: noCascade})
 }
 
-// Detach queues [Entity.RemoveParent] for child. Errors are returned by
-// [Commands.Flush].
+// Detach queues [Entity.RemoveParent] for child. A child without a parent,
+// including a non-live entity, is unchanged. Detachment failures panic.
 func (c *Commands) Detach(child Entity) {
 	c.pending = append(c.pending, detachCommand{child: child})
 }
@@ -107,7 +108,7 @@ func (c *Commands) Detach(child Entity) {
 // DestroyTree queues destruction of entity and its descendants. Descendants
 // with [Parent.NoCascade] are detached along with their subtrees; their world
 // transform is decomposed into their local [Transform], if present. A
-// non-live entity is ignored. Errors are returned by [Commands.Flush].
+// non-live entity is ignored. Destruction failures panic.
 func (c *Commands) DestroyTree(entity Entity) {
 	c.pending = append(c.pending, destroyTreeCommand{entity: entity})
 }
@@ -144,10 +145,10 @@ func (c destroyTreeCommand) Apply(w *World) {
 	}
 }
 
-// DestroyTree destroys entity and its descendants, panicking on error. A
-// child whose [Parent.NoCascade] is true is detached instead, with its
-// current world transform baked into its local [Transform]; its subtree is
-// retained.
+// DestroyTree destroys entity and its descendants. A non-live entity is
+// ignored. A child whose [Parent.NoCascade] is true is detached instead, with
+// its world transform baked into its local [Transform]; its subtree is
+// retained. DestroyTree panics on failure; earlier changes are not rolled back.
 func (w *World) DestroyTree(entity Entity) {
 	if !w.HasEntity(entity) {
 		return
