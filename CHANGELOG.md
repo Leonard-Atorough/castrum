@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **experimental:** Implement the `Try` functional wrapper which turns 'do-panic' methods/functions into 'do-error' methods/functions (#387)
 - Implement component hierarchy (#380)
 
 ### Changed
