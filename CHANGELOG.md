@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Add generic Must, panicking resource registration
 - ? Implement the `Try` functional wrapper which turns 'do-panic' methods/functions into 'do-error' methods/functions (#387)
 - Implement component hierarchy (#380)
 
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use hierarchy in the engine (#381)
 
 ### Fixed
+- Fix accidental remove of Must in the rebase
 - **breaking:** Rename TextLayoutSystem to LayoutSystem and update references (#386)
 - Replace remaining error messages with err package formatting (#385)
 - Correct mapping for easeOutCubic to use the proper function (#384)
@@ -31,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Handle unknown gamepad axis and improve window size setting behavior
 
 ### Miscellaneous
+- Godoc fixes
 - Remove the experimental Try/TryVoid wrappers (#387 (#388)
 
 ## [0.5.0-beta.1] - 2026-12-17
