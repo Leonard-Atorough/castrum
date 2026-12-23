@@ -128,8 +128,20 @@ func (w *World) DestroyEntities(entities []Entity) {
 	}
 }
 
-// fail panics with a breadcrumb message. Engine operations panic on misuse;
-// there is no error-returning variant to recover into.
+// Must returns v if ok is true and panics if ok is false. Use it with lookups
+// such as [World.Resource] and [Entity.Component] when absence is a
+// programming error:
+//
+//	hub := core.Must(world.Resource[*signal.Hub]())
+//
+// Must does not check whether v is nil.
+func Must[T any](v T, ok bool) T {
+	if !ok {
+		fail("Must", errs.Newf("core", "Must", "value of type %s is absent", reflect.TypeFor[T]()))
+	}
+	return v
+}
+
 func fail(call string, err error) {
 	panic(fmt.Sprintf("castrum: %s: %v", call, err))
 }
