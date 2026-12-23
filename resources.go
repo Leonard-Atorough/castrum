@@ -5,10 +5,9 @@ import (
 )
 
 // WithResource registers value as a world resource when [New] builds the game.
-// A nil value, or one whose Validate() error fails, makes [New] panic. A type
-// already registered by the engine or another option also makes [New] panic;
-// use [WithResourceOverride] to replace it. Resources apply after the engine's
-// own resources and before features, in option order.
+// [New] panics under the same conditions as [core.World.InsertResource]; use
+// [WithResourceOverride] to replace a registered resource. Resource options
+// apply in order, after engine resources and before features.
 func WithResource[T any](value T) option {
 	return optionFunc(func(o *Options) {
 		o.resources = append(o.resources, func(w *core.World) {
@@ -18,9 +17,8 @@ func WithResource[T any](value T) option {
 }
 
 // WithResourceOverride replaces the resource or provider of type T when [New]
-// builds the game. It makes [New] panic with the [core.World.ReplaceResource]
-// error if T is not registered at that point, is protected, or if value is nil
-// or fails Validate(); errors.Is on the recovered value still works.
+// builds the game. If [core.World.ReplaceResource] fails, [New] panics with
+// its error.
 func WithResourceOverride[T any](value T) option {
 	return optionFunc(func(o *Options) {
 		o.resources = append(o.resources, func(w *core.World) {
@@ -32,9 +30,9 @@ func WithResourceOverride[T any](value T) option {
 }
 
 // WithResourceProvider registers ctor to build the world resource of type T when
-// [New] builds the game. ctor runs on first use and may read other resources from
-// the world. A type already registered makes [New] panic; use
-// [WithResourceOverride] to replace it.
+// [New] builds the game. The constructor runs on first access and may read
+// other resources from the world. [New] panics if T is already registered;
+// use [WithResourceOverride] to replace it. See [core.World.Provide].
 func WithResourceProvider[T any](ctor func(*core.World) (T, error)) option {
 	return optionFunc(func(o *Options) {
 		o.resources = append(o.resources, func(w *core.World) {
@@ -44,15 +42,14 @@ func WithResourceProvider[T any](ctor func(*core.World) (T, error)) option {
 }
 
 // InsertResource sets value as a world resource on an existing game. It panics
-// if T is already registered, or if value is nil or fails Validate(). Use
+// under the same conditions as [core.World.InsertResource]. Use
 // [Game.ReplaceResource] to replace a resource.
 func (g *Game) InsertResource[T any](value T) {
 	g.world.InsertResource(value)
 }
 
 // ReplaceResource replaces the resource of type T on an existing game. It
-// returns an error without changing the world if T is not registered, T is
-// protected, or value is nil or fails Validate().
+// returns any error from [core.World.ReplaceResource].
 func (g *Game) ReplaceResource[T any](value T) error {
 	return g.world.ReplaceResource(value)
 }
