@@ -3,8 +3,9 @@ package core
 import (
 	"errors"
 	"fmt"
-	"github.com/Leonard-Atorough/castrum/errs"
 	"reflect"
+
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 // ErrResourceNotRegistered identifies a request for an unregistered resource.
@@ -30,23 +31,23 @@ type resourceEntry[T any] struct {
 }
 
 // Provide registers a resource constructor. The resource is created on its
-// first [World.Resource] request; a failed constructor is retried on the next
-// request. Provide returns an error if T is already registered.
-func (w *World) Provide[T any](ctor func(*World) (T, error)) error {
-	return w.provide(ctor, false)
+// first [World.Resource] request. It panics if T is already registered.
+func (w *World) Provide[T any](ctor func(*World) (T, error)) {
+	w.provide("World.Provide", ctor, false)
 }
 
 // ProvideEager registers a resource constructor for resolution by
-// [World.ResolveEager] or the first [World.Resource] request, whichever comes
-// first. It returns an error if T is already registered.
-func (w *World) ProvideEager[T any](ctor func(*World) (T, error)) error {
-	return w.provide(ctor, true)
+// [World.ResolveEager]. It panics if T is already registered.
+func (w *World) ProvideEager[T any](ctor func(*World) (T, error)) {
+	w.provide("World.ProvideEager", ctor, true)
 }
 
-func (w *World) provide[T any](ctor func(*World) (T, error), eager bool) error {
+// provide panics on a duplicate registration: registration is
+// construction-phase wiring, so a duplicate is a bug.
+func (w *World) provide[T any](call string, ctor func(*World) (T, error), eager bool) {
 	typ := reflect.TypeFor[T]()
 	if _, exists := w.entries[typ]; exists {
-		return errs.Newf("core", "World.provide", "resource of type %s is already registered", typ)
+		panic(fmt.Sprintf("castrum: %s[%s]: already registered", call, typ))
 	}
 
 	w.entries[typ] = &resourceEntry[any]{
@@ -57,66 +58,52 @@ func (w *World) provide[T any](ctor func(*World) (T, error), eager bool) error {
 	if eager {
 		w.eager = append(w.eager, typ)
 	}
-
-	return nil
 }
 
 // Resource returns the registered resource of type T, resolving it on first
-// access. It returns [ErrResourceNotRegistered] if T is not registered, or
-// an error if construction or validation fails. A successful nil interface
-// result is returned as the zero value of T; a typed nil is returned as-is.
-func (w *World) Resource[T any]() (T, error) {
+// access, and reports false if T is not registered. A registered resource
+// whose constructor fails panics: a broken constructor is an engine-wiring
+// bug, not an absence. Use [Must] for resources guaranteed by engine-owned
+// wiring; use the comma-ok form when the resource may be absent.
+func (w *World) Resource[T any]() (T, bool) {
 	typ := reflect.TypeFor[T]()
-
-	if err := w.resolve(typ); err != nil {
+	entry, exists := w.entries[typ]
+	if !exists {
 		var zero T
-		return zero, err
+		return zero, false
 	}
-	entry := w.entries[typ]
+	if err := w.resolve(typ); err != nil {
+		panic(fmt.Sprintf("castrum: World.Resource[%s]: %v", typ, err))
+	}
 	if entry.instance == nil {
 		var zero T
-		return zero, nil
+		return zero, true
 	}
-
-	return entry.instance.(T), nil
+	return entry.instance.(T), true
 }
 
-// MustResource returns the resource of type T, panicking if it is not
-// registered or cannot be resolved. A successfully resolved nil is returned.
-// Use [World.Resource] when absence or construction failure needs handling.
-func (w *World) MustResource[T any]() T {
-	value, err := w.Resource[T]()
-	if err != nil {
-		panic(fmt.Sprintf("castrum: MustResource[%s]: %v", reflect.TypeFor[T](), err))
-	}
-	return value
-}
-
-// InsertResource stores value as the resource of type T. It returns an error
-// if value is a nil interface or nil pointer, fails validation, or T is
-// already registered.
-func (w *World) InsertResource[T any](value T) error {
-	return w.insertResource(value, false)
+// InsertResource stores value as the resource of type T. It panics if value
+// is nil, fails validation, or T is already registered.
+func (w *World) InsertResource[T any](value T) {
+	w.insertResource("World.InsertResource", value, false)
 }
 
 // InsertProtectedResource stores value as a resource that cannot be replaced.
-// It returns an error if value is a nil interface or nil pointer, fails
-// validation, or T is already registered. Protection does not prevent
-// mutation of the stored value.
-func (w *World) InsertProtectedResource[T any](value T) error {
-	return w.insertResource(value, true)
+// It panics if value is nil, fails validation, or T is already registered.
+// Protection does not prevent mutation of the stored value.
+func (w *World) InsertProtectedResource[T any](value T) {
+	w.insertResource("World.InsertProtectedResource", value, true)
 }
 
-func (w *World) insertResource[T any](value T, protected bool) error {
+func (w *World) insertResource[T any](call string, value T, protected bool) {
 	typ := reflect.TypeFor[T]()
 	if err := validateResource(typ, value); err != nil {
-		return err
+		panic(fmt.Sprintf("castrum: %s[%s]: %v", call, typ, err))
 	}
 	if _, exists := w.entries[typ]; exists {
-		return errs.Newf("core", "World.insertResource", "resource of type %s is already registered", typ)
+		panic(fmt.Sprintf("castrum: %s[%s]: already registered", call, typ))
 	}
 	w.entries[typ] = &resourceEntry[any]{state: stateResolved, instance: value, protected: protected}
-	return nil
 }
 
 // ReplaceResource replaces the resource of type T with value, discarding any

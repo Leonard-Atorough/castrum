@@ -38,7 +38,7 @@ func New() *castrum.Game {
 	)
 
 	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		moveX := actions.Axis("move_x")
 		moveY := actions.Axis("move_y")
 		length := math.Hypot(moveX, moveY)

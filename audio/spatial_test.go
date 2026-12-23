@@ -254,9 +254,7 @@ func TestSpatialMissingListener(t *testing.T) {
 
 func TestSpatialNilListener(t *testing.T) {
 	world := core.NewWorld()
-	if err := world.Provide(func(*core.World) (*Listener, error) { return nil, nil }); err != nil {
-		t.Fatal(err)
-	}
+	world.Provide(func(*core.World) (*Listener, error) { return nil, nil })
 	h := newAudioHarnessWithWorld(t, world)
 	h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
 	if err := h.step(); err == nil || !strings.Contains(err.Error(), "listener must not be nil") {

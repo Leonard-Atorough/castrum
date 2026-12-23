@@ -275,18 +275,16 @@ type startupProbe struct{}
 func TestStartupResolvesEagerBeforeSystems(t *testing.T) {
 	g := newTestGame(t)
 	resolved := false
-	if err := g.World().ProvideEager(func(w *core.World) (*startupProbe, error) {
+	g.World().ProvideEager(func(w *core.World) (*startupProbe, error) {
 		resolved = true
 		return &startupProbe{}, nil
-	}); err != nil {
-		t.Fatalf("ProvideEager: %v", err)
-	}
+	})
 	g.Schedule().Startup.System("probe", func(ctx *core.Context) error {
 		if !resolved {
 			t.Error("eager resource not resolved before startup systems ran")
 		}
-		if _, err := ctx.World.Resource[*startupProbe](); err != nil {
-			t.Errorf("startup system fetching eager resource: %v", err)
+		if _, ok := ctx.World.Resource[*startupProbe](); !ok {
+			t.Error("startup system fetching eager resource reported false")
 		}
 		return nil
 	})
@@ -333,7 +331,7 @@ func TestEngineRegistersPrevTransformCapture(t *testing.T) {
 
 func TestSignalWindowsBracketPrepareCatchUpAndPresentation(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(10))
-	hub := g.World().MustResource[*signal.Hub]()
+	hub := core.Must(g.World().Resource[*signal.Hub]())
 	type event string
 	prepare := hub.NewReader[event]()
 	tick := hub.NewReader[event]()

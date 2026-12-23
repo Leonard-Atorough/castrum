@@ -117,7 +117,7 @@ func run() error {
 		)
 	}
 
-	g.World().NewEntity(
+	controls := g.World().NewEntity(
 		text.Text{Font: goFont, Content: "arrows: pan  A/D: rotate  W/S: zoom", Size: 22},
 		core.Transform{Position: geom.Vector2{X: center.X, Y: controlsY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	)
@@ -127,16 +127,10 @@ func run() error {
 	)
 
 	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		dt := ctx.DeltaTime.Seconds()
-		cam, ok := camera.Component[render.Camera](ctx.World)
-		if !ok {
-			return fmt.Errorf("camera controls: missing Camera component")
-		}
-		t, ok := camera.Component[core.Transform](ctx.World)
-		if !ok {
-			return fmt.Errorf("camera controls: missing Transform component")
-		}
+		cam := core.Must(camera.Component[render.Camera](ctx.World))
+		t := core.Must(camera.Component[core.Transform](ctx.World))
 
 		pan := geom.Vector2{}
 		if actions.Held("pan_left") {
@@ -166,10 +160,7 @@ func run() error {
 			t.Scale.X = math.Max(zoomMin, math.Min(zoomMax, t.Scale.X+change))
 			t.Scale.Y = t.Scale.X
 		}
-		win, err := ctx.World.Resource[render.Window]()
-		if err != nil {
-			return err
-		}
+		win := core.Must(ctx.World.Resource[render.Window]())
 		vp := win.Viewport()
 		position, err := cam.Translate(t, displacement, vp.LogicalWidth, vp.LogicalHeight)
 		if err != nil {
@@ -181,11 +172,28 @@ func run() error {
 	})
 
 	g.Schedule().Tick.Complete.Add(func(ctx *core.Context) error {
-		transform, _ := camera.Component[core.Transform](ctx.World)
+		transform := core.Must(camera.Component[core.Transform](ctx.World))
 		state.Update(ctx.World, func(x *text.Text) {
 			x.Content = fmt.Sprintf("%.0f degrees, %.2fx",
 				transform.Rotation*180/math.Pi, transform.Scale.X)
 		})
+
+		zoom := transform.Scale.X
+		if zoom == 0 {
+			zoom = 1
+		}
+		win := core.Must(ctx.World.Resource[render.Window]())
+		vp := win.Viewport()
+		place := func(e core.Entity, screenY float64) {
+			offset := geom.Vector2{X: 0, Y: screenY - float64(vp.LogicalHeight)/2}
+			e.Update(ctx.World, func(t *core.Transform) {
+				t.Position = transform.Position.Add(offset.Rotate(transform.Rotation).Div(zoom))
+				t.Rotation = transform.Rotation
+				t.Scale = geom.Vector2{X: 1 / zoom, Y: 1 / zoom}
+			})
+		}
+		place(controls, controlsY)
+		place(state, stateY)
 		return nil
 	})
 

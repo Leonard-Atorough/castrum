@@ -22,23 +22,19 @@ func TestGameSettingsResourcesAndConsumers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := game.World().Provide(func(*core.World) (*settings.Group[accessibility], error) {
+	game.World().Provide(func(*core.World) (*settings.Group[accessibility], error) {
 		return prefs, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := game.World().Provide(func(*core.World) (*settings.Group[gameplay], error) {
+	})
+	game.World().Provide(func(*core.World) (*settings.Group[gameplay], error) {
 		return hints, nil
-	}); err != nil {
-		t.Fatal(err)
+	})
+	resolved, ok := game.World().Resource[*settings.Group[accessibility]]()
+	if !ok || resolved != prefs {
+		t.Fatalf("accessibility resource: %p, ok %v", resolved, ok)
 	}
-	resolved, err := game.World().Resource[*settings.Group[accessibility]]()
-	if err != nil || resolved != prefs {
-		t.Fatalf("accessibility resource: %p, error %v", resolved, err)
-	}
-	resolvedHints, err := game.World().Resource[*settings.Group[gameplay]]()
-	if err != nil || resolvedHints != hints {
-		t.Fatalf("gameplay resource: %p, error %v", resolvedHints, err)
+	resolvedHints, ok := game.World().Resource[*settings.Group[gameplay]]()
+	if !ok || resolvedHints != hints {
+		t.Fatalf("gameplay resource: %p, ok %v", resolvedHints, ok)
 	}
 
 	var first, second []int

@@ -77,9 +77,7 @@ func newGame(opts ...option) (*Game, error) {
 	// User resources apply after engine resources and before features, so
 	// feature systems can rely on them.
 	for _, register := range options.resources {
-		if err := register(g.world); err != nil {
-			return nil, err
-		}
+		register(g.world)
 	}
 
 	if options.InputBindings != nil {
@@ -163,9 +161,9 @@ func (g *Game) Advance(elapsed time.Duration) error {
 		return err
 	}
 
-	hub, err := g.world.Resource[*signal.Hub]()
-	if err != nil {
-		return errs.Wrapf("castrum", "Game.Advance", err, "resolve signal hub")
+	hub, ok := g.world.Resource[*signal.Hub]()
+	if !ok {
+		return errs.Newf("castrum", "Game.Advance", "resolve signal hub resource")
 	}
 	g.real.Delta = elapsed
 	g.real.Elapsed += elapsed

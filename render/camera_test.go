@@ -368,11 +368,9 @@ func TestCameraFramingGetters(t *testing.T) {
 func TestCollectFoldsFramingIntoCamera(t *testing.T) {
 	for _, primary := range []bool{true, false} {
 		w := core.NewWorld()
-		if err := w.Provide(func(*core.World) (Window, error) {
+		w.Provide(func(*core.World) (Window, error) {
 			return NewStaticWindow(Viewport{LogicalWidth: 100, LogicalHeight: 100, WindowWidth: 100, WindowHeight: 100}), nil
-		}); err != nil {
-			t.Fatal(err)
-		}
+		})
 		camera := w.NewEntity(
 			Camera{Primary: primary},
 			core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}},

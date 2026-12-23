@@ -64,7 +64,7 @@ func newGame() (*castrum.Game, error) {
 	)
 
 	// Load at setup so invalid textures fail before the first frame.
-	loader := g.World().MustResource[*asset.Loader]()
+	loader := core.Must(g.World().Resource[*asset.Loader]())
 	texture, err := loader.Load[asset.TextureData](texturePath)
 	if err != nil {
 		return nil, err
@@ -135,7 +135,7 @@ func newGame() (*castrum.Game, error) {
 		return nil
 	})
 
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Message(fmt.Sprintf("%s is %dx%d px; size comes from the image, preloaded at setup", texturePath, texture.Width, texture.Height))
 	panel.Message("row 1: plain, tinted, half-faded, flipH, flipV")
 	panel.Message("row 2: spinning, stretched, rotated, flip both, tint + flip")

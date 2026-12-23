@@ -88,14 +88,14 @@ func (s *system) Update(ctx *core.Context) error {
 		s.orphanNoTransf = core.NewQuery2[Contacts, Collider](ctx.World).Exclude[core.WorldTransform]()
 		s.orphanNoColl = core.NewQuery1[Contacts](ctx.World).Exclude[Collider]()
 	}
-	hub, err := ctx.World.Resource[*signal.Hub]()
-	if err != nil {
-		return errs.Wrapf("collision", "system.Update", err, "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
+	hub, ok := ctx.World.Resource[*signal.Hub]()
+	if !ok {
+		return errs.Newf("collision", "system.Update", "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 	}
 	s.hub = hub
-	queries, err := ctx.World.Resource[*Queries]()
-	if err != nil {
-		return errs.Wrapf("collision", "system.Update", err, "resolve queries; provide *collision.Queries using collision.NewQueries, or construct the game with castrum.WithCollision")
+	queries, ok := ctx.World.Resource[*Queries]()
+	if !ok {
+		return errs.Newf("collision", "system.Update", "resolve queries; provide *collision.Queries using collision.NewQueries, or construct the game with castrum.WithCollision")
 	}
 	s.queries = queries
 	s.resetTick()

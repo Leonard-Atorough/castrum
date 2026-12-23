@@ -181,15 +181,13 @@ func run() error {
 		)
 	}
 
-	if err := g.World().InsertResource(&gameScore{}); err != nil {
-		return err
-	}
-	panel := g.World().MustResource[*debug.Panel]()
+	g.World().InsertResource(&gameScore{})
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Message("WASD or arrows to move; the bars hit, the pickups heal")
 
 	tick := g.Schedule().Tick
 	tick.Update.Add(func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		stats, _ := player.Component[playerStats](ctx.World)
 		step := float64(stats.currentSpeed) * ctx.DeltaTime.Seconds()
 		delta := geom.Vector2{
@@ -245,7 +243,7 @@ func run() error {
 
 func hazardSystem(player core.Entity, hazardMask uint32) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		panel := ctx.World.MustResource[*debug.Panel]()
+		panel := core.Must(ctx.World.Resource[*debug.Panel]())
 		contacts, ok := player.Component[collision.Contacts](ctx.World)
 		if !ok {
 			return nil
@@ -276,8 +274,8 @@ func hazardSystem(player core.Entity, hazardMask uint32) core.SystemFunc {
 func pickupSystem(w *core.World, player core.Entity) core.SystemFunc {
 	pickups := core.NewQuery2[core.Transform, pickupTag](w)
 	return func(ctx *core.Context) error {
-		panel := ctx.World.MustResource[*debug.Panel]()
-		score := ctx.World.MustResource[*gameScore]()
+		panel := core.Must(ctx.World.Resource[*debug.Panel]())
+		score := core.Must(ctx.World.Resource[*gameScore]())
 		for ent := range pickups.Execute() {
 			contacts, ok := ent.Component[collision.Contacts](ctx.World)
 			if !ok {

@@ -11,19 +11,22 @@ import (
 // own resources and before features, in option order.
 func WithResource[T any](value T) option {
 	return optionFunc(func(o *Options) {
-		o.resources = append(o.resources, func(w *core.World) error {
-			return w.InsertResource(value)
+		o.resources = append(o.resources, func(w *core.World) {
+			w.InsertResource(value)
 		})
 	})
 }
 
 // WithResourceOverride replaces the resource or provider of type T when [New]
-// builds the game. It makes [New] panic if T is not registered at that point,
-// is protected, or if value is nil or fails Validate().
+// builds the game. It makes [New] panic with the [core.World.ReplaceResource]
+// error if T is not registered at that point, is protected, or if value is nil
+// or fails Validate(); errors.Is on the recovered value still works.
 func WithResourceOverride[T any](value T) option {
 	return optionFunc(func(o *Options) {
-		o.resources = append(o.resources, func(w *core.World) error {
-			return w.ReplaceResource(value)
+		o.resources = append(o.resources, func(w *core.World) {
+			if err := w.ReplaceResource(value); err != nil {
+				panic(err)
+			}
 		})
 	})
 }
@@ -34,17 +37,17 @@ func WithResourceOverride[T any](value T) option {
 // [WithResourceOverride] to replace it.
 func WithResourceProvider[T any](ctor func(*core.World) (T, error)) option {
 	return optionFunc(func(o *Options) {
-		o.resources = append(o.resources, func(w *core.World) error {
-			return w.Provide(ctor)
+		o.resources = append(o.resources, func(w *core.World) {
+			w.Provide(ctor)
 		})
 	})
 }
 
-// InsertResource sets value as a world resource on an existing game. It returns an
-// error without changing the world if T is already registered, or if value is
-// nil or fails Validate(). Use [Game.ReplaceResource] to replace a resource.
-func (g *Game) InsertResource[T any](value T) error {
-	return g.world.InsertResource(value)
+// InsertResource sets value as a world resource on an existing game. It panics
+// if T is already registered, or if value is nil or fails Validate(). Use
+// [Game.ReplaceResource] to replace a resource.
+func (g *Game) InsertResource[T any](value T) {
+	g.world.InsertResource(value)
 }
 
 // ReplaceResource replaces the resource of type T on an existing game. It

@@ -37,7 +37,7 @@ func (d *demonstration) record(event string) {
 }
 
 func (d *demonstration) controls(ctx *core.Context) error {
-	actions := ctx.World.MustResource[input.Actions]()
+	actions := core.Must(ctx.World.Resource[input.Actions]())
 	if actions.JustPressed("restart") {
 		return d.machine.Restart()
 	}
@@ -93,7 +93,7 @@ func newGame() (*castrum.Game, *demonstration, error) {
 			text.Text{Content: builtin.Font, Size: 22},
 		)
 	}
-	hub := g.World().MustResource[*signal.Hub]()
+	hub := core.Must(g.World().Resource[*signal.Hub]())
 	g.Schedule().Frame.Prepare.Add(
 		d.controls,
 		hub.Consumer(

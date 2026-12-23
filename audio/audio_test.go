@@ -65,9 +65,7 @@ func newAudioHarness(t *testing.T) *harness {
 	world := core.NewWorld()
 	h := newAudioHarnessWithWorld(t, world)
 	listener := &Listener{}
-	if err := world.Provide(func(*core.World) (*Listener, error) { return listener, nil }); err != nil {
-		t.Fatalf("provide listener: %v", err)
-	}
+	world.Provide(func(*core.World) (*Listener, error) { return listener, nil })
 	h.listener = listener
 	return h
 }
@@ -75,13 +73,9 @@ func newAudioHarness(t *testing.T) *harness {
 func newAudioHarnessWithWorld(t *testing.T, world *core.World) *harness {
 	t.Helper()
 	hub := signal.NewHub()
-	if err := world.Provide(func(*core.World) (*signal.Hub, error) { return hub, nil }); err != nil {
-		t.Fatalf("provide signal hub: %v", err)
-	}
+	world.Provide(func(*core.World) (*signal.Hub, error) { return hub, nil })
 	mixer := NewMixer()
-	if err := world.Provide(func(*core.World) (*Mixer, error) { return mixer, nil }); err != nil {
-		t.Fatalf("provide mixer: %v", err)
-	}
+	world.Provide(func(*core.World) (*Mixer, error) { return mixer, nil })
 	controller := &fakeController{live: true}
 	return &harness{
 		t:            t,

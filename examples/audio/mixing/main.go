@@ -42,10 +42,10 @@ func run() error {
 		return err
 	}
 	musicEntity := g.World().NewEntity(music)
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "UP/DOWN: master   LEFT/RIGHT: music bus   Q/A: balance   F: fade music   ENTER: global pause   SPACE: effect (plays through pause)")
 	g.Schedule().Frame.Prepare.Add(controls(
-		g.World().MustResource[*audio.Mixer](), musicEntity,
+		core.Must(g.World().Resource[*audio.Mixer]()), musicEntity,
 	))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 	return nil
@@ -53,7 +53,7 @@ func run() error {
 
 func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		current := ctx.World.MustResource[*input.Snapshot]()
+		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		step := volumeAdj * ctx.DeltaTime.Seconds()
 		switch {
 		case current.KeyHeld(input.KeyArrowUp):
@@ -93,7 +93,7 @@ func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
 				p.Settings.Balance -= balanceAdj * ctx.DeltaTime.Seconds()
 			}
 			p.Settings.Balance = min(max(p.Settings.Balance, -1), 1)
-			panel := ctx.World.MustResource[*debug.Panel]()
+			panel := core.Must(ctx.World.Resource[*debug.Panel]())
 			panel.Status("mixer", fmt.Sprintf("master %3.0f%%   music %3.0f%%   global pause: %t",
 				mixer.MasterVolume()*100, mixer.BusVolume(musicBus)*100, mixer.AllPaused()))
 			panel.Status("player", fmt.Sprintf("balance %+.1f", p.Settings.Balance))

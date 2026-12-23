@@ -45,15 +45,15 @@ func TestComponentRoundTrip(t *testing.T) {
 	}
 }
 
-func TestMustComponent(t *testing.T) {
+func TestMustComponentUnwrap(t *testing.T) {
 	w := NewWorld()
 	e := w.NewEntity(position{x: 7, y: 8})
 
-	if p := e.MustComponent[position](w); p != (position{x: 7, y: 8}) {
-		t.Errorf("MustComponent[position] = %v, want {7 8}", p)
+	if p := Must(e.Component[position](w)); p != (position{x: 7, y: 8}) {
+		t.Errorf("Must(Component[position]) = %v, want {7 8}", p)
 	}
-	mustPanic(t, "MustComponent", func() { e.MustComponent[velocity](w) })
-	mustPanic(t, "MustComponent", func() { Entity{}.MustComponent[position](w) })
+	mustPanic(t, "Must", func() { Must(e.Component[velocity](w)) })
+	mustPanic(t, "Must", func() { Must(Entity{}.Component[position](w)) })
 }
 
 func TestHasComponent(t *testing.T) {

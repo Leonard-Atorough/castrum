@@ -93,8 +93,8 @@ func benchFS(b *testing.B) fstest.MapFS {
 
 // drawCtx builds the context Collect runs under.
 func drawCtx(world *core.World) *core.Context {
-	if _, err := world.Resource[render.Window](); err != nil {
-		_ = world.Provide(func(*core.World) (render.Window, error) {
+	if _, ok := world.Resource[render.Window](); !ok {
+		world.Provide(func(*core.World) (render.Window, error) {
 			return render.NewStaticWindow(render.Viewport{LogicalWidth: 1280, LogicalHeight: 720, WindowWidth: 1280, WindowHeight: 720}), nil
 		})
 	}
@@ -112,11 +112,9 @@ func spriteWorld(b *testing.B, n int, shape bool, viewportFraction float64) (*co
 	b.Helper()
 	world := core.NewWorld()
 	loader := benchLoader(b)
-	if err := world.Provide(func(*core.World) (*asset.Loader, error) {
+	world.Provide(func(*core.World) (*asset.Loader, error) {
 		return loader, nil
-	}); err != nil {
-		b.Fatal(err)
-	}
+	})
 	world.NewEntity(
 		core.Transform{Position: geom.Vector2{X: 640, Y: 360}, Scale: geom.Vector2{X: 1, Y: 1}},
 		render.Camera{Primary: true},

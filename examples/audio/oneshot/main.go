@@ -37,10 +37,10 @@ func run() error {
 		castrum.WithFilesystem(audioassets.Files),
 	)
 	d := &demonstration{}
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "SPACE: fire a sting (tap it repeatedly to overlap plays)")
 	g.Schedule().Frame.Prepare.Add(d.fire)
-	hub := g.World().MustResource[*signal.Hub]()
+	hub := core.Must(g.World().Resource[*signal.Hub]())
 	// The finish signal outlives its one-shot entity.
 	g.Schedule().Frame.Present.System("observe finishes", hub.Consumer(
 		func(ctx *core.Context, event audio.Finished) error {
@@ -55,7 +55,7 @@ func run() error {
 }
 
 func (d *demonstration) fire(ctx *core.Context) error {
-	current := ctx.World.MustResource[*input.Snapshot]()
+	current := core.Must(ctx.World.Resource[*input.Snapshot]())
 	if !current.KeyPressed(input.KeySpace) {
 		return nil
 	}
@@ -64,7 +64,7 @@ func (d *demonstration) fire(ctx *core.Context) error {
 	}
 	d.fired++
 	d.next = (d.next + 1) % len(stings)
-	panel := ctx.World.MustResource[*debug.Panel]()
+	panel := core.Must(ctx.World.Resource[*debug.Panel]())
 	panel.Status("fired", fmt.Sprintf("fired: %d", d.fired))
 	return nil
 }

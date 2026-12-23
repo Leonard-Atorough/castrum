@@ -38,15 +38,11 @@ type collectorScene struct {
 func newCollectorScene(t *testing.T, loader *asset.Loader) *collectorScene {
 	t.Helper()
 	w := core.NewWorld()
-	if err := w.Provide(func(*core.World) (Window, error) {
+	w.Provide(func(*core.World) (Window, error) {
 		return NewStaticWindow(Viewport{LogicalWidth: 100, LogicalHeight: 100, WindowWidth: 100, WindowHeight: 100}), nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	if loader != nil {
-		if err := w.InsertResource(loader); err != nil {
-			t.Fatal(err)
-		}
+		w.InsertResource(loader)
 	}
 	w.NewEntity(
 		Camera{Primary: true},
@@ -161,12 +157,8 @@ func installAnimation(t *testing.T, s *collectorScene, sets map[string]animation
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.world.InsertResource(value); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.world.Provide(func(*core.World) (*signal.Hub, error) { return signal.NewHub(), nil }); err != nil {
-		t.Fatal(err)
-	}
+	s.world.InsertResource(value)
+	s.world.Provide(func(*core.World) (*signal.Hub, error) { return signal.NewHub(), nil })
 }
 
 func animate(t *testing.T, s *collectorScene, tick uint64, dt time.Duration) {

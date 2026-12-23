@@ -54,8 +54,8 @@ func restore(directory *asset.Directory) (*editor, error) {
 }
 
 func (e *editor) update(ctx *core.Context) error {
-	current := ctx.World.MustResource[*input.Snapshot]()
-	actions := ctx.World.MustResource[input.Actions]()
+	current := core.Must(ctx.World.Resource[*input.Snapshot]())
+	actions := core.Must(ctx.World.Resource[input.Actions]())
 	if !e.editing {
 		if current.KeyPressed(input.KeyF2) {
 			value, err := e.prefs.Value()

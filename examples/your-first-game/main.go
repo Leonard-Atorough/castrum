@@ -163,12 +163,10 @@ func newGame() (*castrum.Game, error) {
 	stats := g.World().NewEntity(game{})
 	score, banner, readout := spawnHUD(g)
 
-	if err := g.World().InsertResource(gameEntities{
+	g.World().InsertResource(gameEntities{
 		hull: hull, turret: turret, spawner: spawner, stats: stats,
 		camera: g.MainCamera(), score: score, banner: banner, readout: readout,
-	}); err != nil {
-		return nil, err
-	}
+	})
 
 	configureCamera(g, hull)
 	installModeHooks(g, machine, hull, turret, stats)
@@ -327,7 +325,7 @@ func installModeHooks(g *castrum.Game, machine *state.Machine[mode], hull, turre
 		})
 		turret.Update(ctx.World, func(t *gametime.Timer) { t.Running = false })
 		stats.Update(ctx.World, func(s *game) { s.Score = 0 })
-		mixer := ctx.World.MustResource[*audio.Mixer]()
+		mixer := core.Must(ctx.World.Resource[*audio.Mixer]())
 		return mixer.Fade(musicBus, 1, duckOver)
 	})
 	machine.OnExit(modePlaying, func(ctx *core.Context) error {
@@ -336,7 +334,7 @@ func installModeHooks(g *castrum.Game, machine *state.Machine[mode], hull, turre
 	})
 	for _, result := range []mode{modeWon, modeLost} {
 		machine.OnEnter(result, func(ctx *core.Context) error {
-			mixer := ctx.World.MustResource[*audio.Mixer]()
+			mixer := core.Must(ctx.World.Resource[*audio.Mixer]())
 			return mixer.Fade(musicBus, duckTo, duckOver)
 		})
 	}
@@ -361,11 +359,11 @@ func registerSystems(g *castrum.Game) {
 
 func controlsSystem() core.SystemFunc {
 	return func(ctx *core.Context) error {
-		machine := ctx.World.MustResource[*state.Machine[mode]]()
+		machine := core.Must(ctx.World.Resource[*state.Machine[mode]]())
 		if machine.Is(modePlaying) {
 			return nil
 		}
-		actions := ctx.World.MustResource[input.Actions]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		if !actions.Pressed("start") {
 			return nil
 		}
@@ -375,8 +373,8 @@ func controlsSystem() core.SystemFunc {
 
 func moveSystem() core.SystemFunc {
 	return func(ctx *core.Context) error {
-		hull := ctx.World.MustResource[gameEntities]().hull
-		actions := ctx.World.MustResource[input.Actions]()
+		hull := core.Must(ctx.World.Resource[gameEntities]()).hull
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		dt := ctx.DeltaTime.Seconds()
 		hull.Update(ctx.World, func(t *core.Transform) {
 			facing := geom.Vector2{X: 0, Y: -1}.Rotate(t.Rotation)
@@ -399,8 +397,8 @@ func moveSystem() core.SystemFunc {
 
 func turretSystem() core.SystemFunc {
 	return func(ctx *core.Context) error {
-		ents := ctx.World.MustResource[gameEntities]()
-		current := ctx.World.MustResource[*input.Snapshot]()
+		ents := core.Must(ctx.World.Resource[gameEntities]())
+		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		cam, _ := ents.camera.Component[render.Camera](ctx.World)
 		world, framed := cam.ScreenToWorld(current.Cursor())
 		if !framed {
@@ -418,8 +416,8 @@ func turretSystem() core.SystemFunc {
 // Pressed is tick-latched, so taps between fixed ticks still fire.
 func fireSystem() core.SystemFunc {
 	return func(ctx *core.Context) error {
-		turret := ctx.World.MustResource[gameEntities]().turret
-		actions := ctx.World.MustResource[input.Actions]()
+		turret := core.Must(ctx.World.Resource[gameEntities]()).turret
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		if !actions.Pressed("fire") {
 			return nil
 		}
@@ -474,7 +472,7 @@ func bulletHitsSystem() core.SystemFunc {
 		if live == nil {
 			live = core.NewQuery2[core.Transform, bullet](ctx.World)
 		}
-		ents := ctx.World.MustResource[gameEntities]()
+		ents := core.Must(ctx.World.Resource[gameEntities]())
 		center, half := viewCenterHalf(ctx, ents.camera)
 
 		kills := 0
@@ -507,7 +505,7 @@ func bulletHitsSystem() core.SystemFunc {
 		ents.stats.Update(ctx.World, func(s *game) { s.Score += kills })
 		run, _ := ents.stats.Component[game](ctx.World)
 		if run.Score >= WinScore {
-			return ctx.World.MustResource[*state.Machine[mode]]().Request(modeWon)
+			return core.Must(ctx.World.Resource[*state.Machine[mode]]()).Request(modeWon)
 		}
 		return nil
 	}
@@ -517,7 +515,7 @@ func bulletHitsSystem() core.SystemFunc {
 
 func spawnSystem() core.SystemFunc {
 	return func(ctx *core.Context) error {
-		ents := ctx.World.MustResource[gameEntities]()
+		ents := core.Must(ctx.World.Resource[gameEntities]())
 		run, _ := ents.stats.Component[game](ctx.World)
 		interval := max(SpawnEvery-SpawnShave*time.Duration(run.Score), MinSpawnEvery)
 		ents.spawner.Update(ctx.World, func(t *gametime.Timer) { t.Duration = interval })
@@ -591,12 +589,12 @@ func enemiesSystem() core.SystemFunc {
 
 func dangerSystem() core.SystemFunc {
 	return func(ctx *core.Context) error {
-		hull := ctx.World.MustResource[gameEntities]().hull
+		hull := core.Must(ctx.World.Resource[gameEntities]()).hull
 		contacts, has := hull.Component[collision.Contacts](ctx.World)
 		if !has || len(contacts.Current) == 0 {
 			return nil
 		}
-		return ctx.World.MustResource[*state.Machine[mode]]().Request(modeLost)
+		return core.Must(ctx.World.Resource[*state.Machine[mode]]()).Request(modeLost)
 	}
 }
 
@@ -604,8 +602,8 @@ func dangerSystem() core.SystemFunc {
 
 func hudSystem() core.SystemFunc {
 	return func(ctx *core.Context) error {
-		ents := ctx.World.MustResource[gameEntities]()
-		machine := ctx.World.MustResource[*state.Machine[mode]]()
+		ents := core.Must(ctx.World.Resource[gameEntities]())
+		machine := core.Must(ctx.World.Resource[*state.Machine[mode]]())
 		center, half := viewCenterHalf(ctx, ents.camera)
 		ents.score.Update(ctx.World, func(t *core.Transform) {
 			t.Position = center.Sub(half).Add(geom.Vector2{X: 80, Y: 24})
@@ -657,7 +655,7 @@ func hudSystem() core.SystemFunc {
 // --- shared helpers ---
 
 func hullWorld(ctx *core.Context) core.WorldTransform {
-	hull := ctx.World.MustResource[gameEntities]().hull
+	hull := core.Must(ctx.World.Resource[gameEntities]()).hull
 	w, _ := core.WorldMatrix(ctx.World, hull)
 	return w
 }

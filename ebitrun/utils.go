@@ -7,9 +7,9 @@ import (
 )
 
 func resolveLoader(world *core.World) (*asset.Loader, error) {
-	loader, err := world.Resource[*asset.Loader]()
-	if err != nil {
-		return nil, errs.Wrapf("ebitrun", "resolveLoader", err, "resolve asset loader")
+	loader, ok := world.Resource[*asset.Loader]()
+	if !ok {
+		return nil, errs.Newf("ebitrun", "resolveLoader", "resolve asset loader resource")
 	}
 	return loader, nil
 }

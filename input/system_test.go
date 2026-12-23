@@ -18,11 +18,9 @@ func TestFrameSystemResolvesSnapshotResource(t *testing.T) {
 	world := core.NewWorld()
 	snapshot := &Snapshot{}
 	snapshot.Keys[KeySpace] = State{Pressed: true, Held: true}
-	if err := world.Provide(func(*core.World) (*Snapshot, error) {
+	world.Provide(func(*core.World) (*Snapshot, error) {
 		return snapshot, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	ctx := &core.Context{World: world, DeltaTime: time.Second}
 	if err := NewFrameSystem(am)(ctx); err != nil {
 		t.Fatal(err)
@@ -59,11 +57,9 @@ func TestTickSystemDeliversLatchedEdges(t *testing.T) {
 	world := core.NewWorld()
 	snapshot := &Snapshot{}
 	snapshot.Keys[KeySpace] = State{Pressed: true, Held: true}
-	if err := world.Provide(func(*core.World) (*Snapshot, error) {
+	world.Provide(func(*core.World) (*Snapshot, error) {
 		return snapshot, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	ctx := &core.Context{World: world, DeltaTime: time.Second}
 	if err := NewFrameSystem(am)(ctx); err != nil {
 		t.Fatal(err)

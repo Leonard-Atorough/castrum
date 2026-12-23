@@ -113,9 +113,9 @@ type system struct {
 
 func (s *system) Update(ctx *core.Context) error {
 
-	mixer, err := ctx.World.Resource[*Mixer]()
-	if err != nil {
-		return errs.Wrapf("audio", "system.Update", err, "resolve *Mixer")
+	mixer, ok := ctx.World.Resource[*Mixer]()
+	if !ok {
+		return errs.Newf("audio", "system.Update", "resolve *Mixer resource")
 	}
 	if mixer == nil {
 		return errs.Newf("audio", "system.Update", "*Mixer resource not found")
@@ -137,9 +137,9 @@ func (s *system) Update(ctx *core.Context) error {
 	if s.oneshots == nil {
 		s.oneshots = core.NewQuery2[Player, oneshot](ctx.World)
 	}
-	hub, err := ctx.World.Resource[*signal.Hub]()
-	if err != nil {
-		return errs.Wrapf("audio", "system.Update", err, "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
+	hub, ok := ctx.World.Resource[*signal.Hub]()
+	if !ok {
+		return errs.Newf("audio", "system.Update", "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 	}
 	s.hub = hub
 

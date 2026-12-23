@@ -248,13 +248,13 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 	if s.timers == nil {
 		s.timers = core.NewQuery1[Timer](ctx.World)
 	}
-	groups, err := ctx.World.Resource[*Groups]()
-	if err != nil {
-		return errs.Wrapf("gametime", "timerSystem.Update", err, "timer system: resolve timer groups; provide *gametime.Groups to the world, typically gametime.NewGroups() through World.Provide")
+	groups, ok := ctx.World.Resource[*Groups]()
+	if !ok {
+		return errs.Newf("gametime", "timerSystem.Update", "timer system: resolve timer groups; provide *gametime.Groups to the world, typically gametime.NewGroups() through World.Provide")
 	}
-	hub, err := ctx.World.Resource[*signal.Hub]()
-	if err != nil {
-		return errs.Wrapf("gametime", "timerSystem.Update", err, "timer system: resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
+	hub, ok := ctx.World.Resource[*signal.Hub]()
+	if !ok {
+		return errs.Newf("gametime", "timerSystem.Update", "timer system: resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 	}
 
 	var groupErr error
