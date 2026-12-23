@@ -132,9 +132,18 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 	})
 	stage.System("debug", record("debug")).InGroup("debug")
 	stage.System("other", record("other"))
-	if err := stage.Run(ctx); err == nil {
-		t.Fatal("Run succeeded before composition")
-	}
+	func() {
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Fatal("Run succeeded before composition")
+			}
+			if err, ok := r.(error); !ok || !strings.Contains(err.Error(), "before composition") {
+				t.Fatalf("panic = %v, want an error naming composition", r)
+			}
+		}()
+		_ = stage.Run(ctx)
+	}()
 	if _, err := s.Compose(); err != nil {
 		t.Fatal(err)
 	}

@@ -53,13 +53,14 @@ type Stage struct {
 }
 
 // Run calls this stage's systems sequentially using the most recently composed
-// plan. It checks each system's group immediately before calling it and flushes
+// plan. It panics if called before [Schedule.Compose] — that is a wiring bug.
+// It checks each system's group immediately before calling it and flushes
 // their commands at the end of each flight. A system error discards commands
 // queued by that flight and is wrapped with the stage and system label.
 // A command panic propagates.
 func (s *Stage) Run(ctx *core.Context) error {
 	if s.owner == nil || s.owner.plan == nil {
-		return errs.Newf("schedule", "Stage.Run", "cannot run %s before composition", stageNames[s.id])
+		panic(errs.Newf("schedule", "Stage.Run", "cannot run %s before composition", stageNames[s.id]))
 	}
 	type commandBatch struct {
 		label    string
@@ -113,7 +114,7 @@ func (s *Stage) Add(systems ...core.SystemFunc) {
 // It panics if key is empty. Duplicate keys are detected by [Schedule.Compose].
 func (s *Stage) System(key Key, run core.SystemFunc) Registration {
 	if key == "" {
-		panic(errs.Newf("schedule", "Stage.System", "key cannot be empty").Error())
+		panic(errs.Newf("schedule", "Stage.System", "key cannot be empty"))
 	}
 	s.entries = append(s.entries, entry{key: key, run: run})
 	return Registration{stage: s, index: len(s.entries) - 1}
