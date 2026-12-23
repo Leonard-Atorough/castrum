@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **experimental:** Implement the `Try` functional wrapper which turns 'do-panic' methods/functions into 'do-error' methods/functions (#387)
+- ? Implement the `Try` functional wrapper which turns 'do-panic' methods/functions into 'do-error' methods/functions (#387)
 - Implement component hierarchy (#380)
 
 ### Changed
@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use local space interpolation in collector and related systems (#377)
 - Enhance grid cell management with maxEntryCells constant and budget checks (#376)
 - Handle unknown gamepad axis and improve window size setting behavior
+
+### Miscellaneous
+- Remove the experimental Try/TryVoid wrappers (#387 (#388)
 
 ## [0.5.0-beta.1] - 2026-12-17
 
