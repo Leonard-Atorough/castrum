@@ -62,7 +62,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 
 	// State hooks swap loops, fire stings, and duck the music bus.
 	machine.OnEnter(explore, func(ctx *core.Context) error {
-		mixer := ctx.World.MustResource[*audio.Mixer]()
+		mixer := core.Must(ctx.World.Resource[*audio.Mixer]())
 		if err := mixer.Fade(musicBus, 1, duckOver); err != nil {
 			return err
 		}
@@ -74,14 +74,14 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		}); err != nil {
 			return err
 		}
-		mixer := ctx.World.MustResource[*audio.Mixer]()
+		mixer := core.Must(ctx.World.Resource[*audio.Mixer]())
 		if err := mixer.Fade(musicBus, combatDuck, duckOver); err != nil {
 			return err
 		}
 		return swapSource(ctx.World, musicEntity, audioassets.BossFight)
 	})
 
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "SPACE: toggle explore/combat   music changes with the mode")
 	g.Schedule().Frame.Prepare.Add(controls(machine))
 	g.Schedule().Frame.Present.Add(readout(machine, musicEntity))
@@ -90,7 +90,7 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 
 func controls(machine *state.Machine[mode]) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		current := ctx.World.MustResource[*input.Snapshot]()
+		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		if !current.KeyPressed(input.KeySpace) {
 			return nil
 		}
@@ -107,7 +107,7 @@ func readout(machine *state.Machine[mode], music core.Entity) core.SystemFunc {
 		if !ok {
 			return fmt.Errorf("player component is missing")
 		}
-		panel := ctx.World.MustResource[*debug.Panel]()
+		panel := core.Must(ctx.World.Resource[*debug.Panel]())
 		panel.Status("mode", "mode: "+string(machine.Current()))
 		panel.Status("music", "music: "+string(p.Current()))
 		return nil

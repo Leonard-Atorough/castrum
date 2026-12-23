@@ -13,16 +13,12 @@ import (
 func newTimerHarness(t *testing.T) (*core.World, core.SystemFunc) {
 	t.Helper()
 	world := core.NewWorld()
-	if err := world.Provide(func(*core.World) (*Groups, error) {
+	world.Provide(func(*core.World) (*Groups, error) {
 		return NewGroups(), nil
-	}); err != nil {
-		t.Fatalf("provide timer groups: %v", err)
-	}
-	if err := world.Provide(func(*core.World) (*signal.Hub, error) {
+	})
+	world.Provide(func(*core.World) (*signal.Hub, error) {
 		return signal.NewHub(), nil
-	}); err != nil {
-		t.Fatalf("provide signal hub: %v", err)
-	}
+	})
 	return world, NewTimerSystem()
 }
 
@@ -318,10 +314,7 @@ func TestHasCompletedRepeatingNeverReadsCompleted(t *testing.T) {
 
 func TestSystem_GroupPauseHoldsAndResumeContinues(t *testing.T) {
 	world, sys := newTimerHarness(t)
-	groups, err := world.Resource[*Groups]()
-	if err != nil {
-		t.Fatal(err)
-	}
+	groups := core.Must(world.Resource[*Groups]())
 	dt := 100 * time.Millisecond
 	spawn := func(group string, running bool) core.Entity {
 		timer := NewTimer(time.Second, false)
@@ -361,10 +354,7 @@ func TestSystem_GroupPauseHoldsAndResumeContinues(t *testing.T) {
 
 func TestSystem_GroupScaleAdvancesProportionally(t *testing.T) {
 	world, sys := newTimerHarness(t)
-	groups, err := world.Resource[*Groups]()
-	if err != nil {
-		t.Fatal(err)
-	}
+	groups := core.Must(world.Resource[*Groups]())
 	if err := groups.SetScale("slow", 0.5); err != nil {
 		t.Fatal(err)
 	}
@@ -444,10 +434,7 @@ func TestSystem_RequiresGroupsResource(t *testing.T) {
 // instead of converting an unrepresentable value into elapsed time.
 func TestSystem_UnrepresentableGroupScaleFailsTick(t *testing.T) {
 	world, sys := newTimerHarness(t)
-	groups, err := world.Resource[*Groups]()
-	if err != nil {
-		t.Fatal(err)
-	}
+	groups := core.Must(world.Resource[*Groups]())
 	// 1e12 * 100ms overflows int64 nanoseconds by three orders of
 	// magnitude. The scale is finite, so only the advancement guard
 	// catches it.
@@ -458,7 +445,7 @@ func TestSystem_UnrepresentableGroupScaleFailsTick(t *testing.T) {
 	huge.Group = "huge"
 	world.NewEntity(huge)
 
-	err = sys(&core.Context{World: world, Tick: 1, DeltaTime: 100 * time.Millisecond})
+	err := sys(&core.Context{World: world, Tick: 1, DeltaTime: 100 * time.Millisecond})
 	if err == nil || !strings.Contains(err.Error(), "not representable") {
 		t.Errorf("tick under an unrepresentable scale = %v, want an error naming the contribution", err)
 	}
@@ -485,7 +472,7 @@ func TestTimerCompletionDoesNotOverflowElapsed(t *testing.T) {
 
 func TestTimerRejectsRoundedDurationBoundary(t *testing.T) {
 	world, sys := newTimerHarness(t)
-	groups := world.MustResource[*Groups]()
+	groups := core.Must(world.Resource[*Groups]())
 	if err := groups.SetScale("boundary", math.Ldexp(1, 63)); err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +490,7 @@ func TestTimerRejectsRoundedDurationBoundary(t *testing.T) {
 
 func TestSystemEmitsCompletedSignal(t *testing.T) {
 	world, sys := newTimerHarness(t)
-	hub := world.MustResource[*signal.Hub]()
+	hub := core.Must(world.Resource[*signal.Hub]())
 	entity := world.NewEntity(NewTimer(150*time.Millisecond, false))
 	reader := hub.NewReader[Completed]()
 	tick(t, world, sys, 1, 100*time.Millisecond)
@@ -522,7 +509,7 @@ func TestSystemEmitsCompletedSignal(t *testing.T) {
 // completion and emits one signal.
 func TestRepeatingTimerEmitsOneSignalPerCompletionTick(t *testing.T) {
 	world, sys := newTimerHarness(t)
-	hub := world.MustResource[*signal.Hub]()
+	hub := core.Must(world.Resource[*signal.Hub]())
 
 	world.NewEntity(NewTimer(50*time.Millisecond, true))
 
@@ -540,7 +527,7 @@ func TestRepeatingTimerEmitsOneSignalPerCompletionTick(t *testing.T) {
 
 func TestTimerSystemFollowsReplacedHub(t *testing.T) {
 	world, sys := newTimerHarness(t)
-	oldHub := world.MustResource[*signal.Hub]()
+	oldHub := core.Must(world.Resource[*signal.Hub]())
 	oldDone := oldHub.NewReader[Completed]()
 	dt := 100 * time.Millisecond
 	entity := world.NewEntity(NewTimer(dt, false))

@@ -136,7 +136,7 @@ func newGame() (*castrum.Game, error) {
 		return nil
 	})
 
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Message("rows: rect, circle, line")
 	panel.Message("columns: filled, outlined, spinning, stretched by scale, half-faded")
 

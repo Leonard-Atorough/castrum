@@ -94,8 +94,8 @@ func newGame() (*demo, error) {
 		t.Position = geom.Vector2{X: 640, Y: 360}
 	})
 
-	d := &demo{game: g, director: g.World().MustResource[*scene.Director]()}
-	g.World().MustResource[*debug.Panel]().Status("controls", "SPACE: switch rooms   S: toggle scanner")
+	d := &demo{game: g, director: core.Must(g.World().Resource[*scene.Director]())}
+	core.Must(g.World().Resource[*debug.Panel]()).Status("controls", "SPACE: switch rooms   S: toggle scanner")
 
 	moving := core.NewQuery2[core.Transform, drift](g.World())
 	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
@@ -120,7 +120,7 @@ func newGame() (*demo, error) {
 }
 
 func (d *demo) controls(ctx *core.Context) error {
-	actions := ctx.World.MustResource[input.Actions]()
+	actions := core.Must(ctx.World.Resource[input.Actions]())
 	// Give switching priority if both actions occur in the same frame.
 	if actions.JustPressed("travel") {
 		next := field
@@ -168,14 +168,14 @@ func (d *demo) roomHooks(name string) scene.Hooks {
 				}
 			}
 			d.location = name
-			panel := ctx.World.MustResource[*debug.Panel]()
+			panel := core.Must(ctx.World.Resource[*debug.Panel]())
 			panel.Status("location", "Location: "+name)
 			panel.Message("Enter " + name)
 			return nil
 		},
 		Exit: func(ctx *core.Context, _ *scene.Handle) error {
 			// Keep the shared status when a replacement enters first.
-			ctx.World.MustResource[*debug.Panel]().Message("Exit " + name)
+			core.Must(ctx.World.Resource[*debug.Panel]()).Message("Exit " + name)
 			return nil
 		},
 	}
@@ -184,11 +184,11 @@ func (d *demo) roomHooks(name string) scene.Hooks {
 func scannerHooks() scene.Hooks {
 	return scene.Hooks{
 		Enter: func(ctx *core.Context, _ *scene.Handle) error {
-			ctx.World.MustResource[*debug.Panel]().Status("scanner", "Scanner: active")
+			core.Must(ctx.World.Resource[*debug.Panel]()).Status("scanner", "Scanner: active")
 			return nil
 		},
 		Exit: func(ctx *core.Context, _ *scene.Handle) error {
-			ctx.World.MustResource[*debug.Panel]().Status("scanner", "")
+			core.Must(ctx.World.Resource[*debug.Panel]()).Status("scanner", "")
 			return nil
 		},
 	}

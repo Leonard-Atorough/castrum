@@ -66,9 +66,9 @@ func (r *Registry) codecsOrError() (*asset.Codecs, error) {
 	if r.world == nil {
 		return nil, errs.Newf("serialization", "Registry.codecsOrError", "resolve asset codecs: registry has no world")
 	}
-	codecs, err := r.world.Resource[*asset.Codecs]()
-	if err != nil {
-		return nil, errs.Wrapf("serialization", "Registry.codecsOrError", err, "resolve asset codecs")
+	codecs, ok := r.world.Resource[*asset.Codecs]()
+	if !ok {
+		return nil, errs.Newf("serialization", "Registry.codecsOrError", "resolve asset codecs resource")
 	}
 	return codecs, nil
 }

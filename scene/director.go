@@ -225,7 +225,7 @@ func (d *Director) execute(ctx *core.Context, loaderFor loaderSource) error {
 		}
 	}
 	if ctx.World != nil {
-		if am, err := ctx.World.Resource[input.Edges](); err == nil {
+		if am, ok := ctx.World.Resource[input.Edges](); ok {
 			am.FlushEdges()
 		}
 	}
@@ -384,9 +384,9 @@ func (d *Director) loaderFor(ctx *core.Context, tree Node) (*asset.Loader, error
 	if !hasAssets(tree) {
 		return nil, nil
 	}
-	loader, err := ctx.World.Resource[*asset.Loader]()
-	if err != nil {
-		return nil, errs.Wrapf("scene", "Director.loaderFor", err, "system")
+	loader, ok := ctx.World.Resource[*asset.Loader]()
+	if !ok {
+		return nil, errs.Newf("scene", "Director.loaderFor", "resolve asset loader resource")
 	}
 	return loader, nil
 }

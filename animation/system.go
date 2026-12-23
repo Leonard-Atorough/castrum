@@ -27,13 +27,13 @@ func Animate(ctx *core.Context) error {
 	if _, _, ok := animators.First(); !ok {
 		return nil
 	}
-	animations, err := ctx.World.Resource[Sets]()
-	if err != nil {
-		return errs.Wrapf("animation", "Animate", err, "register animation sets with World.InsertResource")
+	animations, ok := ctx.World.Resource[Sets]()
+	if !ok {
+		return errs.Newf("animation", "Animate", "register animation sets with World.InsertResource")
 	}
-	hub, err := ctx.World.Resource[*signal.Hub]()
-	if err != nil {
-		return errs.Wrapf("animation", "Animate", err, "provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
+	hub, ok := ctx.World.Resource[*signal.Hub]()
+	if !ok {
+		return errs.Newf("animation", "Animate", "provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
 	}
 
 	dt := ctx.DeltaTime.Seconds()

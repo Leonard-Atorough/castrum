@@ -62,7 +62,7 @@ func run() error {
 			Style: sprite.Style{Color: &color.RGBA{G: 200, B: 255, A: 255}},
 		},
 	)
-	listener := g.World().MustResource[*audio.Listener]()
+	listener := core.Must(g.World().Resource[*audio.Listener]())
 	listener.Range = sourceRange
 	listener.Enabled = true
 	listener.Mode = audio.FixedPosition
@@ -84,7 +84,7 @@ func run() error {
 		},
 	)
 
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "WASD/arrows: move the listener   1/2/3: attenuation curve   SPACE: spatial one-shot")
 	g.Schedule().Tick.Update.Add(listenerSystem(listener, listenerEntity, sourceEntity))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
@@ -93,7 +93,7 @@ func run() error {
 
 func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		dir := geom.Vector2{X: actions.Axis("move_x"), Y: actions.Axis("move_y")}
 		if !dir.IsZero() {
 			dir = dir.Normalize()
@@ -105,7 +105,7 @@ func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity)
 		})
 		l.Position = position
 
-		current := ctx.World.MustResource[*input.Snapshot]()
+		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		for _, curve := range attenuationCurves {
 			if !current.KeyPressed(curve.key) {
 				continue
@@ -113,7 +113,7 @@ func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity)
 			sourceEntity.Update(ctx.World, func(p *audio.Player) {
 				p.Settings.Attenuation = curve.name
 			})
-			panel := ctx.World.MustResource[*debug.Panel]()
+			panel := core.Must(ctx.World.Resource[*debug.Panel]())
 			panel.Status("attenuation", "attenuation: "+curve.name)
 		}
 		if current.KeyPressed(input.KeySpace) {

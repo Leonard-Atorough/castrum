@@ -23,9 +23,7 @@ func systemWorld(t *testing.T, policy asset.CachePolicy) (*core.World, *asset.Lo
 		t.Fatal(err)
 	}
 	world := core.NewWorld()
-	if err := world.InsertResource(loader); err != nil {
-		t.Fatal(err)
-	}
+	world.InsertResource(loader)
 	return world, loader, files
 }
 
@@ -290,9 +288,7 @@ func TestTextLayoutSystemRetriesAfterLoaderInvalidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	world := core.NewWorld()
-	if err := world.InsertResource(loader); err != nil {
-		t.Fatal(err)
-	}
+	world.InsertResource(loader)
 	existing := world.NewEntity(Text{Size: 20, Content: "existing"}, ComputedText{})
 	newEntity := world.NewEntity(Text{Size: 20, Content: "new"})
 	files.invalidate = loader.InvalidateAll

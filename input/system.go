@@ -12,9 +12,9 @@ import (
 // It returns an error if the snapshot resource is not registered.
 func NewFrameSystem(am *ActionMap) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		snapshot, err := ctx.World.Resource[*Snapshot]()
-		if err != nil {
-			return errs.Wrapf("input", "NewFrameSystem", err, "frame system: resolve snapshot")
+		snapshot, ok := ctx.World.Resource[*Snapshot]()
+		if !ok {
+			return errs.Newf("input", "NewFrameSystem", "frame system: resolve snapshot resource")
 		}
 		am.Update(snapshot, ctx.DeltaTime.Seconds())
 		return nil

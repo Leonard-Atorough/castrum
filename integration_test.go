@@ -124,7 +124,7 @@ func TestEngineDefaultsRunWithoutOptions(t *testing.T) {
 
 func TestTickSystemsSeePreparedTimersAndResolvedMovement(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
-	hub := g.World().MustResource[*signal.Hub]()
+	hub := core.Must(g.World().Resource[*signal.Hub]())
 	timerReader := hub.NewReader[gametime.Completed]()
 	animationReader := hub.NewReader[animation.Completed]()
 	collisionReader := hub.NewReader[collision.Entered]()
@@ -139,9 +139,7 @@ func TestTickSystemsSeePreparedTimersAndResolvedMovement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := g.World().InsertResource(sets); err != nil {
-		t.Fatal(err)
-	}
+	g.World().InsertResource(sets)
 	animator, err := animation.NewAnimator("test", "run")
 	if err != nil {
 		t.Fatal(err)
@@ -177,7 +175,7 @@ func TestTickSystemsSeePreparedTimersAndResolvedMovement(t *testing.T) {
 
 func TestCollisionSignalsReachFrameAfterFixedTicks(t *testing.T) {
 	g := New()
-	hub := g.World().MustResource[*signal.Hub]()
+	hub := core.Must(g.World().Resource[*signal.Hub]())
 
 	shape, err := collision.NewRectangleCollider(geom.Rect{
 		Min: geom.Vector2{X: -1, Y: -1},
@@ -216,10 +214,7 @@ func TestBindingEdgesReachFramePrepareAndTickSystems(t *testing.T) {
 		"jump": {input.KeyInput{Key: input.KeySpace}.Binding()},
 	}
 	g := New(WithBindings(bindings), WithFixedTPS(4))
-	am, err := g.World().Resource[input.Actions]()
-	if err != nil {
-		t.Fatalf("resolve action map: %v", err)
-	}
+	am := core.Must(g.World().Resource[input.Actions]())
 	var framePresses int
 	g.Schedule().Frame.Prepare.System("frame input", func(*core.Context) error {
 		if am.JustPressed("jump") {
@@ -292,13 +287,13 @@ func TestPressEdgeIsSeenOnceAcrossCatchUpTicks(t *testing.T) {
 
 func TestSpatialAudioFollowsFixedMovementDuringPause(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
-	listener := g.World().MustResource[*audio.Listener]()
+	listener := core.Must(g.World().Resource[*audio.Listener]())
 	listener.Enabled, listener.Mode, listener.Range = true, audio.FixedPosition, 100
 	settings := audio.DefaultSettings()
 	settings.Spatial = true
 	entity := newTestAudioEntity(t, g, settings, core.Transform{})
 	controller := &integrationAudioController{}
-	if err := g.World().MustResource[*audio.Backend]().Attach(controller); err != nil {
+	if err := core.Must(g.World().Resource[*audio.Backend]()).Attach(controller); err != nil {
 		t.Fatal(err)
 	}
 	g.Schedule().Tick.Update.System("move", func(ctx *core.Context) error {
@@ -316,7 +311,7 @@ func TestSpatialAudioFollowsFixedMovementDuringPause(t *testing.T) {
 
 func TestAudioFadeAdvancesWithAndWithoutBackend(t *testing.T) {
 	g := newTestGame(t, WithMaxFrameTime(time.Second))
-	mixer := g.World().MustResource[*audio.Mixer]()
+	mixer := core.Must(g.World().Resource[*audio.Mixer]())
 	if err := mixer.FadeMaster(0, time.Second); err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +323,7 @@ func TestAudioFadeAdvancesWithAndWithoutBackend(t *testing.T) {
 	newTestAudioEntity(t, g, audio.DefaultSettings())
 	newTestAudioEntity(t, g, audio.DefaultSettings())
 	controller := &integrationAudioController{}
-	if err := g.World().MustResource[*audio.Backend]().Attach(controller); err != nil {
+	if err := core.Must(g.World().Resource[*audio.Backend]()).Attach(controller); err != nil {
 		t.Fatal(err)
 	}
 	advanceTestGame(t, g, 250*time.Millisecond)
@@ -342,14 +337,14 @@ func TestAudioFinishedSignalReachesPresentOnly(t *testing.T) {
 	g := newTestGame(t)
 	controller := &integrationAudioController{finished: true}
 	entity := newTestAudioEntity(t, g, audio.DefaultSettings())
-	hub := g.World().MustResource[*signal.Hub]()
+	hub := core.Must(g.World().Resource[*signal.Hub]())
 	post := hub.NewReader[audio.Finished]()
 	fixed := hub.NewReader[audio.Finished]()
 	nextFrame := hub.NewReader[audio.Finished]()
 	g.Schedule().Frame.Prepare.System("configure", func(*core.Context) error {
-		return g.World().MustResource[*audio.Mixer]().SetMasterVolume(0.5)
+		return core.Must(g.World().Resource[*audio.Mixer]()).SetMasterVolume(0.5)
 	})
-	if err := g.World().MustResource[*audio.Backend]().Attach(controller); err != nil {
+	if err := core.Must(g.World().Resource[*audio.Backend]()).Attach(controller); err != nil {
 		t.Fatal(err)
 	}
 	var finished audio.Finished
@@ -401,7 +396,7 @@ func TestAudioBackendFailureSurfacesThroughAdvance(t *testing.T) {
 
 	wantErr := errors.New("backend failed")
 	controller := &integrationAudioController{err: wantErr}
-	if err := g.World().MustResource[*audio.Backend]().Attach(controller); err != nil {
+	if err := core.Must(g.World().Resource[*audio.Backend]()).Attach(controller); err != nil {
 		t.Fatal(err)
 	}
 	err := g.Advance(time.Millisecond)
@@ -420,8 +415,8 @@ func TestStateTransitionsOrderAgainstScenesAndFrameWork(t *testing.T) {
 	g := newTestGame(t, WithScenes(), WithState(machine), WithBindings(input.Bindings{
 		"start": {input.KeyInput{Key: input.KeySpace}.Binding()},
 	}))
-	director := g.World().MustResource[*scene.Director]()
-	hub := g.World().MustResource[*signal.Hub]()
+	director := core.Must(g.World().Resource[*scene.Director]())
+	hub := core.Must(g.World().Resource[*signal.Hub]())
 	startupSignal := hub.NewReader[state.Initialized[string]]()
 	frameSignal := hub.NewReader[state.Initialized[string]]()
 	changed := hub.NewReader[state.Changed[string]]()
@@ -589,7 +584,7 @@ func TestStateMachinesAdvanceWhilePaused(t *testing.T) {
 
 func TestSceneLifecycleLeavesGroupStateToGameCode(t *testing.T) {
 	g := newTestGame(t, WithScenes())
-	director := g.World().MustResource[*scene.Director]()
+	director := core.Must(g.World().Resource[*scene.Director]())
 
 	var updates int
 	g.Schedule().Tick.Update.System("mission", func(*core.Context) error {
@@ -758,7 +753,7 @@ func TestTweenClocksFollowPauseAndTimeScale(t *testing.T) {
 
 func TestSchedulerWiredIntoEngine(t *testing.T) {
 	g := newTestGame(t)
-	scheduler := g.World().MustResource[*gametime.Scheduler]()
+	scheduler := core.Must(g.World().Resource[*gametime.Scheduler]())
 	var ran int
 	if err := scheduler.Every("wired", 1, func(*core.Context) error {
 		ran++

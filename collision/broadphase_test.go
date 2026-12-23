@@ -17,10 +17,7 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 	target := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 1000}}, collider)
 	invalid := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: math.MaxFloat64}}, collider)
 
-	queries, err := h.world.Resource[*Queries]()
-	if err != nil {
-		t.Fatal(err)
-	}
+	queries := core.Must(h.world.Resource[*Queries]())
 
 	if hit, ok := queries.Raycast(pointSegment(geom.Vector2{X: 1000}), RaycastFilter{Mask: math.MaxUint32}); ok {
 		t.Fatalf("raycast before first sync hit entity %d", hit.Entity)
@@ -91,10 +88,7 @@ func TestBroadphaseIndexesLargeCollider(t *testing.T) {
 	entity := h.world.NewEntity(core.Transform{}, collider)
 
 	h.step(nil)
-	queries, err := h.world.Resource[*Queries]()
-	if err != nil {
-		t.Fatal(err)
-	}
+	queries := core.Must(h.world.Resource[*Queries]())
 	for _, segment := range []geom.Segment{
 		pointSegment(geom.Vector2{}),
 		{Start: geom.Vector2{X: -1e6}, End: geom.Vector2{X: 1e6}},

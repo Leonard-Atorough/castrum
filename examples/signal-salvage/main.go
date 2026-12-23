@@ -127,12 +127,10 @@ func newGame() (*castrum.Game, error) {
 		t.Position = geom.Vector2{X: screenWidth / 2, Y: screenHeight / 2}
 	})
 
-	director := game.World().MustResource[*scene.Director]()
-	panel := game.World().MustResource[*debug.Panel]()
+	director := core.Must(game.World().Resource[*scene.Director]())
+	panel := core.Must(game.World().Resource[*debug.Panel]())
 	state := &runState{displayedSeconds: -1}
-	if err := game.World().InsertResource(state); err != nil {
-		return nil, err
-	}
+	game.World().InsertResource(state)
 
 	briefing := makeBriefingScene()
 	arena, err := makeArenaScene()
@@ -148,9 +146,9 @@ func newGame() (*castrum.Game, error) {
 	})
 	game.Schedule().Frame.Prepare.Add(func(ctx *core.Context) error {
 		world := ctx.World
-		state := world.MustResource[*runState]()
-		director := world.MustResource[*scene.Director]()
-		actions := world.MustResource[input.Actions]()
+		state := core.Must(world.Resource[*runState]())
+		director := core.Must(world.Resource[*scene.Director]())
+		actions := core.Must(world.Resource[input.Actions]())
 		if actions.JustPressed("start") {
 			if !director.Live(state.briefing) {
 				return nil
@@ -188,7 +186,7 @@ func newGame() (*castrum.Game, error) {
 
 func addRoundSystems(game *castrum.Game, result scene.Scene) {
 	world := game.World()
-	hub := world.MustResource[*signal.Hub]()
+	hub := core.Must(world.Resource[*signal.Hub]())
 	playerQuery := core.NewQuery2[pilot, core.Transform](world)
 	droneQuery := core.NewQuery2[core.Transform, pulseDrone](world)
 	scoreQuery := core.NewQuery2[scoreLabel, text.Text](world)
@@ -198,7 +196,7 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 	// Resolve core collection before timeout so a final-tick pickup wins.
 	tick := game.Schedule().Tick
 	tick.Update.System("round.player-motion", func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		for _, row := range playerQuery.Execute() {
 			direction := geom.Vector2{
 				X: actions.Axis("move_x"),
@@ -227,7 +225,7 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 		return nil
 	}).InGroup(roundGroup)
 	tick.Resolve.System("round.collision-events", func(ctx *core.Context) error {
-		state := ctx.World.MustResource[*runState]()
+		state := core.Must(ctx.World.Resource[*runState]())
 		player, _, _, ok := playerQuery.First()
 		if !ok {
 			return nil
@@ -255,8 +253,8 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 		})
 	}).After(collision.SystemName).InGroup(roundGroup)
 	tick.Resolve.System("round.score", hub.Consumer(func(ctx *core.Context, _ coreCollected) error {
-		state := ctx.World.MustResource[*runState]()
-		panel := ctx.World.MustResource[*debug.Panel]()
+		state := core.Must(ctx.World.Resource[*runState]())
+		panel := core.Must(ctx.World.Resource[*debug.Panel]())
 		if state.finished {
 			return nil
 		}
@@ -272,7 +270,7 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 		return nil
 	})).After("round.collision-events").InGroup(roundGroup)
 	tick.Resolve.System("round.clock", hub.Consumer(func(ctx *core.Context, event gametime.Completed) error {
-		state := ctx.World.MustResource[*runState]()
+		state := core.Must(ctx.World.Resource[*runState]())
 		if state.finished ||
 			!event.Entity.HasComponent[roundClock](world) {
 			return nil
@@ -281,7 +279,7 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 		return nil
 	})).After("round.score").InGroup(roundGroup)
 	tick.Complete.System("round.clock-display", func(ctx *core.Context) error {
-		state := ctx.World.MustResource[*runState]()
+		state := core.Must(ctx.World.Resource[*runState]())
 		for _, row := range clockQuery.Execute() {
 			seconds := int(math.Ceil(max(0, row.B.Duration-row.B.Elapsed).Seconds()))
 			if seconds == state.displayedSeconds {
@@ -293,9 +291,9 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 		return nil
 	}).InGroup(roundGroup)
 	tick.Complete.System("round.resolve", hub.Consumer(func(ctx *core.Context, event roundEnded) error {
-		state := ctx.World.MustResource[*runState]()
-		panel := ctx.World.MustResource[*debug.Panel]()
-		director := ctx.World.MustResource[*scene.Director]()
+		state := core.Must(ctx.World.Resource[*runState]())
+		panel := core.Must(ctx.World.Resource[*debug.Panel]())
+		director := core.Must(ctx.World.Resource[*scene.Director]())
 		if state.finished {
 			return nil
 		}

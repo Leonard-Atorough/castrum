@@ -64,10 +64,7 @@ func run() error {
 
 // buildSets runs after the engine provides the asset loader.
 func buildSets(w *core.World) (animation.Sets, error) {
-	loader, err := w.Resource[*asset.Loader]()
-	if err != nil {
-		return animation.Sets{}, err
-	}
+	loader := core.Must(w.Resource[*asset.Loader]())
 	tracks := make(map[string]animation.Track, len(strips))
 	for _, strip := range strips {
 		tr, err := track(loader, strip)
@@ -131,10 +128,7 @@ func newGame() (*castrum.Game, error) {
 		castrum.WithResourceProvider(buildSets),
 	)
 
-	sets, err := g.World().Resource[animation.Sets]()
-	if err != nil {
-		return nil, err
-	}
+	sets := core.Must(g.World().Resource[animation.Sets]())
 
 	animator, err := animation.NewAnimator("samurai", "idle")
 	if err != nil {
@@ -146,9 +140,9 @@ func newGame() (*castrum.Game, error) {
 		core.Transform{Scale: geom.Vector2{X: Scale, Y: Scale}},
 	)
 	g.Schedule().Frame.Prepare.Add(playbackSystem(samurai))
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "LEFT/RIGHT: run   SPACE: pause   1: attack   2: hurt   (idle is the default)")
-	completed := g.World().MustResource[*signal.Hub]().NewReader[animation.Completed]()
+	completed := core.Must(g.World().Resource[*signal.Hub]()).NewReader[animation.Completed]()
 	g.Schedule().Tick.Complete.Add(func(ctx *core.Context) error {
 		value, ok := samurai.Component[animation.Animator](ctx.World)
 		if !ok {
@@ -176,7 +170,7 @@ func newGame() (*castrum.Game, error) {
 
 func playbackSystem(samurai core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		value, ok := samurai.Component[animation.Animator](ctx.World)
 		if !ok {
 			return fmt.Errorf("samurai has no animator component")

@@ -39,8 +39,8 @@ func run() error {
 	)
 
 	world := g.World()
-	queries := world.MustResource[*collision.Queries]()
-	panel := world.MustResource[*debug.Panel]()
+	queries := core.Must(world.Resource[*collision.Queries]())
+	panel := core.Must(world.Resource[*debug.Panel]())
 	origin := geom.Vector2{X: -500}
 
 	world.NewEntity(
@@ -79,7 +79,7 @@ func run() error {
 
 	camera := g.MainCamera()
 	g.Schedule().Tick.Resolve.Add(func(ctx *core.Context) error {
-		current := ctx.World.MustResource[*input.Snapshot]()
+		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		cam, _ := camera.Component[render.Camera](ctx.World)
 		end, framed := cam.ScreenToWorld(current.Cursor())
 		if !framed {

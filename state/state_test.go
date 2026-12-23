@@ -13,11 +13,9 @@ import (
 func testContext(t *testing.T) *core.Context {
 	t.Helper()
 	world := core.NewWorld()
-	if err := world.Provide(func(*core.World) (*signal.Hub, error) {
+	world.Provide(func(*core.World) (*signal.Hub, error) {
 		return signal.NewHub(), nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	return &core.Context{World: world}
 }
 
@@ -34,11 +32,9 @@ func TestMissingHubPreservesPendingState(t *testing.T) {
 	if pending, ok := m.Pending(); m.initialized || !m.Is(0) || !ok || pending != 1 {
 		t.Fatal("hub resolution failure changed initialization or pending intent")
 	}
-	if err := ctx.World.Provide(func(*core.World) (*signal.Hub, error) {
+	ctx.World.Provide(func(*core.World) (*signal.Hub, error) {
 		return signal.NewHub(), nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	for range 2 {
 		if err := system(ctx); err != nil {
 			t.Fatal(err)
@@ -99,7 +95,7 @@ func TestRestartReentersCurrentState(t *testing.T) {
 	})
 
 	ctx := testContext(t)
-	hub := ctx.World.MustResource[*signal.Hub]()
+	hub := core.Must(ctx.World.Resource[*signal.Hub]())
 	changed := hub.NewReader[Changed[int]]()
 	system := NewSystem(m)
 	if err := system(ctx); err != nil {
@@ -190,7 +186,7 @@ func TestWithInitialCopiesConfiguration(t *testing.T) {
 func TestHookOrderAndContext(t *testing.T) {
 	m := New[string]().WithInitial("boot")
 	ctx := testContext(t)
-	hub := ctx.World.MustResource[*signal.Hub]()
+	hub := core.Must(ctx.World.Resource[*signal.Hub]())
 	initialized := hub.NewReader[Initialized[string]]()
 	changed := hub.NewReader[Changed[string]]()
 	observer := hub.NewReader[Changed[string]]()
@@ -332,7 +328,7 @@ func TestHookErrors(t *testing.T) {
 			}
 			system := NewSystem(m)
 			ctx := testContext(t)
-			hub := ctx.World.MustResource[*signal.Hub]()
+			hub := core.Must(ctx.World.Resource[*signal.Hub]())
 			initialized := hub.NewReader[Initialized[string]]()
 			changed := hub.NewReader[Changed[string]]()
 			err := system(ctx)
@@ -495,7 +491,7 @@ func TestHookRequestSurvivesHookError(t *testing.T) {
 func TestSystemFollowsReplacedHub(t *testing.T) {
 	m := New[string]().WithInitial("boot")
 	ctx := testContext(t)
-	oldHub := ctx.World.MustResource[*signal.Hub]()
+	oldHub := core.Must(ctx.World.Resource[*signal.Hub]())
 	oldChanged := oldHub.NewReader[Changed[string]]()
 
 	system := NewSystem(m)

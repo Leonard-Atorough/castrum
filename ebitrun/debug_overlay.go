@@ -66,9 +66,9 @@ func (o *debugOverlay) sample(now time.Time, tick uint64) {
 // the panel's messages, in that order.
 func (o *debugOverlay) draw(ctx *core.Context, screen *ebiten.Image, alpha float64) error {
 	o.sample(time.Now(), ctx.Tick)
-	panel, err := ctx.World.Resource[*debug.Panel]()
-	if err != nil {
-		return errs.Wrapf("ebitrun", "debugOverlay.draw", err, "resolve debug panel")
+	panel, ok := ctx.World.Resource[*debug.Panel]()
+	if !ok {
+		return errs.Newf("ebitrun", "debugOverlay.draw", "resolve debug panel resource")
 	}
 	if line := o.status(panel); line != "" {
 		ebitenutil.DebugPrint(screen, line)

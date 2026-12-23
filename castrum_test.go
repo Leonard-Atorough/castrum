@@ -62,7 +62,7 @@ func TestNewOptions(t *testing.T) {
 
 func TestNewMakesBuiltinAssetsAvailable(t *testing.T) {
 	g := newTestGame(t)
-	font, err := g.World().MustResource[*asset.Loader]().Load[asset.FontData](builtin.Font)
+	font, err := core.Must(g.World().Resource[*asset.Loader]()).Load[asset.FontData](builtin.Font)
 	if err != nil {
 		t.Fatalf("load built-in font: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestNewComposesBuiltinsWithProvidedFilesystem(t *testing.T) {
 	}
 	g := newTestGame(t, WithFilesystem(filesystem))
 
-	loader := g.World().MustResource[*asset.Loader]()
+	loader := core.Must(g.World().Resource[*asset.Loader]())
 	requireBuiltinFont(t, loader)
 
 	file, _, err := loader.Open("sprites/player.txt")
@@ -109,7 +109,7 @@ func TestNewGamesSeeLaterAssetCodecs(t *testing.T) {
 	}
 	second := newTestGame(t, WithFilesystem(files), WithAssetCodecs(codecs))
 	for _, game := range []*Game{first, second} {
-		loader := game.World().MustResource[*asset.Loader]()
+		loader := core.Must(game.World().Resource[*asset.Loader]())
 		value, err := loader.Load[levelFile]("level.json")
 		if err != nil || value.Name != "new configuration" {
 			t.Fatalf("game codec = %+v, %v; want %q", value, err, "new configuration")
@@ -582,18 +582,12 @@ func TestAdvanceFollowsReplacedHub(t *testing.T) {
 	var got []uint64
 	g.Schedule().Tick.Update.System("ping", func(ctx *core.Context) error {
 		n++
-		hub, err := ctx.World.Resource[*signal.Hub]()
-		if err != nil {
-			return err
-		}
+		hub := core.Must(ctx.World.Resource[*signal.Hub]())
 		hub.Emit(advancePing{N: n})
 		return nil
 	})
 	g.Schedule().Tick.Resolve.System("observe", func(ctx *core.Context) error {
-		hub, err := ctx.World.Resource[*signal.Hub]()
-		if err != nil {
-			return err
-		}
+		hub := core.Must(ctx.World.Resource[*signal.Hub]())
 		reader := hub.NewReader[advancePing]()
 		for {
 			p, ok := reader.Next()

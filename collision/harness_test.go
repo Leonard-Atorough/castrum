@@ -67,15 +67,11 @@ func tick(t *testing.T, h *collisionharness, beforeResolve func()) {
 func newCollisionWorld(t *testing.T) *core.World {
 	t.Helper()
 	world := core.NewWorld()
-	if err := world.Provide(func(*core.World) (*Queries, error) {
+	world.Provide(func(*core.World) (*Queries, error) {
 		return NewQueries()
-	}); err != nil {
-		t.Fatalf("provide collision queries: %v", err)
-	}
-	if err := world.Provide(func(*core.World) (*signal.Hub, error) {
+	})
+	world.Provide(func(*core.World) (*signal.Hub, error) {
 		return signal.NewHub(), nil
-	}); err != nil {
-		t.Fatalf("provide signal hub: %v", err)
-	}
+	})
 	return world
 }

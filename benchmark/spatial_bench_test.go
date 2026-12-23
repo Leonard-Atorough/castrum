@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/collision"
+	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/internal/ecs"
 	"github.com/Leonard-Atorough/castrum/internal/spatial"
@@ -68,10 +69,7 @@ func BenchmarkGridMoveSmallEntries(b *testing.B) {
 
 func BenchmarkRaycastLongSegment(b *testing.B) {
 	world, _ := colliderWorld(b, 1000)
-	queries, err := world.Resource[*collision.Queries]()
-	if err != nil {
-		b.Fatal(err)
-	}
+	queries := core.Must(world.Resource[*collision.Queries]())
 	system := collision.NewSystem()
 	ctx := drawCtx(world)
 	for range 3 {
@@ -95,10 +93,7 @@ func BenchmarkRaycastLongSegment(b *testing.B) {
 
 func BenchmarkRaycastShortSegment(b *testing.B) {
 	world, _ := colliderWorld(b, 1000)
-	queries, err := world.Resource[*collision.Queries]()
-	if err != nil {
-		b.Fatal(err)
-	}
+	queries := core.Must(world.Resource[*collision.Queries]())
 	system := collision.NewSystem()
 	ctx := drawCtx(world)
 	for range 3 {

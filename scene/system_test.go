@@ -33,11 +33,9 @@ func countMarkers(world *core.World) int {
 func newTestSystem(t *testing.T) (*Director, core.SystemFunc, *core.Context) {
 	t.Helper()
 	world := core.NewWorld()
-	if err := world.Provide(func(*core.World) (*asset.Loader, error) {
+	world.Provide(func(*core.World) (*asset.Loader, error) {
 		return asset.NewLoader(fstest.MapFS{}, asset.LoaderOptions{})
-	}); err != nil {
-		t.Fatalf("provide loader: %v", err)
-	}
+	})
 	d := NewDirector()
 	return d, d.System(), &core.Context{World: world}
 }
@@ -336,7 +334,7 @@ func TestLoaderFetchedLazily(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sys(ctx); err == nil || !strings.Contains(err.Error(), "call: Director.loaderFor, message: system") {
+	if err := sys(ctx); err == nil || !strings.Contains(err.Error(), "call: Director.loaderFor, message: resolve asset loader resource") {
 		t.Fatalf("wanted loader error, got %v", err)
 	}
 	if d.Live(hot) {
@@ -422,11 +420,9 @@ func TestExecuteFlushesInputEdges(t *testing.T) {
 	if !am.JustPressed("confirm") {
 		t.Fatal("setup: no press edge")
 	}
-	if err := ctx.World.Provide(func(*core.World) (input.Edges, error) {
+	ctx.World.Provide(func(*core.World) (input.Edges, error) {
 		return am, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 
 	if _, err := d.Switch(lifeScene(), lifeProps{"menu"}); err != nil {
 		t.Fatal(err)

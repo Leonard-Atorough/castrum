@@ -32,10 +32,7 @@ func TestQueriesRaycastUsesBroadphaseAndTargetLayers(t *testing.T) {
 	if err := h.step(nil); err != nil {
 		t.Fatal(err)
 	}
-	queries, err := h.world.Resource[*Queries]()
-	if err != nil {
-		t.Fatal(err)
-	}
+	queries := core.Must(h.world.Resource[*Queries]())
 
 	segment := geom.Segment{Start: geom.Vector2{X: -3}, End: geom.Vector2{X: 10}}
 	mask2, err := Mask(2)
@@ -85,10 +82,7 @@ func TestQueriesRaycastLongSegment(t *testing.T) {
 		if err := h.step(nil); err != nil {
 			t.Fatal(err)
 		}
-		queries, err := h.world.Resource[*Queries]()
-		if err != nil {
-			t.Fatal(err)
-		}
+		queries := core.Must(h.world.Resource[*Queries]())
 		hit, ok := queries.Raycast(
 			geom.Segment{End: geom.Vector2{X: 2 * test.center}},
 			RaycastFilter{Mask: math.MaxUint32},
