@@ -133,14 +133,14 @@ func enter(world *core.World, loader *asset.Loader, inst *instance, tree Node) e
 }
 
 func spawnTree(world *core.World, entities []core.Entity, parent core.Entity, path string, n Node) ([]core.Entity, error) {
-	entity, err := core.Try(func() core.Entity { return world.NewEntity(n.Components...) })
+	entity, err := world.TryNewEntity(n.Components...)
 	if err != nil {
 		return entities, errs.Wrapf("scene", "spawnTree", err, "spawn node %q", join(path, n.Key))
 	}
 	entities = append(entities, entity)
 	nodePath := join(path, n.Key)
 	if parent != (core.Entity{}) {
-		if err := core.TryVoid(func() { entity.AddParent(world, parent, false) }); err != nil {
+		if err := entity.TryAddParent(world, parent, false); err != nil {
 			return entities, errs.Wrapf("scene", "spawnTree", err, "attach node %q", nodePath)
 		}
 	}
@@ -174,7 +174,7 @@ func destroy(world *core.World, entities []core.Entity) error {
 		roots = append(roots, ent)
 	}
 	for _, root := range roots {
-		if err := core.TryVoid(func() { world.DestroyTree(root) }); err != nil {
+		if err := world.TryDestroyTree(root); err != nil {
 			errList = append(errList, errs.Wrapf("scene", "destroy", err, "destroy entity %d", root.ID()))
 		}
 	}

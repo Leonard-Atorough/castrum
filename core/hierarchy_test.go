@@ -41,7 +41,7 @@ func TestAttachRejectsCycle(t *testing.T) {
 	a := mustQueryEntity(t, w, Transform{})
 	b := mustQueryEntity(t, w, Transform{})
 	a.AddParent(w, b, false)
-	if err := TryVoid(func() { b.AddParent(w, a, false) }); err == nil {
+	if err := b.TryAddParent(w, a, false); err == nil {
 		t.Fatal("cyclic attach should error")
 	}
 }

@@ -43,13 +43,7 @@ func mustPanic(t *testing.T, call string, fn func()) {
 			t.Errorf("%s should panic", call)
 			return
 		}
-		msg, ok := r.(string)
-		if !ok {
-			if fe, isErr := r.(error); isErr {
-				msg, ok = fe.Error(), true
-			}
-		}
-		if !ok || !strings.Contains(msg, call) {
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, call) {
 			t.Errorf("panic = %v, want a message naming %q", r, call)
 		}
 	}()
@@ -92,7 +86,7 @@ func TestTimerValidate(t *testing.T) {
 func TestTimerValidationAtSpawn(t *testing.T) {
 	world := core.NewWorld()
 
-	if _, err := core.Try(func() core.Entity { return world.NewEntity(NewTimer(0, false)) }); err == nil ||
+	if _, err := world.TryNewEntity(NewTimer(0, false)); err == nil ||
 		!strings.Contains(err.Error(), "Timer") {
 		t.Errorf("zero duration at spawn = %v, want an error naming Timer", err)
 	}

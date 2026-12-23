@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"reflect"
 
 	"github.com/Leonard-Atorough/castrum/errs"
@@ -45,7 +46,7 @@ func (e Entity) Component[T any](w *World) (T, bool) {
 func (e Entity) MustComponent[T any](w *World) T {
 	value, ok := e.Component[T](w)
 	if !ok {
-		panic(Failure{errs.Newf("core", "Entity.MustComponent", "component %s absent on entity %d", reflect.TypeFor[T](), e.id)})
+		panic(fmt.Sprintf("castrum: MustComponent[%s]: entity %d does not have the component", reflect.TypeFor[T](), e.id))
 	}
 	return value
 }
@@ -63,47 +64,63 @@ func (e Entity) HasComponent[T any](w *World) bool {
 }
 
 // SetComponent replaces the entity's component of type T, which must already
-// be present. It panics with a [Failure] if the entity or component does not
-// exist, T is a pointer type, or value fails validation; use [TryVoid] to
+// be present. It panics if the entity or component does not exist, T is a
+// pointer type, or value fails validation; use [Entity.TrySetComponent] to
 // handle those cases. A validation failure leaves the stored component
 // unchanged.
 //
 // The write is allocation-free: the value lands in the typed column directly.
 func (e Entity) SetComponent[T any](w *World, value T) {
+	must("Entity.SetComponent", e, e.TrySetComponent(w, value))
+}
+
+// TrySetComponent is [Entity.SetComponent] with an error return instead of a
+// panic.
+func (e Entity) TrySetComponent[T any](w *World, value T) error {
 	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
-		fail("Entity.SetComponent", errs.Newf("core", "Entity.SetComponent", "component %v is a pointer", reflect.TypeFor[T]()))
+		return errs.Newf("core", "Entity.TrySetComponent", "component %v is a pointer", reflect.TypeFor[T]())
 	}
-	if err := w.archetypes.SetComponent(e.id, value); err != nil {
-		fail("Entity.SetComponent", err)
-	}
+	return errs.Wrap("core", "Entity.TrySetComponent", w.archetypes.SetComponent(e.id, value))
 }
 
 // Update applies fn to the entity's stored component of type T in place, then
-// validates and stamps it. It panics with a [Failure] if the entity or
-// component does not exist, or if the component fn leaves behind fails
-// validation; use [TryVoid] to handle those cases. A validation failure
-// restores the previous value.
+// validates and stamps it. It panics if the entity or component does not exist,
+// or if the component fn leaves behind fails validation; use
+// [Entity.TryUpdate] to handle those cases. A validation failure restores the
+// previous value.
 //
 // fn mutates the component directly: the pointer is valid only for fn's
 // duration and must not be retained, like a typed query row; a panicking fn
 // leaves its mutations behind. The write is allocation-free.
 func (e Entity) Update[T any](w *World, fn func(*T)) {
+	must("Entity.Update", e, e.TryUpdate(w, fn))
+}
+
+// TryUpdate is [Entity.Update] with an error return instead of a panic.
+func (e Entity) TryUpdate[T any](w *World, fn func(*T)) error {
 	if reflect.TypeFor[T]().Kind() == reflect.Pointer {
-		fail("Entity.Update", errs.Newf("core", "Entity.Update", "component %v is a pointer", reflect.TypeFor[T]()))
+		return errs.Newf("core", "Entity.TryUpdate", "component %v is a pointer", reflect.TypeFor[T]())
 	}
 	if err := w.archetypes.UpdateT(e.id, fn); err != nil {
-		fail("Entity.Update", errs.Wrapf("core", "Entity.Update", err, "entity %d", e.id))
+		return errs.Wrapf("core", "Entity.TryUpdate", err, "entity %d", e.id)
 	}
+	return nil
 }
 
 // AddComponent adds or replaces the entity's component of type T. Other
 // components are preserved. Adding a [Transform] also adds [WorldTransform]
-// and [PrevTransform] if they are missing. It panics with a [Failure] if
-// value is a pointer or fails validation, or the entity does not exist; use
-// [TryVoid] to handle those cases.
+// and [PrevTransform] if they are missing. It panics if value is a pointer
+// or fails validation, or the entity does not exist; use
+// [Entity.TryAddComponent] to handle those cases.
 func (e Entity) AddComponent[T any](w *World, value T) {
+	must("Entity.AddComponent", e, e.TryAddComponent(w, value))
+}
+
+// TryAddComponent is [Entity.AddComponent] with an error return instead of a
+// panic.
+func (e Entity) TryAddComponent[T any](w *World, value T) error {
 	if err := validateComponentPointer(value); err != nil {
-		fail("Entity.AddComponent", err)
+		return errs.Wrap("core", "Entity.TryAddComponent", err)
 	}
 	expanded := createTransformComponents([]any{value})
 	types := make([]reflect.Type, 0, len(expanded))
@@ -122,21 +139,24 @@ func (e Entity) AddComponent[T any](w *World, value T) {
 		types = append(types, reflect.TypeOf(v))
 		values = append(values, v)
 	}
-	if err := w.archetypes.AddComponents(e.id, types, values).Error; err != nil {
-		fail("Entity.AddComponent", err)
-	}
+	return errs.Wrap("core", "Entity.TryAddComponent", w.archetypes.AddComponents(e.id, types, values).Error)
 }
 
 // RemoveComponent removes the entity's component of type T. Other components
 // remain unchanged. Removing a component the entity does not have succeeds
-// without effect; it panics with a [Failure] if the entity does not exist —
-// use [TryVoid] to handle that case.
+// without effect; it panics if the entity does not exist — use
+// [Entity.TryRemoveComponent] to handle that case.
 func (e Entity) RemoveComponent[T any](w *World) {
+	must("Entity.RemoveComponent", e, e.TryRemoveComponent[T](w))
+}
+
+// TryRemoveComponent is [Entity.RemoveComponent] with an error return instead
+// of a panic.
+func (e Entity) TryRemoveComponent[T any](w *World) error {
 	types := []reflect.Type{reflect.TypeFor[T]()}
 	if reflect.TypeFor[T]() == reflect.TypeFor[Transform]() {
 		types = append(types, reflect.TypeFor[PrevTransform](), reflect.TypeFor[WorldTransform]())
 	}
-	if err := w.archetypes.RemoveComponents(e.id, types).Error; err != nil {
-		fail("Entity.RemoveComponent", err)
-	}
+	return errs.Wrap("core", "Entity.TryRemoveComponent", w.archetypes.RemoveComponents(e.id, types).Error)
+
 }
