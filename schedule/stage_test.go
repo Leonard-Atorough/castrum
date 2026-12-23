@@ -107,13 +107,13 @@ func TestStageDiscardsFlightCommandsOnSystemError(t *testing.T) {
 	}
 }
 
-func TestStageAttributesFlushErrorToOriginatingSystem(t *testing.T) {
+func TestStageSkipsFailedCommandAndContinues(t *testing.T) {
 	w := core.NewWorld()
 	s := New()
 	stage := s.Tick.Update
 	var peerRan, dependentRan bool
 	stage.System("invalid-command", func(ctx *core.Context) error {
-		ctx.Commands.Destroy(core.NewEntity(999))
+		ctx.Commands.Destroy(core.NewEntity(999)) // fails: not live; logged and skipped
 		return nil
 	})
 	stage.System("peer", func(*core.Context) error {
@@ -128,17 +128,14 @@ func TestStageAttributesFlushErrorToOriginatingSystem(t *testing.T) {
 		t.Fatalf("Compose: %v", err)
 	}
 
-	err := stage.Run(&core.Context{World: w})
-	if err == nil ||
-		!strings.Contains(err.Error(), `Tick.Update system "invalid-command"`) ||
-		!strings.Contains(err.Error(), "Commands.Flush") {
-		t.Fatalf("Run error = %v, want the originating system and flush failure", err)
+	if err := stage.Run(&core.Context{World: w}); err != nil {
+		t.Fatalf("Run error = %v, want nil: a failed command is logged, not fatal", err)
 	}
 	if !peerRan {
-		t.Fatal("same-flight peer did not run before command flushing")
+		t.Fatal("same-flight peer did not run")
 	}
-	if dependentRan {
-		t.Fatal("later flight ran after a command flush failure")
+	if !dependentRan {
+		t.Fatal("later flight did not run after a command failure")
 	}
 }
 

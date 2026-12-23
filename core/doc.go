@@ -1,29 +1,16 @@
-// Package core provides the entity-component system used by Castrum games.
+// Package core provides Castrum's entity-component world.
 //
-// A [World] owns entities, their components, and shared resources. A game
-// provides its world to each [SystemFunc] through a [Context]; [NewWorld]
-// also creates a standalone world. Create entities with [World.NewEntity]
-// and use their [Entity] handles to read or update individual components.
-// Direct operations panic on invalid input or invalid entity state; use their
-// Try variants, such as [World.TryNewEntity], when failures need handling.
-// A system can return an error to stop the schedule; the scheduler does not
-// convert panics into errors.
-//
-// Typed queries, created with functions such as [NewQuery2], select entities
-// by their component types. Execute a query to iterate over entities and rows
-// of component pointers. Row pointers are valid only during the pass. Call
-// the row's MarkChanged method after writing through a pointer when change
-// detection matters; see [TrackChanges]. Keep change-filtered queries between
-// passes to retain their watermarks.
+// A [World] owns entities, components, and resources. Systems access it through
+// [Context]. Use [World.NewEntity] and [Entity] methods for individual
+// entities, or typed queries such as [NewQuery2] to iterate matching rows.
+// Query row pointers are valid only during a pass. For change detection, keep
+// queries between passes and mark row writes; see [TrackChanges].
 //
 // Do not create or destroy entities or add or remove components during query
-// iteration. Systems can queue these changes with [Context.Commands]; the
-// scheduler applies them at the end of the current flight, before the next
-// flight runs. [Commands.Spawn] returns a [SpawnTicket] for retrieving the
-// entity after a successful flush. See [Commands.Flush] for failure behavior.
+// iteration. Use [Context.Commands] to defer structural changes until the
+// end of the system's flight; see [Commands.Flush].
 //
-// Resources hold shared data independent of any entity. Register them with
-// [World.InsertResource] or [World.Provide] and retrieve them with
-// [World.Resource] or [World.MustResource]. A world is not safe for concurrent
-// use; see [World] for its access rules.
+// Register resources with [World.InsertResource] or [World.Provide], and
+// retrieve them with [World.Resource]. A world is not safe for concurrent
+// use; see [World].
 package core

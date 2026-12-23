@@ -115,9 +115,10 @@ func readout(machine *state.Machine[mode], music core.Entity) core.SystemFunc {
 }
 
 func swapSource(world *core.World, music core.Entity, track asset.ID) error {
-	return music.TryUpdate(world, func(p *audio.Player) {
+	music.Update(world, func(p *audio.Player) {
 		if p.Current() != track {
 			p.SetSource(audio.Track(track))
 		}
 	})
+	return nil
 }

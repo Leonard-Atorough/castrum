@@ -46,10 +46,10 @@ func TestValidate(t *testing.T) {
 
 func TestSpriteValidatedAtWorldBoundary(t *testing.T) {
 	w := newSpriteWorld(t)
-	if _, err := w.TryNewEntity(Sprite{Region: "player"}); err == nil {
+	if err := core.ValidateComponents(Sprite{Region: "player"}); err == nil {
 		t.Fatal("region without asset accepted")
 	}
-	if _, err := w.TryNewEntity(Sprite{Asset: "../sheets/sprites.json", Region: "player"}); err == nil {
+	if err := core.ValidateComponents(Sprite{Asset: "../sheets/sprites.json", Region: "player"}); err == nil {
 		t.Fatal("invalid sheet reference accepted")
 	}
 	mustPanic(t, "NewEntity", func() { w.NewEntity(Sprite{Region: "player"}) })

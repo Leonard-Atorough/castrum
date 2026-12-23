@@ -55,8 +55,8 @@ type Stage struct {
 // Run calls this stage's systems sequentially using the most recently composed
 // plan. It checks each system's group immediately before calling it and flushes
 // their commands at the end of each flight. A system error discards commands
-// queued by that flight; a command error stops the stage and is wrapped with
-// the stage and system label.
+// queued by that flight and is wrapped with the stage and system label.
+// A command panic propagates.
 func (s *Stage) Run(ctx *core.Context) error {
 	if s.owner == nil || s.owner.plan == nil {
 		return errs.Newf("schedule", "Stage.Run", "cannot run %s before composition", stageNames[s.id])
@@ -94,10 +94,7 @@ func (s *Stage) Run(ctx *core.Context) error {
 			}
 		}
 		for i := range batches {
-			batch := &batches[i]
-			if err := batch.commands.Flush(ctx.World); err != nil {
-				return errs.Wrapf("schedule", "Stage.Run", err, "%s system %q", stageNames[s.id], batch.label)
-			}
+			batches[i].commands.Flush(ctx.World)
 		}
 		clear(batches)
 	}

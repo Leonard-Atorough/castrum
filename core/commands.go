@@ -1,20 +1,30 @@
 package core
 
-import "github.com/Leonard-Atorough/castrum/errs"
+import (
+	"fmt"
+	"log/slog"
 
-// Command is an operation applied to a [World] by [Commands.Flush].
-// Implement it to queue custom operations with [Commands.Enqueue].
+	"github.com/Leonard-Atorough/castrum/errs"
+)
+
+// Command is an operation that can be queued with [Commands.Enqueue] and
+// applied to a [World] by [Commands.Flush].
 type Command interface {
-	// Apply performs the operation and returns any error to Flush.
-	Apply(*World) error
+	// Apply performs the operation. Report recoverable failures by logging
+	// with [slog.Warn]; a panic propagates out of Flush.
+	Apply(*World)
 }
 
 type destroyCommand struct {
 	entity Entity
 }
 
-func (c destroyCommand) Apply(w *World) error {
-	return w.TryDestroyEntity(c.entity)
+func (c destroyCommand) Apply(w *World) {
+	if !w.HasEntity(c.entity) {
+		skipCommand(c, errs.Newf("core", "destroyCommand.Apply", "entity %d is not live", c.entity.ID()))
+		return
+	}
+	w.DestroyEntity(c.entity)
 }
 
 type addCommand[T any] struct {
@@ -22,16 +32,24 @@ type addCommand[T any] struct {
 	value  T
 }
 
-func (c addCommand[T]) Apply(w *World) error {
-	return c.entity.TryAddComponent(w, c.value)
+func (c addCommand[T]) Apply(w *World) {
+	if err := ValidateComponent(c.value); err != nil {
+		skipCommand(c, errs.Wrap("core", "addCommand.Apply", err))
+		return
+	}
+	c.entity.AddComponent(w, c.value)
 }
 
 type removeCommand[T any] struct {
 	entity Entity
 }
 
-func (c removeCommand[T]) Apply(w *World) error {
-	return c.entity.TryRemoveComponent[T](w)
+func (c removeCommand[T]) Apply(w *World) {
+	if !w.HasEntity(c.entity) {
+		skipCommand(c, errs.Newf("core", "removeCommand.Apply", "entity %d is not live", c.entity.ID()))
+		return
+	}
+	c.entity.RemoveComponent[T](w)
 }
 
 type spawnResult struct {
@@ -44,20 +62,20 @@ type spawnCommand struct {
 	result     *spawnResult
 }
 
-func (c spawnCommand) Apply(w *World) error {
-	entity, err := w.TryNewEntity(c.components...)
-	if err != nil {
-		return err
+func (c spawnCommand) Apply(w *World) {
+	if err := ValidateComponents(c.components...); err != nil {
+		skipCommand(c, errs.Wrap("core", "spawnCommand.Apply", err))
+		return
 	}
-	c.result.entity = entity
+	c.result.entity = w.NewEntity(c.components...)
 	c.result.resolved = true
-	return nil
 }
 
 // Commands buffers entity operations until [Commands.Flush] applies them.
 // Systems can use [Context.Commands] to defer structural changes until their
-// flight ends, including changes requested during query iteration. The zero
-// value is ready to use.
+// flight ends, including changes requested during query iteration. If a
+// system returns an error, the scheduler discards commands queued in that
+// flight. The zero value is ready to use.
 //
 // Commands is not safe for concurrent use.
 type Commands struct {
@@ -83,8 +101,10 @@ func (t SpawnTicket) Entity() (Entity, bool) {
 	return t.result.entity, true
 }
 
-// Add queues [Entity.TryAddComponent] for entity. Component validation and
-// other errors are returned by [Commands.Flush].
+// Add queues [Entity.AddComponent] for entity. A value rejected by
+// [ValidateComponent] is logged and skipped during [Commands.Flush]. The
+// operation panics if entity is not live or adding the component otherwise
+// fails.
 func (c *Commands) Add[T any](entity Entity, value T) {
 	c.pending = append(c.pending, addCommand[T]{entity: entity, value: value})
 }
@@ -92,8 +112,9 @@ func (c *Commands) Add[T any](entity Entity, value T) {
 // Spawn queues creating an entity with components and returns a ticket for it.
 // Spawn copies the variadic components slice but does not deep-copy its values.
 // The ticket resolves after its command succeeds during [Commands.Flush].
-// Components must satisfy [World.TryNewEntity]'s requirements; validation and
-// creation errors are returned by [Commands.Flush].
+// Components rejected by [ValidateComponents] are logged and skipped during
+// Flush, leaving the ticket unresolved. Other creation failures panic; see
+// [World.NewEntity].
 func (c *Commands) Spawn(components ...any) SpawnTicket {
 	result := &spawnResult{}
 	copied := append([]any(nil), components...)
@@ -101,20 +122,20 @@ func (c *Commands) Spawn(components ...any) SpawnTicket {
 	return SpawnTicket{result: result}
 }
 
-// Remove queues [Entity.TryRemoveComponent] for entity. Errors are returned
-// by [Commands.Flush].
+// Remove queues [Entity.RemoveComponent] for entity. A non-live entity is
+// logged and skipped during [Commands.Flush]. Other removal failures panic.
 func (c *Commands) Remove[T any](entity Entity) {
 	c.pending = append(c.pending, removeCommand[T]{entity: entity})
 }
 
-// Destroy queues [World.TryDestroyEntity] for entity. Errors are returned by
-// [Commands.Flush].
+// Destroy queues [World.DestroyEntity] for entity. A non-live entity is
+// logged and skipped during [Commands.Flush]. Other destruction failures panic.
 func (c *Commands) Destroy(entity Entity) {
 	c.pending = append(c.pending, destroyCommand{entity: entity})
 }
 
-// Enqueue queues cmd to be applied by [Commands.Flush], which returns any
-// error from cmd. The command must not be nil.
+// Enqueue queues cmd for application by [Commands.Flush]. The command must
+// not be nil. See [Command.Apply] for failure handling.
 func (c *Commands) Enqueue(cmd Command) {
 	c.pending = append(c.pending, cmd)
 }
@@ -124,17 +145,18 @@ func (c *Commands) HasPending() bool {
 	return len(c.pending) != 0
 }
 
-// Flush applies queued operations in order. The scheduler calls it at flight
-// boundaries; scheduled systems should not call it themselves. When managing a
-// buffer manually, call Flush only after active query passes have returned.
+// Flush applies queued operations to w in order. The scheduler calls it at
+// flight boundaries; scheduled systems should not call it themselves. When
+// managing a buffer manually, call Flush only after active query passes have
+// returned.
 //
-// If an operation fails, Flush returns its error; earlier operations and any
-// changes made by the failed operation are not rolled back. The failed and
-// remaining operations are discarded. Operations queued on this buffer during
-// a flush remain pending for a later flush.
-func (c *Commands) Flush(w *World) error {
+// Built-in commands log and skip certain invalid operations; later commands
+// still run. A panic propagates and discards the remaining commands from this
+// flush. Earlier changes are not rolled back. Operations queued on this buffer
+// during a flush remain pending for a later flush.
+func (c *Commands) Flush(w *World) {
 	if len(c.pending) == 0 {
-		return nil
+		return
 	}
 	pending := c.pending
 	c.pending = nil
@@ -145,10 +167,11 @@ func (c *Commands) Flush(w *World) error {
 		}
 	}()
 
-	for i, cmd := range pending {
-		if err := cmd.Apply(w); err != nil {
-			return errs.Wrapf("core", "Commands.Flush", err, "command %d (%T)", i, cmd)
-		}
+	for _, cmd := range pending {
+		cmd.Apply(w)
 	}
-	return nil
+}
+
+func skipCommand(cmd Command, err error) {
+	slog.Warn("core: command failed; skipping", "type", fmt.Sprintf("%T", cmd), "error", err)
 }
