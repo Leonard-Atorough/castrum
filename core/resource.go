@@ -8,8 +8,8 @@ import (
 	"github.com/Leonard-Atorough/castrum/errs"
 )
 
-// ErrResourceNotRegistered identifies a request for an unregistered resource.
-// It may also occur in a constructor's error chain; use [errors.Is] to check.
+// ErrResourceNotRegistered identifies a missing resource in an error.
+// Use [errors.Is] to check for it.
 var ErrResourceNotRegistered = errors.New("resource is not registered")
 
 // ErrResourceProtected reports an attempt to replace a protected resource.
@@ -30,14 +30,16 @@ type resourceEntry[T any] struct {
 	protected bool
 }
 
-// Provide registers a resource constructor. The resource is created on its
-// first [World.Resource] request. It panics if T is already registered.
+// Provide registers a resource constructor, which runs on the first
+// [World.Resource] request. It panics if T is already registered.
+// Failed construction is retried on the next resolution attempt.
 func (w *World) Provide[T any](ctor func(*World) (T, error)) {
 	w.provide("World.Provide", ctor, false)
 }
 
 // ProvideEager registers a resource constructor for resolution by
-// [World.ResolveEager]. It panics if T is already registered.
+// [World.ResolveEager]. The resource can also be resolved earlier by
+// [World.Resource]. It panics if T is already registered.
 func (w *World) ProvideEager[T any](ctor func(*World) (T, error)) {
 	w.provide("World.ProvideEager", ctor, true)
 }
@@ -61,10 +63,9 @@ func (w *World) provide[T any](call string, ctor func(*World) (T, error), eager 
 }
 
 // Resource returns the registered resource of type T, resolving it on first
-// access, and reports false if T is not registered. A registered resource
-// whose constructor fails panics: a broken constructor is an engine-wiring
-// bug, not an absence. Use [Must] for resources guaranteed by engine-owned
-// wiring; use the comma-ok form when the resource may be absent.
+// access. It reports false if T is not registered and panics if resolution
+// fails. A successfully resolved resource can be nil. Use [Must] when the
+// resource is required.
 func (w *World) Resource[T any]() (T, bool) {
 	typ := reflect.TypeFor[T]()
 	entry, exists := w.entries[typ]
@@ -83,14 +84,15 @@ func (w *World) Resource[T any]() (T, bool) {
 }
 
 // InsertResource stores value as the resource of type T. It panics if value
-// is nil, fails validation, or T is already registered.
+// is a nil interface or nil pointer, fails [Validatable] validation, or T is
+// already registered.
 func (w *World) InsertResource[T any](value T) {
 	w.insertResource("World.InsertResource", value, false)
 }
 
 // InsertProtectedResource stores value as a resource that cannot be replaced.
-// It panics if value is nil, fails validation, or T is already registered.
-// Protection does not prevent mutation of the stored value.
+// It has the same validation and registration requirements as
+// [World.InsertResource]. Protection does not prevent mutation of the value.
 func (w *World) InsertProtectedResource[T any](value T) {
 	w.insertResource("World.InsertProtectedResource", value, true)
 }
@@ -108,9 +110,9 @@ func (w *World) insertResource[T any](call string, value T, protected bool) {
 
 // ReplaceResource replaces the resource of type T with value, discarding any
 // pending constructor for T. It returns an error if T is not registered, value
-// is a nil interface or nil pointer or fails validation, or T is protected or
-// being resolved. A protected resource returns [ErrResourceProtected]. On
-// error the world is unchanged.
+// is a nil interface or nil pointer or fails [Validatable] validation, or T is
+// protected or being resolved. A protected resource returns
+// [ErrResourceProtected]. On error the resource registration is unchanged.
 func (w *World) ReplaceResource[T any](value T) error {
 	typ := reflect.TypeFor[T]()
 	if err := validateResource(typ, value); err != nil {
@@ -139,7 +141,9 @@ func (w *World) HasResource[T any]() bool {
 }
 
 // ResolveEager resolves resources registered with [World.ProvideEager], in
-// registration order. It stops at and returns the first resolution error.
+// registration order, although dependencies may be resolved earlier. It
+// stops at and returns the first resolution error. Failed construction is
+// retried on the next resolution attempt.
 func (w *World) ResolveEager() error {
 	for _, typ := range w.eager {
 		if err := w.resolve(typ); err != nil {
