@@ -63,13 +63,13 @@ type Options struct {
 
 	features  []feature
 	states    []stateRegistration
-	resources []func(*core.World) error
+	resources []func(*core.World)
 }
 
 type stateRegistration struct {
 	name    string
 	system  core.SystemFunc
-	provide func(*core.World) error
+	provide func(*core.World)
 }
 
 // enableFeature registers f under name unless a feature with that name is
@@ -194,11 +194,9 @@ func WithScenes() option {
 	return optionFunc(func(o *Options) {
 		o.enableFeature("scenes", func(g *Game, opts *Options) error {
 			director := scene.NewDirector()
-			if err := g.world.Provide(func(*core.World) (*scene.Director, error) {
+			g.world.Provide(func(*core.World) (*scene.Director, error) {
 				return director, nil
-			}); err != nil {
-				return errs.Wrapf("castrum", "WithScenes", err, "provide scene director")
-			}
+			})
 			sched := g.schedule
 			startup := sched.Startup.System(scene.StartupSystemName, director.System())
 			if len(opts.states) != 0 {
@@ -221,20 +219,18 @@ func WithState[S comparable](machine *state.Machine[S]) option {
 		o.states = append(o.states, stateRegistration{
 			name:   fmt.Sprintf("%T", machine),
 			system: system,
-			provide: func(world *core.World) error {
+			provide: func(world *core.World) {
 				if machine == nil {
-					return errs.Newf("castrum", "WithState", "state machine must not be nil")
+					panic("castrum: WithState: state machine must not be nil")
 				}
-				return world.Provide(func(*core.World) (*state.Machine[S], error) {
+				world.Provide(func(*core.World) (*state.Machine[S], error) {
 					return machine, nil
 				})
 			},
 		})
 		o.enableFeature("state", func(g *Game, opts *Options) error {
 			for _, registration := range opts.states {
-				if err := registration.provide(g.world); err != nil {
-					return errs.Wrapf("castrum", "WithState", err, "provide state machine %s", registration.name)
-				}
+				registration.provide(g.world)
 			}
 			states := func(ctx *core.Context) error {
 				for _, registration := range opts.states {

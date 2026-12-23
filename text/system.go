@@ -22,9 +22,9 @@ const LayoutSystemName = "engine.text-layout"
 // contributes to the returned error; other entities are still processed.
 func LayoutSystem(ctx *core.Context) error {
 	world := ctx.World
-	loader, err := world.Resource[*asset.Loader]()
-	if err != nil {
-		return errs.Wrapf("text", "TextLayoutSystem", err, "layout: resolve asset loader")
+	loader, ok := world.Resource[*asset.Loader]()
+	if !ok {
+		return errs.Newf("text", "LayoutSystem", "layout: resolve asset loader resource")
 	}
 	epoch := loader.Epoch()
 

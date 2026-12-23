@@ -70,7 +70,7 @@ func newGame() (*castrum.Game, error) {
 	)
 
 	// Validate the metadata and regions before launching.
-	loader := g.World().MustResource[*asset.Loader]()
+	loader := core.Must(g.World().Resource[*asset.Loader]())
 	sheet, err := asset.FileSheet(sheetPath).Resolve(loader)
 	if err != nil {
 		return nil, err
@@ -109,7 +109,7 @@ func newGame() (*castrum.Game, error) {
 		},
 	)
 
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Message(fmt.Sprintf("%s: %d grid cells of %dpx + %q spanning two cells", sheetPath, gridFrames, cellSize, wideRegion))
 	panel.Message("regions resolve through the loader at collect time; metadata was validated at setup")
 	panel.Message("run with -author <file> to regenerate the sheet document without a window")

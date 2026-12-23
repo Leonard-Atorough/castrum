@@ -221,9 +221,9 @@ func NewSystem[S comparable](machine *Machine[S]) core.SystemFunc {
 		if ctx == nil || ctx.World == nil {
 			return errs.Newf("state", "NewSystem", "resolve signal hub: context and world must not be nil")
 		}
-		hub, err := ctx.World.Resource[*signal.Hub]()
-		if err != nil {
-			return errs.Wrapf("state", "NewSystem", err, "resolve signal hub; provide *signal.Hub to the world through World.Provide, or construct the game with castrum.New")
+		hub, ok := ctx.World.Resource[*signal.Hub]()
+		if !ok {
+			return errs.Wrapf("state", "NewSystem", core.ErrResourceNotRegistered, "resolve signal hub; provide *signal.Hub to the world through World.Provide, or construct the game with castrum.New")
 		}
 		if hub == nil {
 			return errs.Newf("state", "NewSystem", "resolve signal hub: provided *signal.Hub must not be nil")

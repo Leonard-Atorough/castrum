@@ -50,10 +50,10 @@ func newGame() (*castrum.Game, *demonstration, error) {
 	}
 	entity := g.World().NewEntity(player)
 	d := &demonstration{entity: entity}
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "N: next   P: previous   R: repeat   S: swap to the encore set")
 	g.Schedule().Frame.Prepare.Add(d.controls)
-	hub := g.World().MustResource[*signal.Hub]()
+	hub := core.Must(g.World().Resource[*signal.Hub]())
 	present := g.Schedule().Frame.Present
 	present.Add(
 		hub.Consumer(
@@ -69,7 +69,7 @@ func newGame() (*castrum.Game, *demonstration, error) {
 }
 
 func (d *demonstration) controls(ctx *core.Context) error {
-	current := ctx.World.MustResource[*input.Snapshot]()
+	current := core.Must(ctx.World.Resource[*input.Snapshot]())
 	if !current.KeyPressed(input.KeyN) && !current.KeyPressed(input.KeyP) &&
 		!current.KeyPressed(input.KeyR) && !current.KeyPressed(input.KeyS) {
 		return nil
@@ -103,7 +103,7 @@ func (d *demonstration) readout(ctx *core.Context) error {
 	if p.Settings.Loop == audio.LoopAll {
 		repeat = "all"
 	}
-	panel := ctx.World.MustResource[*debug.Panel]()
+	panel := core.Must(ctx.World.Resource[*debug.Panel]())
 	panel.Status("playlist", fmt.Sprintf("%s   repeat: %s   exhausted: %t",
 		p.Current(), repeat, p.Completed()))
 	panel.Status("completed", fmt.Sprintf("completed tracks: %d", d.completions))

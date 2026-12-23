@@ -7,6 +7,7 @@ import (
 	"testing/fstest"
 
 	"github.com/Leonard-Atorough/castrum/asset"
+	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/settings"
 )
@@ -17,7 +18,7 @@ func TestGameInputPreferenceCodecDefaults(t *testing.T) {
 	}
 	for _, codecs := range []*asset.Codecs{nil, NewAssetCodecs()} {
 		game := New(WithFilesystem(files), WithAssetCodecs(codecs))
-		loader := game.World().MustResource[*asset.Loader]()
+		loader := core.Must(game.World().Resource[*asset.Loader]())
 		controls, err := loader.Load[input.Preferences]("controls.json")
 		if err != nil {
 			t.Fatal(err)
@@ -91,10 +92,7 @@ func TestInputPreferencesPersistenceAndStartup(t *testing.T) {
 	if err := game.Advance(0); err != nil {
 		t.Fatal(err)
 	}
-	actions, err := game.World().Resource[input.Actions]()
-	if err != nil {
-		t.Fatal(err)
-	}
+	actions := core.Must(game.World().Resource[input.Actions]())
 	if !actions.JustPressed("jump") || actions.Axis("move") != -0.5 || !actions.Held("dash") || actions.Axis("global") != 0 {
 		t.Fatal("restored bindings and deadzones did not resolve their physical inputs")
 	}
@@ -121,15 +119,12 @@ func TestInputPreferencesStartupValidationAndOptionOrder(t *testing.T) {
 	if err := game.Advance(0); err != nil {
 		t.Fatal(err)
 	}
-	actions, err := game.World().Resource[input.Actions]()
-	if err != nil {
-		t.Fatal(err)
-	}
+	actions := core.Must(game.World().Resource[input.Actions]())
 	if !reflect.DeepEqual(actions.Bindings(), replacement) || actions.Axis("move") != 0 {
 		t.Fatal("later bindings did not preserve the configured deadzone")
 	}
 	game = New(WithInputPreferences(p), WithBindings(nil))
-	if _, err := game.World().Resource[input.Actions](); err == nil {
+	if _, ok := game.World().Resource[input.Actions](); ok {
 		t.Fatal("later nil bindings did not disable the action map")
 	}
 }

@@ -43,9 +43,9 @@ type spatialPass struct {
 }
 
 func (p *spatialPass) resolve() error {
-	listener, err := p.ctx.World.Resource[*Listener]()
-	if err != nil {
-		return errs.Wrapf("audio", "spatialPass.resolve", err, "resolve listener; provide *audio.Listener or construct the game with castrum.New")
+	listener, ok := p.ctx.World.Resource[*Listener]()
+	if !ok {
+		return errs.Newf("audio", "spatialPass.resolve", "resolve listener; provide *audio.Listener or construct the game with castrum.New")
 	}
 	if listener == nil {
 		return errs.Newf("audio", "spatialPass.resolve", "listener must not be nil")

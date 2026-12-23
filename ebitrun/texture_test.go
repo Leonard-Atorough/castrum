@@ -60,14 +60,8 @@ func TestNewWiresConfiguredFilesystem(t *testing.T) {
 	g := castrum.New(castrum.WithFilesystem(fs))
 	mustRunner(t, g)
 
-	loader, err := g.World().Resource[*asset.Loader]()
-	if err != nil {
-		t.Fatalf("Resource[*asset.Loader]: %v", err)
-	}
-	provider, err := g.World().Resource[*TextureProvider]()
-	if err != nil {
-		t.Fatalf("Resource[*TextureProvider]: %v", err)
-	}
+	loader := core.Must(g.World().Resource[*asset.Loader]())
+	provider := core.Must(g.World().Resource[*TextureProvider]())
 	if got, err := resolveLoader(provider.world); err != nil || got != loader {
 		t.Fatalf("provider does not resolve the game loader: %v, %v", got, err)
 	}
@@ -173,10 +167,7 @@ func TestTextureProviderInvalidationDuringLoad(t *testing.T) {
 func TestTextureResolvesAndCaches(t *testing.T) {
 	g := castrum.New(castrum.WithFilesystem(newAssetTestFS(t)))
 	mustRunner(t, g)
-	provider, err := g.World().Resource[*TextureProvider]()
-	if err != nil {
-		t.Fatalf("Resource[*TextureProvider]: %v", err)
-	}
+	provider := core.Must(g.World().Resource[*TextureProvider]())
 
 	texture, err := provider.Texture("tex.png")
 	if err != nil {
@@ -202,10 +193,7 @@ func TestTextureResolvesAndCaches(t *testing.T) {
 
 func TestSubImageRectResolvesCachesAndValidates(t *testing.T) {
 	g, _ := newTestRenderGame(t)
-	provider, err := g.World().Resource[*TextureProvider]()
-	if err != nil {
-		t.Fatalf("Resource[*TextureProvider]: %v", err)
-	}
+	provider := core.Must(g.World().Resource[*TextureProvider]())
 
 	player := image.Rect(0, 0, 2, 2)
 	sub, err := provider.SubImageRect("tex.png", player)
@@ -273,10 +261,7 @@ func TestTextureProviderMemorySheet(t *testing.T) {
 }
 func TestTextureProviderConcurrentMissesKeepTheLockAvailable(t *testing.T) {
 	g, _ := newTestRenderGame(t)
-	provider, err := g.World().Resource[*TextureProvider]()
-	if err != nil {
-		t.Fatalf("Resource[*TextureProvider]: %v", err)
-	}
+	provider := core.Must(g.World().Resource[*TextureProvider]())
 
 	rect := image.Rect(0, 0, 2, 2)
 	const workers = 8
@@ -313,9 +298,7 @@ func TestTextureProviderConcurrentMissesKeepTheLockAvailable(t *testing.T) {
 func worldWithLoader(t *testing.T, loader *asset.Loader) *core.World {
 	t.Helper()
 	world := core.NewWorld()
-	if err := world.InsertResource(loader); err != nil {
-		t.Fatal(err)
-	}
+	world.InsertResource(loader)
 	return world
 }
 

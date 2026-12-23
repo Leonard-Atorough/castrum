@@ -219,9 +219,7 @@ func TestLoaderForFollowsReplacedLoader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := world.Provide(func(*core.World) (*asset.Loader, error) { return first, nil }); err != nil {
-		t.Fatal(err)
-	}
+	world.Provide(func(*core.World) (*asset.Loader, error) { return first, nil })
 	second, err := asset.NewLoader(fstest.MapFS{}, asset.LoaderOptions{})
 	if err != nil {
 		t.Fatal(err)

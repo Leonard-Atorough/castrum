@@ -20,15 +20,11 @@ type tickTrace struct {
 func runScenario(t *testing.T, sys core.SystemFunc, sets Sets, anim Animator, dt time.Duration, ticks int, mutate func(tick int, a *Animator)) []tickTrace {
 	t.Helper()
 	w := core.NewWorld()
-	if err := w.Provide(func(*core.World) (*signal.Hub, error) { return signal.NewHub(), nil }); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.InsertResource(sets); err != nil {
-		t.Fatal(err)
-	}
+	w.Provide(func(*core.World) (*signal.Hub, error) { return signal.NewHub(), nil })
+	w.InsertResource(sets)
 	entity := w.NewEntity(anim)
 
-	hub := w.MustResource[*signal.Hub]()
+	hub := core.Must(w.Resource[*signal.Hub]())
 	started := hub.NewReader[Started]()
 	completed := hub.NewReader[Completed]()
 	ctx := &core.Context{World: w, DeltaTime: dt}

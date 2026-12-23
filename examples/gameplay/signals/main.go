@@ -75,8 +75,8 @@ func run() error {
 		castrum.WithTitle("castrum - signals"),
 	)
 
-	hub := g.World().MustResource[*signal.Hub]()
-	panel := g.World().MustResource[*debug.Panel]()
+	hub := core.Must(g.World().Resource[*signal.Hub]())
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 
 	camera := g.MainCamera()
 	camera.Update(g.World(), func(t *core.Transform) {

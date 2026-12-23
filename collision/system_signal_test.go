@@ -11,7 +11,7 @@ import (
 func TestSystem_EnteredSignals(t *testing.T) {
 	h := newCollisionHarness(t)
 	player, wall := playerAndWall(t, h.world)
-	hub := h.world.MustResource[*signal.Hub]()
+	hub := core.Must(h.world.Resource[*signal.Hub]())
 	entered := hub.NewReader[Entered]()
 	exited := hub.NewReader[Exited]()
 
@@ -70,7 +70,7 @@ func TestSystem_ContainedCircleContactSignals(t *testing.T) {
 	}
 	a := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: 1}}, circle)
 	b := h.world.NewEntity(core.Transform{}, box)
-	reader := h.world.MustResource[*signal.Hub]().NewReader[Entered]()
+	reader := core.Must(h.world.Resource[*signal.Hub]()).NewReader[Entered]()
 	tick(t, h, nil)
 	ca, cb := contactsOf(t, h.world, a), contactsOf(t, h.world, b)
 	if len(ca.Current) != 1 || len(cb.Current) != 1 {
@@ -93,7 +93,7 @@ func TestSystem_ContainedCircleContactSignals(t *testing.T) {
 func TestSystem_ExitedSignals(t *testing.T) {
 	h := newCollisionHarness(t)
 	player, wall := playerAndWall(t, h.world)
-	hub := h.world.MustResource[*signal.Hub]()
+	hub := core.Must(h.world.Resource[*signal.Hub]())
 	entered := hub.NewReader[Entered]()
 	exited := hub.NewReader[Exited]()
 
@@ -133,7 +133,7 @@ func TestSystem_ExitedSignals(t *testing.T) {
 func TestSystemSignalsFollowReplacedHub(t *testing.T) {
 	h := newCollisionHarness(t)
 	player, _ := playerAndWall(t, h.world)
-	oldHub := h.world.MustResource[*signal.Hub]()
+	oldHub := core.Must(h.world.Resource[*signal.Hub]())
 
 	if err := h.step(nil); err != nil {
 		t.Fatalf("collision tick: %v", err)

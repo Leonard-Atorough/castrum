@@ -65,7 +65,7 @@ func run() error {
 		castrum.WithBindings(bindings),
 	)
 
-	groups := g.World().MustResource[*gametime.Groups]()
+	groups := core.Must(g.World().Resource[*gametime.Groups]())
 
 	camera := g.MainCamera()
 	camera.Update(g.World(), func(t *core.Transform) {
@@ -100,12 +100,12 @@ func run() error {
 		return err
 	}
 
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 
 	panel.Status("controls", "R restarts the one-shot; SPACE starts the paused timer; P pauses the combat group")
 
 	g.Schedule().Tick.Prepare.Add(func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 
 		if actions.Pressed("restart_one_shot") {
 			oneShot.Update(ctx.World, func(t *gametime.Timer) { t.Restart() })

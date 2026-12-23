@@ -72,14 +72,14 @@ func Run(g *castrum.Game, opts ...option) {
 // attaches the audio controller. g must come from [castrum.New], which
 // provides the game's [asset.Loader].
 func (r *Runner) bind(g *castrum.Game) error {
-	backend, err := g.World().Resource[*audio.Backend]()
-	if err != nil {
-		return errs.Wrapf("ebitrun", "Runner.bind", err, "resolve audio backend")
+	backend, ok := g.World().Resource[*audio.Backend]()
+	if !ok {
+		return errs.Newf("ebitrun", "Runner.bind", "resolve audio backend resource")
 	}
 	if backend.Controller() != nil {
 		return errs.Newf("ebitrun", "Runner.bind", "audio controller already attached")
 	}
-	codecs := g.World().MustResource[*asset.Codecs]()
+	codecs := core.Must(g.World().Resource[*asset.Codecs]())
 	audioCtx := ebitaudio.CurrentContext()
 	if audioCtx == nil {
 		audioCtx = ebitaudio.NewContext(r.opts.SampleRate)
@@ -89,11 +89,9 @@ func (r *Runner) bind(g *castrum.Game) error {
 		return err
 	}
 	provider := newTextureProvider(g.World())
-	if err := g.World().ProvideEager(func(*core.World) (*TextureProvider, error) {
+	g.World().ProvideEager(func(*core.World) (*TextureProvider, error) {
 		return provider, nil
-	}); err != nil {
-		return errs.Wrapf("ebitrun", "Runner.bind", err, "provide texture provider")
-	}
+	})
 	win := &window{
 		vp: render.Viewport{
 			LogicalWidth:  r.opts.Logical.Width,
@@ -116,11 +114,9 @@ func (r *Runner) bind(g *castrum.Game) error {
 	}
 
 	fonts := newFontProvider(g.World())
-	if err := g.World().ProvideEager(func(*core.World) (*FontProvider, error) {
+	g.World().ProvideEager(func(*core.World) (*FontProvider, error) {
 		return fonts, nil
-	}); err != nil {
-		return errs.Wrapf("ebitrun", "Runner.bind", err, "provide font provider")
-	}
+	})
 
 	r.collector = render.NewCollector(g.World())
 	r.renderer = newEngineRenderer(provider, fonts)
@@ -190,9 +186,9 @@ func (r *Runner) Update() error {
 	// Poll before Advance: Frame.Prepare systems read this frame's
 	// device state through the snapshot resource.
 	r.input.poll()
-	snapshot, err := r.g.World().Resource[*input.Snapshot]()
-	if err != nil {
-		return err
+	snapshot, ok := r.g.World().Resource[*input.Snapshot]()
+	if !ok {
+		return errs.Newf("ebitrun", "Runner.poll", "resolve input snapshot resource")
 	}
 	*snapshot = *r.input.snapshotPtr()
 	// Report the cursor in logical render coordinates so ScreenToWorld and
@@ -232,10 +228,10 @@ func (r *Runner) Draw(screen *ebiten.Image) {
 func (r *Runner) Layout(outsideWidth, outsideHeight int) (int, int) {
 	if r.win != nil {
 		if r.win.setWindowSize(outsideWidth, outsideHeight) {
-			hub, err := r.g.World().Resource[*signal.Hub]()
-			if err != nil {
+			hub, ok := r.g.World().Resource[*signal.Hub]()
+			if !ok {
 				if r.drawErr == nil {
-					r.drawErr = errs.Wrapf("ebitrun", "Runner.Layout", err, "resolve signal hub")
+					r.drawErr = errs.Newf("ebitrun", "Runner.Layout", "resolve signal hub resource")
 				}
 			} else if hub != nil {
 				hub.Emit(ViewportChanged{

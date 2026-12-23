@@ -108,7 +108,7 @@ func run() error {
 		}
 	}
 
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 
 	update := g.Schedule().Tick.Update
 	update.Add(tankBodySystem(body), turretSystem(turret, body, camera), cameraSystem(camera, body))
@@ -116,7 +116,7 @@ func run() error {
 
 	panel.Status("controls", "WASD or arrows or stick to drive, mouse aims the turret, QE or wheel zooms")
 	g.Schedule().Frame.Present.Add(func(ctx *core.Context) error {
-		current := ctx.World.MustResource[*input.Snapshot]()
+		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		cursor, wheel := current.Cursor(), current.Wheel()
 		panel.Status("cursor", fmt.Sprintf("mouse (%g, %g)   wheel delta (%g, %g)",
 			cursor.X, cursor.Y, wheel.X, wheel.Y))
@@ -142,8 +142,8 @@ func cameraSystem(camera core.Entity, body core.Entity) core.SystemFunc {
 
 func zoomSystem(camera core.Entity, panel *debug.Panel) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		current := ctx.World.MustResource[*input.Snapshot]()
-		actions := ctx.World.MustResource[input.Actions]()
+		current := core.Must(ctx.World.Resource[*input.Snapshot]())
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 
 		scaleChange := current.Wheel().Y * wheelZoomStep
 		if actions != nil {
@@ -167,7 +167,7 @@ func zoomSystem(camera core.Entity, panel *debug.Panel) core.SystemFunc {
 
 func tankBodySystem(body core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
 		if actions == nil {
 
 			return nil
@@ -195,7 +195,7 @@ func tankBodySystem(body core.Entity) core.SystemFunc {
 
 func turretSystem(turret, body, camera core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		current := ctx.World.MustResource[*input.Snapshot]()
+		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		hull, _ := body.Component[core.Transform](ctx.World)
 		cam, _ := camera.Component[render.Camera](ctx.World)
 		world, framed := cam.ScreenToWorld(current.Cursor())

@@ -44,7 +44,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "space: pause/resume   1: half speed   2: normal speed   3: double speed   R: restart")
 	panel.Status("note", "movement tweens on fixed ticks, tint on frame time; both hold their endpoints")
 
@@ -108,8 +108,8 @@ func newGame() (*castrum.Game, *demo, error) {
 		return nil
 	})
 	g.Schedule().Frame.Prepare.Add(func(ctx *core.Context) error {
-		actions := ctx.World.MustResource[input.Actions]()
-		panel := g.World().MustResource[*debug.Panel]()
+		actions := core.Must(ctx.World.Resource[input.Actions]())
+		panel := core.Must(g.World().Resource[*debug.Panel]())
 		if actions.JustPressed("pause") {
 			if g.Paused() {
 				g.Resume()
@@ -149,7 +149,7 @@ func newGame() (*castrum.Game, *demo, error) {
 		if err != nil {
 			return err
 		}
-		ctx.World.MustResource[*debug.Panel]().Status("tweens", fmt.Sprintf("simulation: %.1fx   paused: %t   motion %.3f (complete %t)   tint %.3f (complete %t)",
+		core.Must(ctx.World.Resource[*debug.Panel]()).Status("tweens", fmt.Sprintf("simulation: %.1fx   paused: %t   motion %.3f (complete %t)   tint %.3f (complete %t)",
 			g.TimeScale(), g.Paused(),
 			d.motion.Progress(), d.motion.IsComplete(),
 			d.tint.Progress(), d.tint.IsComplete()))

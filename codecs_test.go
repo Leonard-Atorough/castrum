@@ -11,13 +11,14 @@ import (
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/audio"
+	"github.com/Leonard-Atorough/castrum/core"
 )
 
 func TestGameAudioPreferenceCodecDefaults(t *testing.T) {
 	files := fstest.MapFS{"audio.json": {Data: []byte(`{"master":0.5,"buses":{"music":0.25,"sfx":0}}`)}}
 	for _, codecs := range []*asset.Codecs{nil, NewAssetCodecs()} {
 		game := New(WithFilesystem(files), WithAssetCodecs(codecs))
-		levels, err := game.World().MustResource[*asset.Loader]().Load[audio.Preferences]("audio.json")
+		levels, err := core.Must(game.World().Resource[*asset.Loader]()).Load[audio.Preferences]("audio.json")
 		if err != nil || !reflect.DeepEqual(levels, audio.Preferences{Master: 0.5, Buses: map[string]float64{"music": 0.25, "sfx": 0}}) {
 			t.Fatalf("audio preferences=%+v, error=%v", levels, err)
 		}
@@ -56,13 +57,13 @@ func TestPreferenceCodecOverridesReachBuiltGames(t *testing.T) {
 		{second, override},
 		{fresh, audio.Preferences{Master: 0.5, Buses: map[string]float64{"music": 0.25, "sfx": 0}}},
 	} {
-		got, err := tt.game.World().MustResource[*asset.Loader]().Load[audio.Preferences]("audio.json")
+		got, err := core.Must(tt.game.World().Resource[*asset.Loader]()).Load[audio.Preferences]("audio.json")
 		if err != nil || !reflect.DeepEqual(got, tt.want) {
 			t.Fatalf("preferences=%+v, error=%v; want %+v", got, err, tt.want)
 		}
 	}
 	bare := New(WithFilesystem(files), WithAssetCodecs(&asset.Codecs{}))
-	if _, err := bare.World().MustResource[*asset.Loader]().Load[audio.Preferences]("audio.json"); err == nil {
+	if _, err := core.Must(bare.World().Resource[*asset.Loader]()).Load[audio.Preferences]("audio.json"); err == nil {
 		t.Fatal("explicit empty codecs were replaced by engine defaults")
 	}
 	standalone, err := asset.NewLoader(files, asset.LoaderOptions{})

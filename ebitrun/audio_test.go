@@ -32,7 +32,7 @@ func TestNewInstallsAudioCodecsOnSharedCodecs(t *testing.T) {
 			t.Errorf("runner did not install a decoder for %q on the shared codecs", format)
 		}
 	}
-	loader := game.World().MustResource[*asset.Loader]()
+	loader := core.Must(game.World().Resource[*asset.Loader]())
 	data, err := loader.LoadReader[asset.AudioData](bytes.NewReader(testWAV()), asset.FormatWAV)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestNewKeepsUserAudioDecoder(t *testing.T) {
 	}
 	game := castrum.New(castrum.WithAssetCodecs(codecs))
 	mustRunner(t, game)
-	loader := game.World().MustResource[*asset.Loader]()
+	loader := core.Must(game.World().Resource[*asset.Loader]())
 	value, err := loader.LoadReader[asset.AudioData](bytes.NewReader(nil), asset.FormatWAV)
 	if err != nil || value.SampleRate != 123 {
 		t.Fatalf("user decoder was replaced: %+v, %v", value, err)
@@ -437,7 +437,7 @@ func TestRunnerAudioEntityRemoval(t *testing.T) {
 	files := &closeTrackingFS{fsys: os.DirFS(dir)}
 	game := castrum.New(castrum.WithFilesystem(files))
 	mustRunner(t, game)
-	provider, ok := game.World().MustResource[*audio.Backend]().Controller().(*audioProvider)
+	provider, ok := core.Must(game.World().Resource[*audio.Backend]()).Controller().(*audioProvider)
 	if !ok {
 		t.Fatal("runner did not attach its audio provider")
 	}
@@ -490,7 +490,7 @@ func TestRunnerAudioCompletionReclaimsOneShot(t *testing.T) {
 	game := castrum.New(castrum.WithFilesystem(files))
 	mustRunner(t, game)
 	world := game.World()
-	provider, ok := world.MustResource[*audio.Backend]().Controller().(*audioProvider)
+	provider, ok := core.Must(world.Resource[*audio.Backend]()).Controller().(*audioProvider)
 	if !ok {
 		t.Fatal("runner did not attach its audio provider")
 	}
@@ -500,7 +500,7 @@ func TestRunnerAudioCompletionReclaimsOneShot(t *testing.T) {
 			t.Errorf("cleanup audio sessions: %v", err)
 		}
 	})
-	finished := world.MustResource[*signal.Hub]().NewReader[audio.Finished]()
+	finished := core.Must(world.Resource[*signal.Hub]()).NewReader[audio.Finished]()
 	var observed []audio.Finished
 	game.Schedule().Frame.Present.System("record finished", func(ctx *core.Context) error {
 		for event, ok := finished.Next(); ok; event, ok = finished.Next() {

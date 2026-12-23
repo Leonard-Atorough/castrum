@@ -21,11 +21,9 @@ func newEngineTestRegistry(t *testing.T) *serialization.Registry {
 	t.Helper()
 	world := core.NewWorld()
 	codecs := asset.NewCodecs()
-	if err := world.Provide(func(*core.World) (*asset.Codecs, error) {
+	world.Provide(func(*core.World) (*asset.Codecs, error) {
 		return codecs, nil
-	}); err != nil {
-		t.Fatalf("provide codecs: %v", err)
-	}
+	})
 	return serialization.NewRegistry(world)
 }
 

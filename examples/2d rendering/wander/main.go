@@ -35,7 +35,7 @@ func main() {
 func run() error {
 	g := castrum.New(castrum.WithTitle("castrum — wander"), castrum.WithFilesystem(files))
 
-	sheetDoc, err := g.World().MustResource[*asset.Loader]().Load[asset.Sheet](sheet)
+	sheetDoc, err := core.Must(g.World().Resource[*asset.Loader]()).Load[asset.Sheet](sheet)
 	if err != nil {
 		return err
 	}

@@ -14,11 +14,9 @@ import (
 func newRegistry(t *testing.T) *serialization.Registry {
 	t.Helper()
 	world := core.NewWorld()
-	if err := world.Provide(func(*core.World) (*asset.Codecs, error) {
+	world.Provide(func(*core.World) (*asset.Codecs, error) {
 		return asset.NewCodecs(), nil
-	}); err != nil {
-		t.Fatalf("provide codecs: %v", err)
-	}
+	})
 	return serialization.NewRegistry(world)
 }
 

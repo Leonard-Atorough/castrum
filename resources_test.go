@@ -2,7 +2,6 @@ package castrum
 
 import (
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/animation"
@@ -26,9 +25,9 @@ func TestWithResourceRegistersAndValidates(t *testing.T) {
 	}
 
 	g := New(WithResource(sets))
-	got, err := g.World().Resource[animation.Sets]()
-	if err != nil || got.Names()[0] != "hero" {
-		t.Fatalf("Resource[Sets] = %v, %v; want the registered hero set", got, err)
+	got, ok := g.World().Resource[animation.Sets]()
+	if !ok || got.Names()[0] != "hero" {
+		t.Fatalf("Resource[Sets] = %v, %v; want the registered hero set", got, ok)
 	}
 
 	defer func() {
@@ -41,18 +40,23 @@ func TestWithResourceRegistersAndValidates(t *testing.T) {
 
 func TestAddResourceValidates(t *testing.T) {
 	g := New()
-	if err := g.InsertResource(animation.Sets{}); err == nil || !strings.Contains(err.Error(), "at least one set") {
-		t.Fatalf("AddResource(invalid) = %v, want validation error", err)
-	}
-	if _, err := g.World().Resource[animation.Sets](); !errors.Is(err, core.ErrResourceNotRegistered) {
-		t.Fatalf("invalid AddResource registered a resource: %v", err)
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("InsertResource of an invalid resource should panic")
+			}
+		}()
+		g.InsertResource(animation.Sets{})
+	}()
+	if g.World().HasResource[animation.Sets]() {
+		t.Fatal("invalid AddResource registered a resource")
 	}
 }
 
 func TestGameAssetResourcesAreProtected(t *testing.T) {
 	game := New()
-	loader := game.World().MustResource[*asset.Loader]()
-	codecs := game.World().MustResource[*asset.Codecs]()
+	loader := core.Must(game.World().Resource[*asset.Loader]())
+	codecs := core.Must(game.World().Resource[*asset.Codecs]())
 	replacement, err := asset.NewLoader(nil, asset.LoaderOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -70,10 +74,10 @@ func TestGameAssetResourcesAreProtected(t *testing.T) {
 			if err := tc.replace(); !errors.Is(err, core.ErrResourceProtected) {
 				t.Fatalf("replace = %v, want ErrResourceProtected", err)
 			}
-			if got := game.World().MustResource[*asset.Loader](); got != loader {
+			if got := core.Must(game.World().Resource[*asset.Loader]()); got != loader {
 				t.Fatal("loader changed after rejected replacement")
 			}
-			if got := game.World().MustResource[*asset.Codecs](); got != codecs {
+			if got := core.Must(game.World().Resource[*asset.Codecs]()); got != codecs {
 				t.Fatal("codecs changed after rejected replacement")
 			}
 		})

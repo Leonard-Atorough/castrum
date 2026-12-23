@@ -34,11 +34,9 @@ func newTestRegistry(t *testing.T) (*Registry, *asset.Codecs) {
 	t.Helper()
 	world := core.NewWorld()
 	codecs := asset.NewCodecs()
-	if err := world.Provide(func(*core.World) (*asset.Codecs, error) {
+	world.Provide(func(*core.World) (*asset.Codecs, error) {
 		return codecs, nil
-	}); err != nil {
-		t.Fatalf("provide codecs: %v", err)
-	}
+	})
 	return NewRegistry(world), codecs
 }
 
@@ -266,11 +264,9 @@ func TestCodecsResolvedLazily(t *testing.T) {
 	}
 
 	codecs := asset.NewCodecs()
-	if err := world.Provide(func(*core.World) (*asset.Codecs, error) {
+	world.Provide(func(*core.World) (*asset.Codecs, error) {
 		return codecs, nil
-	}); err != nil {
-		t.Fatalf("provide codecs: %v", err)
-	}
+	})
 
 	// After provision, registration works - lazily resolved.
 	if err := reg.Component[trader]("game.Trader"); err != nil {
@@ -402,9 +398,7 @@ func TestPreloadUnknownAssetType(t *testing.T) {
 func TestRegistryFollowsReplacedCodecs(t *testing.T) {
 	world := core.NewWorld()
 	first := asset.NewCodecs()
-	if err := world.Provide(func(*core.World) (*asset.Codecs, error) { return first, nil }); err != nil {
-		t.Fatal(err)
-	}
+	world.Provide(func(*core.World) (*asset.Codecs, error) { return first, nil })
 	reg := NewRegistry(world)
 	if err := reg.Component[trader]("game.Trader"); err != nil {
 		t.Fatal(err)

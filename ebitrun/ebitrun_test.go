@@ -198,10 +198,7 @@ func TestRunnerOptions(t *testing.T) {
 			t.Errorf("Layout(%v) = %dx%d, want 640x360", outside, width, height)
 		}
 	}
-	win, err := g.World().Resource[render.Window]()
-	if err != nil {
-		t.Fatalf("resolve render.Window: %v", err)
-	}
+	win := core.Must(g.World().Resource[render.Window]())
 	vp := win.Viewport()
 	if vp.LogicalWidth != 640 || vp.LogicalHeight != 360 {
 		t.Errorf("viewport logical size = %dx%d, want 640x360", vp.LogicalWidth, vp.LogicalHeight)

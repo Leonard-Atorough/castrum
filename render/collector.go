@@ -100,9 +100,9 @@ func (c *Collector) Collect(ctx *core.Context, alpha float64) (Frame, Camera, er
 	if ctx.World != c.world {
 		return Frame{}, Camera{}, errs.Newf("render", "Collector.Collect", "context belongs to a different world")
 	}
-	win, err := ctx.World.Resource[Window]()
-	if err != nil {
-		return Frame{}, Camera{}, errs.Wrapf("render", "Collector.Collect", err, "resolve window")
+	win, ok := ctx.World.Resource[Window]()
+	if !ok {
+		return Frame{}, Camera{}, errs.Newf("render", "Collector.Collect", "resolve window resource")
 	}
 	viewport := win.Viewport()
 	camera, ok, err := c.foldCamera(alpha, viewport.LogicalWidth, viewport.LogicalHeight)
@@ -249,11 +249,7 @@ func (c *Collector) collectShapes(cull geom.Rect, alpha float64) {
 func (c *Collector) collectAnimator(ctx *core.Context, cull geom.Rect, alpha float64) error {
 	var sets animation.Sets
 	if _, _, _, _, ok := c.animators.First(); ok && ctx.World.HasResource[animation.Sets]() {
-		var err error
-		sets, err = ctx.World.Resource[animation.Sets]()
-		if err != nil {
-			return errs.Wrapf("render", "Collector.collectAnimator", err, "collect: resolve animation sets")
-		}
+		sets, _ = ctx.World.Resource[animation.Sets]()
 	}
 	for e, row := range c.animators.Execute() {
 		anim := *row.A
@@ -345,9 +341,9 @@ func (c *Collector) resolveLoader() error {
 	if c.loader != nil {
 		return nil
 	}
-	loader, err := c.world.Resource[*asset.Loader]()
-	if err != nil {
-		return errs.Wrapf("render", "Collector.resolveLoader", err, "collect: resolve asset loader")
+	loader, ok := c.world.Resource[*asset.Loader]()
+	if !ok {
+		return errs.Newf("render", "Collector.resolveLoader", "collect: resolve asset loader resource")
 	}
 	c.loader = loader
 	c.cache.sync(loader)

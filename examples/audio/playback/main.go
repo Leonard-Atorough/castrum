@@ -34,7 +34,7 @@ func run() error {
 		return err
 	}
 	musicEntity := g.World().NewEntity(music)
-	panel := g.World().MustResource[*debug.Panel]()
+	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "P: pause/resume   R: restart   UP/DOWN: volume")
 	g.Schedule().Frame.Prepare.Add(controls(musicEntity, panel))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
@@ -43,7 +43,7 @@ func run() error {
 
 func controls(music core.Entity, panel *debug.Panel) core.SystemFunc {
 	return func(ctx *core.Context) error {
-		current := ctx.World.MustResource[*input.Snapshot]()
+		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		if current.KeyPressed(input.KeyP) || current.KeyPressed(input.KeyR) {
 			music.Update(ctx.World, func(p *audio.Player) {
 				if current.KeyPressed(input.KeyP) {
