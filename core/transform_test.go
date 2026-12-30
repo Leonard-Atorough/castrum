@@ -37,11 +37,10 @@ func TestWorldTransformValidation(t *testing.T) {
 	}
 }
 
-func runCapture(t *testing.T, capture SystemFunc, w *World) {
+func runCapture(t *testing.T, capture System, w *World) {
 	t.Helper()
-	if err := capture(&Context{World: w}); err != nil {
-		t.Fatalf("capture: %v", err)
-	}
+	capture.Init(w)
+	capture.Run(&Context{World: w})
 }
 
 // depTag is a component that is not a Transform, for pairing tests that
@@ -55,7 +54,7 @@ func TestPrevCaptureSnapshotsTickStartState(t *testing.T) {
 		Rotation: 0.25,
 		Scale:    geom.Vector2{X: 2, Y: 2},
 	})
-	capture := UpdatePrevTransformSystem()
+	capture := NewPrevTransformSystem()
 
 	runCapture(t, capture, w)
 
@@ -122,10 +121,10 @@ func TestAddComponentTransformCompletesPair(t *testing.T) {
 		t.Fatalf("prev rotation/scale = %v/%v, want the attach state 0.25/(2, 3)", prevRot, prevScale)
 	}
 
-	runCapture(t, UpdatePrevTransformSystem(), w)
+	runCapture(t, NewPrevTransformSystem(), w)
 	entity.SetComponent(w, Transform{Position: geom.Vector2{X: 20, Y: 0}, Scale: geom.Vector2{X: 1, Y: 1}})
 	runCapture(t, NewTransformPropagationSystem(), w)
-	runCapture(t, UpdatePrevTransformSystem(), w)
+	runCapture(t, NewPrevTransformSystem(), w)
 	prev, _ = entity.Component[PrevTransform](w)
 	prevPos, _, _ = geom.Transformation2D(prev).FromMatrix()
 	if prevPos.X != 20 {
@@ -147,7 +146,7 @@ func TestAddComponentTransformKeepsExistingPrev(t *testing.T) {
 func TestPrevCaptureSkipsEntitiesWithoutTransform(t *testing.T) {
 	w := NewWorld()
 	w.NewEntity(depTag{})
-	capture := UpdatePrevTransformSystem()
+	capture := NewPrevTransformSystem()
 	runCapture(t, capture, w) // must not error or add PrevTransform to it
 }
 

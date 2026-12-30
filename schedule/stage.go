@@ -37,11 +37,11 @@ type Key string
 type Group string
 
 type entry struct {
-	key    Key
-	run    core.SystemFunc
-	before []Key
-	after  []Key
-	group  Group
+	key           Key
+	sys           core.System
+	before, after []Key
+	group         Group
+	initialized   bool
 }
 
 // Stage collects systems whose ordering constraints are resolved together.
@@ -54,13 +54,12 @@ type Stage struct {
 
 // Run executes enabled systems sequentially in the order set by the most
 // recent [Schedule.Compose]. It panics if the schedule has not been composed.
+// Each system's Init runs once, immediately before its first enabled Run.
 // Each system's group is checked immediately before it runs.
 //
-// Commands from successful systems are flushed after each flight (a group of
-// systems ready together), so later flights see their changes. On a system
-// error, the schedule's [FailurePolicy] decides whether to panic with a
-// [SystemFailure] or continue. A panic discards unflushed commands; continuing
-// discards only the failed system's commands. Command panics propagate.
+// Commands from each system are flushed after each flight (a group of systems
+// ready together), so later flights see their changes. Panics from Init, Run,
+// or command application propagate and discard unflushed commands.
 func (s *Stage) Run(ctx *core.Context) {
 	if s.owner == nil || s.owner.plan == nil {
 		panic(errs.Newf("schedule", "Stage.Run", "cannot run %s before composition", stageNames[s.id]))
@@ -86,18 +85,11 @@ func (s *Stage) Run(ctx *core.Context) {
 			if ctx != nil {
 				ctx.Commands = core.Commands{}
 			}
-			if err := step.run(ctx); err != nil {
-				f := SystemFailure{
-					Stage:  stageNames[s.id],
-					System: step.label,
-					Class:  errs.Classify(err),
-					Err:    errs.Wrapf("schedule", "Stage.Run", err, "%s system %q", stageNames[s.id], step.label),
-				}
-				if !s.owner.handle(f) {
-					panic(f)
-				}
-				continue
+			if e := step.entry; e != nil && !e.initialized {
+				e.sys.Init(ctx.World)
+				e.initialized = true
 			}
+			step.sys.Run(ctx)
 			if ctx != nil {
 				commands := ctx.Commands
 				ctx.Commands = core.Commands{}
@@ -115,19 +107,19 @@ func (s *Stage) Run(ctx *core.Context) {
 
 // Add registers anonymous systems in argument order. Use [Stage.System] when
 // a system needs a key, ordering constraints, or a group.
-func (s *Stage) Add(systems ...core.SystemFunc) {
+func (s *Stage) Add(systems ...core.System) {
 	for _, sys := range systems {
-		s.entries = append(s.entries, entry{run: sys})
+		s.entries = append(s.entries, entry{sys: sys})
 	}
 }
 
-// System registers run under key and returns a handle for configuring it.
+// System registers sys under key and returns a handle for configuring it.
 // It panics if key is empty. Duplicate keys are detected by [Schedule.Compose].
-func (s *Stage) System(key Key, run core.SystemFunc) Registration {
+func (s *Stage) System(key Key, sys core.System) Registration {
 	if key == "" {
 		panic(errs.Newf("schedule", "Stage.System", "key cannot be empty"))
 	}
-	s.entries = append(s.entries, entry{key: key, run: run})
+	s.entries = append(s.entries, entry{key: key, sys: sys})
 	return Registration{stage: s, index: len(s.entries) - 1}
 }
 

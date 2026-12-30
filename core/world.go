@@ -95,9 +95,9 @@ func (w *World) HasEntity(entity Entity) bool {
 
 // DestroyEntity removes entity and all its components. It removes entity from
 // its parent's children and detaches its live children, which remain in the
-// world. A detached child's world transform is decomposed into its local
-// [Transform], if it has one. To destroy descendants as well, use
-// [Commands.DestroyTree].
+// world. A detached child's world transform is decomposed into a local
+// [Transform], adding one if needed. Decomposition cannot preserve shear.
+// To destroy descendants as well, use [World.DestroyTree] or [Commands.DestroyTree].
 //
 // DestroyEntity panics if entity is not live or destruction fails. Hierarchy
 // changes made before a failure are not rolled back. Use [Commands.Destroy]

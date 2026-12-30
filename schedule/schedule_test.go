@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
-	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 func TestComposeRejectsNilSystem(t *testing.T) {
@@ -27,7 +26,7 @@ func TestComposeRejectsNilSystem(t *testing.T) {
 }
 
 func TestComposeReportsClosedCycle(t *testing.T) {
-	run := func(*core.Context) error { return nil }
+	run := core.Func(func(*core.Context) {})
 	for _, tc := range []struct {
 		name     string
 		register func(*Stage)
@@ -82,7 +81,7 @@ func TestComposeReportsClosedCycle(t *testing.T) {
 func TestExplainShowsComposedFlights(t *testing.T) {
 	s := New()
 	stage := s.Frame.Present
-	run := func(*core.Context) error { return nil }
+	run := core.Func(func(*core.Context) {})
 	stage.System("present", run).After("hud", "mix")
 	stage.System("mix", run).After("audio")
 	stage.System("hud", run).After("camera")
@@ -117,20 +116,19 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 	stage := s.Tick.Update
 	ctx := &core.Context{}
 	var calls []string
-	record := func(label string) core.SystemFunc {
-		return func(got *core.Context) error {
+	record := func(label string) core.Func {
+		return func(got *core.Context) {
 			if got != ctx {
 				t.Fatal("system received a different context")
 			}
 			calls = append(calls, label)
-			return nil
 		}
 	}
 	stage.System("last", record("last")).After("first")
-	stage.System("first", func(ctx *core.Context) error {
+	stage.System("first", core.Func(func(ctx *core.Context) {
 		s.SetGroupEnabled("debug", false)
-		return record("first")(ctx)
-	})
+		record("first")(ctx)
+	}))
 	stage.System("debug", record("debug")).InGroup("debug")
 	stage.System("other", record("other"))
 	func() {
@@ -154,94 +152,47 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 	}
 }
 
-func TestRunPanicsWithSystemFailureByDefault(t *testing.T) {
+func TestRunPropagatesSystemPanic(t *testing.T) {
 	s := New()
 	cause := errors.New("failed")
-	s.Startup.Add(func(*core.Context) error { return cause }, func(*core.Context) error {
-		t.Fatal("ran after failure")
-		return nil
-	})
+	s.Startup.Add(core.Func(func(*core.Context) { panic(cause) }), core.Func(func(*core.Context) {
+		t.Fatal("ran after panic")
+	}))
 	if _, err := s.Compose(); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
 		r := recover()
 		if r == nil {
-			t.Fatal("Run did not panic on system failure")
+			t.Fatal("Run did not propagate the system panic")
 		}
-		err, ok := r.(error)
-		if !ok {
-			t.Fatalf("panic = %v (%T), want an error payload", r, r)
-		}
-		if !errors.Is(err, cause) || !strings.Contains(err.Error(), `Startup system "anonymous[0]"`) {
-			t.Errorf("expected labeled, wrapped failure, got %v", err)
+		if err, ok := r.(error); !ok || !errors.Is(err, cause) {
+			t.Fatalf("panic = %v, want the system's error value", r)
 		}
 	}()
 	s.Startup.Run(&core.Context{})
 }
 
-func TestFailurePolicySkipsFailedSystemAndContinues(t *testing.T) {
+func TestInitRunsOnceBeforeFirstEnabledRun(t *testing.T) {
 	s := New()
-	cause := errors.New("failed")
-	s.SetFailurePolicy(func(f SystemFailure) bool {
-		if !errors.Is(f.Err, cause) || f.Stage != "Startup" || f.System != "anonymous[0]" {
-			t.Errorf("unexpected SystemFailure: %+v", f)
-		}
-		return true
-	})
-	var afterRan bool
-	s.Startup.Add(func(*core.Context) error { return cause }, func(*core.Context) error {
-		afterRan = true
-		return nil
-	})
+	var inits, runs int
+	stateful := &countingSystem{inits: &inits, runs: &runs}
+	s.Tick.Update.System("stateful", stateful)
+	s.Tick.Update.System("gated", core.Func(func(*core.Context) {})).InGroup("off")
 	if _, err := s.Compose(); err != nil {
 		t.Fatal(err)
 	}
-	s.Startup.Run(&core.Context{})
-	if !afterRan {
-		t.Fatal("system after the failed one did not run under a continue policy")
+	ctx := &core.Context{}
+	s.Tick.Update.Run(ctx)
+	s.Tick.Update.Run(ctx)
+	if inits != 1 || runs != 2 {
+		t.Errorf("inits = %d, runs = %d; want 1 init and 2 runs", inits, runs)
 	}
 }
 
-func TestSpecSelectsPolicyByBuildFlavor(t *testing.T) {
-	f := SystemFailure{Stage: "Startup", System: "s", Err: errors.New("boom")}
-	if schedule := Spec(true); schedule(f) {
-		t.Error("Spec(true) continued; development builds must panic")
-	}
-	if Spec(false)(f) != true {
-		t.Error("Spec(false) halted; shipped builds must log and continue")
-	}
+type countingSystem struct {
+	inits, runs *int
 }
 
-func TestSystemFailureClassifiesError(t *testing.T) {
-	cause := errors.New("bad save data")
-	var got SystemFailure
-	s := New()
-	s.SetFailurePolicy(func(f SystemFailure) bool {
-		got = f
-		return true
-	})
-	s.Startup.Add(func(*core.Context) error { return errs.WithClass(errs.ClassData, cause) })
-	if _, err := s.Compose(); err != nil {
-		t.Fatal(err)
-	}
-	s.Startup.Run(&core.Context{})
-	if got.Class != errs.ClassData || !errors.Is(got.Err, cause) {
-		t.Errorf("classified failure = %+v, want errs.ClassData wrapping %v", got, cause)
-	}
-
-	got = SystemFailure{}
-	s2 := New()
-	s2.SetFailurePolicy(func(f SystemFailure) bool {
-		got = f
-		return true
-	})
-	s2.Startup.Add(func(*core.Context) error { return errors.New("plain") })
-	if _, err := s2.Compose(); err != nil {
-		t.Fatal(err)
-	}
-	s2.Startup.Run(&core.Context{})
-	if got.Class != errs.ClassUnspecified {
-		t.Errorf("unclassed failure Class = %v, want errs.ClassUnspecified", got.Class)
-	}
-}
+func (c *countingSystem) Init(w *core.World)    { *c.inits++ }
+func (c *countingSystem) Run(ctx *core.Context) { *c.runs++ }

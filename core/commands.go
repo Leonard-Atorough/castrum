@@ -73,9 +73,9 @@ func (c spawnCommand) Apply(w *World) {
 
 // Commands buffers entity operations until [Commands.Flush] applies them.
 // Systems can use [Context.Commands] to defer structural changes until their
-// flight ends, including changes requested during query iteration. If a
-// system returns an error, the scheduler discards commands queued in that
-// flight. The zero value is ready to use.
+// flight ends, including changes requested during query iteration. A panic
+// during a flight discards its unflushed commands. The zero value is ready
+// to use.
 //
 // Commands is not safe for concurrent use.
 type Commands struct {

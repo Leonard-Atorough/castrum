@@ -3,7 +3,6 @@ package schedule
 import (
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
@@ -11,7 +10,7 @@ import (
 
 func TestRegistrationAccumulatesAndCopiesDependencies(t *testing.T) {
 	stage := New().Frame.Present
-	r := stage.System("hud", func(*core.Context) error { return nil })
+	r := stage.System("hud", core.Func(func(*core.Context) {}))
 	before := []Key{"draw"}
 	after := []Key{"camera"}
 	r.Before(before...).After(after...)
@@ -29,7 +28,7 @@ func TestRegistrationAccumulatesAndCopiesDependencies(t *testing.T) {
 
 func TestSystemRejectsEmptyKey(t *testing.T) {
 	stage := New().Tick.Update
-	run := func(*core.Context) error { return nil }
+	run := core.Func(func(*core.Context) {})
 	stage.Add(run)
 	defer func() {
 		if recover() == nil {
@@ -49,18 +48,15 @@ func TestStageFlushesCommandsBetweenFlights(t *testing.T) {
 	s := New()
 	stage := s.Tick.Update
 	var peerSawEntity, dependentSawDestroyedEntity bool
-	stage.System("destroy", func(ctx *core.Context) error {
+	stage.System("destroy", core.Func(func(ctx *core.Context) {
 		ctx.Commands.Destroy(entity)
-		return nil
-	})
-	stage.System("peer", func(ctx *core.Context) error {
+	}))
+	stage.System("peer", core.Func(func(ctx *core.Context) {
 		peerSawEntity = ctx.World.HasEntity(entity)
-		return nil
-	})
-	stage.System("dependent", func(ctx *core.Context) error {
+	}))
+	stage.System("dependent", core.Func(func(ctx *core.Context) {
 		dependentSawDestroyedEntity = !ctx.World.HasEntity(entity)
-		return nil
-	}).After("destroy")
+	})).After("destroy")
 	if _, err := s.Compose(); err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
@@ -81,13 +77,12 @@ func TestStageDiscardsFlightCommandsOnSystemError(t *testing.T) {
 	s := New()
 	stage := s.Tick.Update
 	cause := errors.New("system failed")
-	stage.System("queue-destroy", func(ctx *core.Context) error {
+	stage.System("queue-destroy", core.Func(func(ctx *core.Context) {
 		ctx.Commands.Destroy(entity)
-		return nil
-	})
-	stage.System("fail", func(*core.Context) error {
-		return cause
-	})
+	}))
+	stage.System("fail", core.Func(func(*core.Context) {
+		panic(cause)
+	}))
 	if _, err := s.Compose(); err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
@@ -103,8 +98,8 @@ func TestStageDiscardsFlightCommandsOnSystemError(t *testing.T) {
 			if !ok {
 				t.Fatalf("panic = %v (%T), want an error payload", r, r)
 			}
-			if !errors.Is(err, cause) || !strings.Contains(err.Error(), `Tick.Update system "fail"`) {
-				t.Fatalf("panic = %v, want the labeled system failure", err)
+			if !errors.Is(err, cause) {
+				t.Fatalf("panic = %v, want the system's error value", err)
 			}
 		}()
 		stage.Run(ctx)
@@ -122,18 +117,15 @@ func TestStageSkipsFailedCommandAndContinues(t *testing.T) {
 	s := New()
 	stage := s.Tick.Update
 	var peerRan, dependentRan bool
-	stage.System("invalid-command", func(ctx *core.Context) error {
+	stage.System("invalid-command", core.Func(func(ctx *core.Context) {
 		ctx.Commands.Destroy(core.NewEntity(999)) // fails: not live; logged and skipped
-		return nil
-	})
-	stage.System("peer", func(*core.Context) error {
+	}))
+	stage.System("peer", core.Func(func(*core.Context) {
 		peerRan = true
-		return nil
-	})
-	stage.System("dependent", func(*core.Context) error {
+	}))
+	stage.System("dependent", core.Func(func(*core.Context) {
 		dependentRan = true
-		return nil
-	}).After("invalid-command")
+	})).After("invalid-command")
 	if _, err := s.Compose(); err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
@@ -152,18 +144,18 @@ func TestSpawnTicketResolvesBeforeDependentFlight(t *testing.T) {
 	stage := s.Tick.Update
 	var ticket core.SpawnTicket
 	var spawned core.Entity
-	stage.System("spawn", func(ctx *core.Context) error {
+	stage.System("spawn", core.Func(func(ctx *core.Context) {
 		ticket = ctx.Commands.Spawn(core.Transform{})
-		return nil
-	})
-	stage.System("use-spawn", func(ctx *core.Context) error {
+
+	}))
+	stage.System("use-spawn", core.Func(func(ctx *core.Context) {
 		var ok bool
 		spawned, ok = ticket.Entity()
 		if !ok {
 			t.Error("spawn ticket was unresolved in dependent flight")
 		}
-		return nil
-	}).After("spawn")
+
+	})).After("spawn")
 	if _, err := s.Compose(); err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
