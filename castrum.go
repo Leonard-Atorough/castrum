@@ -69,11 +69,6 @@ func newGame(opts ...option) (*Game, error) {
 		schedule: schedule.New(),
 	}
 	g.ctx.World = g.world
-	policy := options.failurePolicy
-	if policy == nil {
-		policy = schedule.Spec(debugBuild)
-	}
-	g.schedule.SetFailurePolicy(policy)
 
 	if err := g.wireEngine(&options); err != nil {
 		return nil, err
