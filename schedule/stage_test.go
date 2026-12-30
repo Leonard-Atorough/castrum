@@ -65,9 +65,7 @@ func TestStageFlushesCommandsBetweenFlights(t *testing.T) {
 		t.Fatalf("Compose: %v", err)
 	}
 
-	if err := stage.Run(&core.Context{World: w}); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	stage.Run(&core.Context{World: w})
 	if !peerSawEntity {
 		t.Fatal("same-flight system saw a queued destroy")
 	}
@@ -95,10 +93,22 @@ func TestStageDiscardsFlightCommandsOnSystemError(t *testing.T) {
 	}
 
 	ctx := &core.Context{World: w}
-	err := stage.Run(ctx)
-	if !errors.Is(err, cause) || !strings.Contains(err.Error(), `Tick.Update system "fail"`) {
-		t.Fatalf("Run error = %v, want the labeled system failure", err)
-	}
+	func() {
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Fatal("Run did not panic on system failure")
+			}
+			err, ok := r.(error)
+			if !ok {
+				t.Fatalf("panic = %v (%T), want an error payload", r, r)
+			}
+			if !errors.Is(err, cause) || !strings.Contains(err.Error(), `Tick.Update system "fail"`) {
+				t.Fatalf("panic = %v, want the labeled system failure", err)
+			}
+		}()
+		stage.Run(ctx)
+	}()
 	if !w.HasEntity(entity) {
 		t.Fatal("flight command was applied even though a system in the flight failed")
 	}
@@ -128,9 +138,7 @@ func TestStageSkipsFailedCommandAndContinues(t *testing.T) {
 		t.Fatalf("Compose: %v", err)
 	}
 
-	if err := stage.Run(&core.Context{World: w}); err != nil {
-		t.Fatalf("Run error = %v, want nil: a failed command is logged, not fatal", err)
-	}
+	stage.Run(&core.Context{World: w})
 	if !peerRan {
 		t.Fatal("same-flight peer did not run")
 	}
@@ -161,9 +169,7 @@ func TestSpawnTicketResolvesBeforeDependentFlight(t *testing.T) {
 	}
 
 	w := core.NewWorld()
-	if err := stage.Run(&core.Context{World: w}); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	stage.Run(&core.Context{World: w})
 	if !w.HasEntity(spawned) || !spawned.HasComponent[core.Transform](w) {
 		t.Fatalf("spawned entity %v is not live with its Transform", spawned)
 	}

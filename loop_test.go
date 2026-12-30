@@ -179,16 +179,29 @@ func TestMaxTicksPerFrameDropsBacklog(t *testing.T) {
 
 func TestSystemErrorPropagates(t *testing.T) {
 	g := newTestGame(t)
+	g.Schedule().SetFailurePolicy(schedule.PanicOnFailure)
 	boom := errors.New("boom")
 	g.Schedule().Tick.Update.System("boom", func(ctx *core.Context) error { return boom })
 
-	err := g.Advance(100 * time.Millisecond)
-	if !errors.Is(err, boom) {
-		t.Fatalf("Advance error = %v, want wrapped %v", err, boom)
-	}
-	if !strings.Contains(err.Error(), "Tick.Update") {
-		t.Errorf("error %q should name the stage", err)
-	}
+	func() {
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Fatal("Advance did not panic on system failure")
+			}
+			err, ok := r.(error)
+			if !ok {
+				t.Fatalf("panic = %v (%T), want an error payload", r, r)
+			}
+			if !errors.Is(err, boom) {
+				t.Fatalf("panic = %v, want wrapped %v", err, boom)
+			}
+			if !strings.Contains(err.Error(), "Tick.Update") {
+				t.Errorf("panic %q should name the stage", err)
+			}
+		}()
+		_ = g.Advance(100 * time.Millisecond)
+	}()
 }
 
 func TestAdvanceDrivesStages(t *testing.T) {
@@ -365,5 +378,34 @@ func TestSignalWindowsBracketPrepareCatchUpAndPresentation(t *testing.T) {
 	advanceTestGame(t, g, 0)
 	if want := []event{"prepared", "completed", "completed", "prepared"}; !slices.Equal(seen, want) {
 		t.Fatalf("presentation received %v, want %v", seen, want)
+	}
+}
+
+func TestFailurePolicyDefaultsToBuildFlavor(t *testing.T) {
+	g := newTestGame(t)
+	boom := errors.New("boom")
+	g.Schedule().Tick.Update.System("boom", func(ctx *core.Context) error { return boom })
+
+	if debugBuild {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("development build did not panic on system failure")
+			}
+		}()
+		_ = g.Advance(100 * time.Millisecond)
+		return
+	}
+	// Release build: logged and skipped, Advance returns normally.
+	if err := g.Advance(100 * time.Millisecond); err != nil {
+		t.Fatalf("release build Advance error = %v, want nil", err)
+	}
+}
+
+func TestWithFailurePolicyOverridesDefault(t *testing.T) {
+	g := newTestGame(t, WithFailurePolicy(schedule.ContinueOnFailure))
+	boom := errors.New("boom")
+	g.Schedule().Tick.Update.System("boom", func(ctx *core.Context) error { return boom })
+	if err := g.Advance(100 * time.Millisecond); err != nil {
+		t.Fatalf("Advance error = %v, want nil under ContinueOnFailure", err)
 	}
 }

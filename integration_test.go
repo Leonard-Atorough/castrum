@@ -17,6 +17,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/scene"
+	"github.com/Leonard-Atorough/castrum/schedule"
 	"github.com/Leonard-Atorough/castrum/signal"
 	"github.com/Leonard-Atorough/castrum/state"
 	"github.com/Leonard-Atorough/castrum/text"
@@ -391,6 +392,7 @@ func TestAudioFinishedSignalReachesPresentOnly(t *testing.T) {
 
 func TestAudioBackendFailureSurfacesThroughAdvance(t *testing.T) {
 	g := newTestGame(t)
+	g.Schedule().SetFailurePolicy(schedule.PanicOnFailure)
 	newTestAudioEntity(t, g, audio.DefaultSettings())
 	advanceTestGame(t, g, time.Millisecond)
 
@@ -399,10 +401,22 @@ func TestAudioBackendFailureSurfacesThroughAdvance(t *testing.T) {
 	if err := core.Must(g.World().Resource[*audio.Backend]()).Attach(controller); err != nil {
 		t.Fatal(err)
 	}
-	err := g.Advance(time.Millisecond)
-	if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), audio.SystemName) {
-		t.Fatalf("Advance error = %v, want backend failure from %s", err, audio.SystemName)
-	}
+	func() {
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Fatal("Advance did not panic on audio system failure")
+			}
+			err, ok := r.(error)
+			if !ok {
+				t.Fatalf("panic = %v (%T), want an error payload", r, r)
+			}
+			if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), audio.SystemName) {
+				t.Fatalf("panic = %v, want backend failure from %s", err, audio.SystemName)
+			}
+		}()
+		_ = g.Advance(time.Millisecond)
+	}()
 	controller.err = nil
 	advanceTestGame(t, g, time.Millisecond)
 	if len(controller.playbacks) != 2 || !controller.playbacks[0].Restart || !controller.playbacks[1].Restart {
@@ -544,6 +558,7 @@ func TestStateMachinesCoordinateInOrder(t *testing.T) {
 		t.Fatal("later machine did not process the earlier machine's hook request")
 	}
 
+	g.Schedule().SetFailurePolicy(schedule.PanicOnFailure)
 	boom := errors.New("first machine failed")
 	first.OnEnter(3, func(*core.Context) error { return boom })
 	if err := first.Request(3); err != nil {
@@ -552,9 +567,22 @@ func TestStateMachinesCoordinateInOrder(t *testing.T) {
 	if err := last.Request("done"); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.Advance(0); !errors.Is(err, boom) || !strings.Contains(err.Error(), "*state.Machine[int]") {
-		t.Fatalf("machine failure = %v, want typed wrapped hook error", err)
-	}
+	func() {
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Fatal("Advance did not panic on machine hook failure")
+			}
+			err, ok := r.(error)
+			if !ok {
+				t.Fatalf("panic = %v (%T), want an error payload", r, r)
+			}
+			if !errors.Is(err, boom) || !strings.Contains(err.Error(), "*state.Machine[int]") {
+				t.Fatalf("machine failure = %v, want typed wrapped hook error", err)
+			}
+		}()
+		_ = g.Advance(0)
+	}()
 	if pending, ok := last.Pending(); !last.Is("play") || !ok || pending != "done" {
 		t.Fatal("earlier machine failure consumed a later machine's request")
 	}

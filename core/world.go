@@ -1,7 +1,6 @@
 package core
 
 import (
-	"fmt"
 	"reflect"
 	"slices"
 
@@ -143,7 +142,7 @@ func Must[T any](v T, ok bool) T {
 }
 
 func fail(call string, err error) {
-	panic(fmt.Sprintf("castrum: %s: %v", call, err))
+	panic(errs.Wrap("core", call, err))
 }
 
 func createTransformComponents(components []any) []any {

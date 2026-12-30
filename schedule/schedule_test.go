@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
+	"github.com/Leonard-Atorough/castrum/errs"
 )
 
 func TestComposeRejectsNilSystem(t *testing.T) {
@@ -142,20 +143,18 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 				t.Fatalf("panic = %v, want an error naming composition", r)
 			}
 		}()
-		_ = stage.Run(ctx)
+		stage.Run(ctx)
 	}()
 	if _, err := s.Compose(); err != nil {
 		t.Fatal(err)
 	}
-	if err := stage.Run(ctx); err != nil {
-		t.Fatal(err)
-	}
+	stage.Run(ctx)
 	if !slices.Equal(calls, []string{"first", "other", "last"}) {
 		t.Errorf("unexpected call order: %v", calls)
 	}
 }
 
-func TestRunStopsAtAnonymousFailure(t *testing.T) {
+func TestRunPanicsWithSystemFailureByDefault(t *testing.T) {
 	s := New()
 	cause := errors.New("failed")
 	s.Startup.Add(func(*core.Context) error { return cause }, func(*core.Context) error {
@@ -165,7 +164,84 @@ func TestRunStopsAtAnonymousFailure(t *testing.T) {
 	if _, err := s.Compose(); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Startup.Run(&core.Context{}); !errors.Is(err, cause) || !strings.Contains(err.Error(), `Startup system "anonymous[0]"`) {
-		t.Errorf("expected labeled, wrapped failure, got %v", err)
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("Run did not panic on system failure")
+		}
+		err, ok := r.(error)
+		if !ok {
+			t.Fatalf("panic = %v (%T), want an error payload", r, r)
+		}
+		if !errors.Is(err, cause) || !strings.Contains(err.Error(), `Startup system "anonymous[0]"`) {
+			t.Errorf("expected labeled, wrapped failure, got %v", err)
+		}
+	}()
+	s.Startup.Run(&core.Context{})
+}
+
+func TestFailurePolicySkipsFailedSystemAndContinues(t *testing.T) {
+	s := New()
+	cause := errors.New("failed")
+	s.SetFailurePolicy(func(f SystemFailure) bool {
+		if !errors.Is(f.Err, cause) || f.Stage != "Startup" || f.System != "anonymous[0]" {
+			t.Errorf("unexpected SystemFailure: %+v", f)
+		}
+		return true
+	})
+	var afterRan bool
+	s.Startup.Add(func(*core.Context) error { return cause }, func(*core.Context) error {
+		afterRan = true
+		return nil
+	})
+	if _, err := s.Compose(); err != nil {
+		t.Fatal(err)
+	}
+	s.Startup.Run(&core.Context{})
+	if !afterRan {
+		t.Fatal("system after the failed one did not run under a continue policy")
+	}
+}
+
+func TestSpecSelectsPolicyByBuildFlavor(t *testing.T) {
+	f := SystemFailure{Stage: "Startup", System: "s", Err: errors.New("boom")}
+	if schedule := Spec(true); schedule(f) {
+		t.Error("Spec(true) continued; development builds must panic")
+	}
+	if Spec(false)(f) != true {
+		t.Error("Spec(false) halted; shipped builds must log and continue")
+	}
+}
+
+func TestSystemFailureClassifiesError(t *testing.T) {
+	cause := errors.New("bad save data")
+	var got SystemFailure
+	s := New()
+	s.SetFailurePolicy(func(f SystemFailure) bool {
+		got = f
+		return true
+	})
+	s.Startup.Add(func(*core.Context) error { return errs.WithClass(errs.ClassData, cause) })
+	if _, err := s.Compose(); err != nil {
+		t.Fatal(err)
+	}
+	s.Startup.Run(&core.Context{})
+	if got.Class != errs.ClassData || !errors.Is(got.Err, cause) {
+		t.Errorf("classified failure = %+v, want errs.ClassData wrapping %v", got, cause)
+	}
+
+	got = SystemFailure{}
+	s2 := New()
+	s2.SetFailurePolicy(func(f SystemFailure) bool {
+		got = f
+		return true
+	})
+	s2.Startup.Add(func(*core.Context) error { return errors.New("plain") })
+	if _, err := s2.Compose(); err != nil {
+		t.Fatal(err)
+	}
+	s2.Startup.Run(&core.Context{})
+	if got.Class != errs.ClassUnspecified {
+		t.Errorf("unclassed failure Class = %v, want errs.ClassUnspecified", got.Class)
 	}
 }

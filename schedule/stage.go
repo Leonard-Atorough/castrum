@@ -52,13 +52,16 @@ type Stage struct {
 	entries []entry
 }
 
-// Run calls this stage's systems sequentially using the most recently composed
-// plan. It panics if called before [Schedule.Compose] — that is a wiring bug.
-// It checks each system's group immediately before calling it and flushes
-// their commands at the end of each flight. A system error discards commands
-// queued by that flight and is wrapped with the stage and system label.
-// A command panic propagates.
-func (s *Stage) Run(ctx *core.Context) error {
+// Run executes enabled systems sequentially in the order set by the most
+// recent [Schedule.Compose]. It panics if the schedule has not been composed.
+// Each system's group is checked immediately before it runs.
+//
+// Commands from successful systems are flushed after each flight (a group of
+// systems ready together), so later flights see their changes. On a system
+// error, the schedule's [FailurePolicy] decides whether to panic with a
+// [SystemFailure] or continue. A panic discards unflushed commands; continuing
+// discards only the failed system's commands. Command panics propagate.
+func (s *Stage) Run(ctx *core.Context) {
 	if s.owner == nil || s.owner.plan == nil {
 		panic(errs.Newf("schedule", "Stage.Run", "cannot run %s before composition", stageNames[s.id]))
 	}
@@ -84,7 +87,16 @@ func (s *Stage) Run(ctx *core.Context) error {
 				ctx.Commands = core.Commands{}
 			}
 			if err := step.run(ctx); err != nil {
-				return errs.Wrapf("schedule", "Stage.Run", err, "%s system %q", stageNames[s.id], step.label)
+				f := SystemFailure{
+					Stage:  stageNames[s.id],
+					System: step.label,
+					Class:  errs.Classify(err),
+					Err:    errs.Wrapf("schedule", "Stage.Run", err, "%s system %q", stageNames[s.id], step.label),
+				}
+				if !s.owner.handle(f) {
+					panic(f)
+				}
+				continue
 			}
 			if ctx != nil {
 				commands := ctx.Commands
@@ -99,7 +111,6 @@ func (s *Stage) Run(ctx *core.Context) error {
 		}
 		clear(batches)
 	}
-	return nil
 }
 
 // Add registers anonymous systems in argument order. Use [Stage.System] when

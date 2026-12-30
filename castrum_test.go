@@ -15,6 +15,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/geom"
 	"github.com/Leonard-Atorough/castrum/render"
+	"github.com/Leonard-Atorough/castrum/schedule"
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
@@ -196,12 +197,10 @@ func checkAlpha(t *testing.T, g *Game, want float64) {
 }
 
 func TestQuit(t *testing.T) {
-	shutdownFailure := errors.New("shutdown failed")
 	tests := []struct {
 		name      string
 		system    func(*Game, *int) core.SystemFunc
 		quitCalls int
-		wantErr   error
 		wantRuns  int
 	}{
 		{
@@ -229,18 +228,6 @@ func TestQuit(t *testing.T) {
 			quitCalls: 1,
 			wantRuns:  1,
 		},
-		{
-			name: "returns shutdown error",
-			system: func(_ *Game, runs *int) core.SystemFunc {
-				return func(*core.Context) error {
-					*runs++
-					return shutdownFailure
-				}
-			},
-			quitCalls: 1,
-			wantErr:   shutdownFailure,
-			wantRuns:  1,
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -255,12 +242,7 @@ func TestQuit(t *testing.T) {
 				t.Fatal("new game should not be quitting")
 			}
 			for i := 0; i < tt.quitCalls; i++ {
-				err := g.Quit()
-				if tt.wantErr != nil {
-					if !errors.Is(err, tt.wantErr) {
-						t.Errorf("Quit() error = %v, want %v", err, tt.wantErr)
-					}
-				} else if err != nil {
+				if err := g.Quit(); err != nil {
 					t.Errorf("Quit() error = %v, want nil", err)
 				}
 			}
@@ -272,6 +254,30 @@ func TestQuit(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestQuitPanicsOnShutdownFailure(t *testing.T) {
+	shutdownFailure := errors.New("shutdown failed")
+	g := newTestGame(t)
+	g.Schedule().SetFailurePolicy(schedule.PanicOnFailure)
+	g.Schedule().Shutdown.Add(func(*core.Context) error { return shutdownFailure })
+	if _, err := g.Schedule().Compose(); err != nil {
+		t.Fatalf("Compose(): %v", err)
+	}
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("Quit did not panic on shutdown system failure")
+		}
+		err, ok := r.(error)
+		if !ok {
+			t.Fatalf("panic = %v (%T), want an error payload", r, r)
+		}
+		if !errors.Is(err, shutdownFailure) {
+			t.Errorf("panic = %v, want it to wrap %v", err, shutdownFailure)
+		}
+	}()
+	_ = g.Quit()
 }
 
 func TestBeginRunOnce(t *testing.T) {

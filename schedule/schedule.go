@@ -6,6 +6,7 @@ package schedule
 
 import (
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -22,6 +23,7 @@ type Schedule struct {
 
 	stages [stageCount]*Stage
 	plan   *Plan
+	policy FailurePolicy
 }
 
 // TickStages separates fixed-tick work into preparation (Prepare), simulation
@@ -255,4 +257,67 @@ type DependencyCycleError struct {
 // Error describes the cycle using its path.
 func (e DependencyCycleError) Error() string {
 	return errs.Newf("schedule", "DependencyCycle", "dependency cycle: %s", e.Path).Error()
+}
+
+// SystemFailure describes a system error passed to a [FailurePolicy] or used
+// as the panic value when a stage halts.
+type SystemFailure struct {
+	Stage  string     // e.g. "Tick.Update"
+	System string     // key or "anonymous[N]"
+	Class  errs.Class // classified from Err via [errs.Classify]
+	Err    error      // wrapped with the stage and system label
+}
+
+var _ error = *new(SystemFailure)
+
+// Error describes the failed system and its error.
+func (f SystemFailure) Error() string {
+	return fmt.Sprintf("%s system %q: %v", f.Stage, f.System, f.Err)
+}
+
+// Unwrap returns the wrapped system error.
+func (f SystemFailure) Unwrap() error { return f.Err }
+
+// FailurePolicy decides how a stage handles a system error. Returning false
+// panics with the failure; returning true discards the failed system's queued
+// commands and continues. Other effects of the system are not rolled back.
+// The policy does not handle panics.
+type FailurePolicy func(SystemFailure) bool
+
+// SetFailurePolicy installs the policy stages consult on system failure. A nil
+// policy restores the default: halt by panicking.
+func (s *Schedule) SetFailurePolicy(p FailurePolicy) { s.policy = p }
+
+func (s *Schedule) handle(f SystemFailure) (cont bool) {
+	if s.policy == nil {
+		return false
+	}
+	return s.policy(f)
+}
+
+// PanicOnFailure halts the stage by panicking with the [SystemFailure].
+// This is the default when no policy is set.
+func PanicOnFailure(f SystemFailure) bool {
+	return false
+}
+
+// ContinueOnFailure continues after a system failure without logging it.
+// See [FailurePolicy] for the effects of continuing.
+func ContinueOnFailure(f SystemFailure) bool {
+	return true
+}
+
+// LogOnFailure logs the failure with [slog.Warn] and continues.
+// See [FailurePolicy] for the effects of continuing.
+func LogOnFailure(f SystemFailure) bool {
+	slog.Warn("schedule: system failed; skipping", "stage", f.Stage, "system", f.System, "class", f.Class.String(), "error", f.Err)
+	return true
+}
+
+// Spec returns [PanicOnFailure] if dev is true and [LogOnFailure] otherwise.
+func Spec(dev bool) FailurePolicy {
+	if dev {
+		return PanicOnFailure
+	}
+	return LogOnFailure
 }

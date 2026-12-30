@@ -10,6 +10,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/scene"
+	"github.com/Leonard-Atorough/castrum/schedule"
 	"github.com/Leonard-Atorough/castrum/state"
 )
 
@@ -58,6 +59,9 @@ type Options struct {
 	InputDeadzone float64
 
 	inputPreferences bool
+
+	// failurePolicy overrides the schedule's system-failure policy.
+	failurePolicy schedule.FailurePolicy
 
 	fixedDT time.Duration
 
@@ -184,6 +188,15 @@ func WithInputPreferences(p input.Preferences) option {
 		o.InputBindings = p.Bindings
 		o.InputDeadzone = p.Deadzone
 		o.inputPreferences = true
+	})
+}
+
+// WithFailurePolicy installs the schedule's system-failure policy, overriding
+// the build-flavor default ([schedule.Spec]: panic in development builds, log
+// and continue in release builds). Passing nil restores the default.
+func WithFailurePolicy(p schedule.FailurePolicy) option {
+	return optionFunc(func(o *Options) {
+		o.failurePolicy = p
 	})
 }
 
