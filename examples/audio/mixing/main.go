@@ -24,12 +24,10 @@ const (
 )
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
+func run() {
 	g := castrum.New(
 		castrum.WithTitle("castrum - audio mixing"),
 		castrum.WithFilesystem(audioassets.Files),
@@ -39,7 +37,7 @@ func run() error {
 		Bus: musicBus, Pause: audio.PauseHolds,
 	})
 	if err != nil {
-		return err
+		panic(err)
 	}
 	musicEntity := g.World().NewEntity(music)
 	panel := core.Must(g.World().Resource[*debug.Panel]())
@@ -48,11 +46,10 @@ func run() error {
 		core.Must(g.World().Resource[*audio.Mixer]()), musicEntity,
 	))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
-	return nil
 }
 
-func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func controls(mixer *audio.Mixer, music core.Entity) core.Func {
+	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		step := volumeAdj * ctx.DeltaTime.Seconds()
 		switch {
@@ -75,14 +72,14 @@ func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
 				target = 0
 			}
 			if err := mixer.Fade(musicBus, target, fadeOver); err != nil {
-				return err
+				panic(err)
 			}
 		}
 		if current.KeyPressed(input.KeySpace) {
 			// Effects continue through global pause; music holds.
 			if _, err := audio.OneShot(ctx.World, audio.Track(audioassets.Hit00),
 				audio.Settings{Volume: 1, Pause: audio.PauseContinues}); err != nil {
-				return err
+				panic(err)
 			}
 		}
 		music.Update(ctx.World, func(p *audio.Player) {
@@ -98,6 +95,5 @@ func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
 				mixer.MasterVolume()*100, mixer.BusVolume(musicBus)*100, mixer.AllPaused()))
 			panel.Status("player", fmt.Sprintf("balance %+.1f", p.Settings.Balance))
 		})
-		return nil
 	}
 }

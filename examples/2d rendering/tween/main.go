@@ -34,46 +34,39 @@ type demo struct {
 }
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
-	g, _, err := newGame()
-	if err != nil {
-		return err
-	}
+func run() {
+	g, _ := newGame()
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "space: pause/resume   1: half speed   2: normal speed   3: double speed   R: restart")
 	panel.Status("note", "movement tweens on fixed ticks, tint on frame time; both hold their endpoints")
 
-	runner := ebitrun.New(ebitrun.WithDebugOverlay())
-	runner.Run(g)
-	return nil
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
-func newGame() (*castrum.Game, *demo, error) {
+func newGame() (*castrum.Game, *demo) {
 	g := castrum.New(
 		castrum.WithTitle("castrum - tween"),
 		castrum.WithBindings(input.Bindings{
-			"pause":   []input.Input{input.KeyInput{Key: input.KeySpace}.Binding()},
-			"half":    []input.Input{input.KeyInput{Key: input.Key1}.Binding()},
-			"normal":  []input.Input{input.KeyInput{Key: input.Key2}.Binding()},
-			"double":  []input.Input{input.KeyInput{Key: input.Key3}.Binding()},
-			"restart": []input.Input{input.KeyInput{Key: input.KeyR}.Binding()},
-			"quit":    []input.Input{input.KeyInput{Key: input.KeyEscape}.Binding()},
+			"pause":   {input.KeyInput{Key: input.KeySpace}.Binding()},
+			"half":    {input.KeyInput{Key: input.Key1}.Binding()},
+			"normal":  {input.KeyInput{Key: input.Key2}.Binding()},
+			"double":  {input.KeyInput{Key: input.Key3}.Binding()},
+			"restart": {input.KeyInput{Key: input.KeyR}.Binding()},
+			"quit":    {input.KeyInput{Key: input.KeyEscape}.Binding()},
 		}),
 	)
 	d := &demo{}
 	var err error
 	d.motion, err = tween.NewTween(tweenDuration, geom.EaseInOutCubic)
 	if err != nil {
-		return nil, nil, err
+		panic(err)
 	}
 	d.tint, err = tween.NewTween(tweenDuration, geom.EaseInOutQuad)
 	if err != nil {
-		return nil, nil, err
+		panic(err)
 	}
 	g.MainCamera().Update(g.World(), func(c *render.Camera) {
 		c.Anchor = geom.Vector2{X: -0.5, Y: -0.5}
@@ -97,17 +90,16 @@ func newGame() (*castrum.Game, *demo, error) {
 			Style: sprite.Style{Color: &color.RGBA{R: 255, G: 180, B: 60, A: 255}}},
 	)
 
-	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
 		weight, err := d.motion.Update(ctx.DeltaTime)
 		if err != nil {
-			return err
+			panic(err)
 		}
 		d.body.Update(ctx.World, func(t *core.Transform) {
 			t.Position = start.Lerp(end, weight)
 		})
-		return nil
-	})
-	g.Schedule().Frame.Prepare.Add(func(ctx *core.Context) error {
+	}))
+	g.Schedule().Frame.Prepare.Add(core.Func(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		panel := core.Must(g.World().Resource[*debug.Panel]())
 		if actions.JustPressed("pause") {
@@ -129,7 +121,7 @@ func newGame() (*castrum.Game, *demo, error) {
 		} {
 			if actions.JustPressed(speed.action) {
 				if err := g.SetTimeScale(speed.scale); err != nil {
-					return err
+					panic(err)
 				}
 				panel.Message(fmt.Sprintf("simulation: %.1fx", speed.scale))
 			}
@@ -140,14 +132,13 @@ func newGame() (*castrum.Game, *demo, error) {
 			panel.Message("both tweens restarted")
 		}
 		if actions.JustPressed("quit") {
-			g.Quit()
+			_ = g.Quit()
 		}
-		return nil
-	})
-	g.Schedule().Frame.Present.Add(func(ctx *core.Context) error {
+	}))
+	g.Schedule().Frame.Present.Add(core.Func(func(ctx *core.Context) {
 		weight, err := d.tint.Update(ctx.DeltaTime)
 		if err != nil {
-			return err
+			panic(err)
 		}
 		core.Must(ctx.World.Resource[*debug.Panel]()).Status("tweens", fmt.Sprintf("simulation: %.1fx   paused: %t   motion %.3f (complete %t)   tint %.3f (complete %t)",
 			g.TimeScale(), g.Paused(),
@@ -161,7 +152,6 @@ func newGame() (*castrum.Game, *demo, error) {
 				A: 255,
 			}
 		})
-		return nil
-	})
-	return g, d, nil
+	}))
+	return g, d
 }

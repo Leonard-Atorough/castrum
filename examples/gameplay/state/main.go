@@ -36,22 +36,28 @@ func (d *demonstration) record(event string) {
 	}
 }
 
-func (d *demonstration) controls(ctx *core.Context) error {
+func (d *demonstration) controls(ctx *core.Context) {
 	actions := core.Must(ctx.World.Resource[input.Actions]())
 	if actions.JustPressed("restart") {
-		return d.machine.Restart()
+		if err := d.machine.Restart(); err != nil {
+			panic(err)
+		}
+		return
 	}
 	if actions.JustPressed("next") {
+		next := idle
 		switch d.machine.Current() {
 		case idle:
-			return d.machine.Request(playing)
+			next = playing
 		case playing:
-			return d.machine.Request(done)
+			next = done
 		case done:
-			return d.machine.Request(idle)
+			next = idle
+		}
+		if err := d.machine.Request(next); err != nil {
+			panic(err)
 		}
 	}
-	return nil
 }
 
 func (d *demonstration) readout() string {
@@ -63,17 +69,15 @@ func (d *demonstration) readout() string {
 		d.machine.Current(), pending, strings.Join(d.events, "\n"))
 }
 
-func newGame() (*castrum.Game, *demonstration, error) {
+func newGame() (*castrum.Game, *demonstration) {
 	d := &demonstration{machine: state.New[mode]().WithInitial(idle)}
 	for _, value := range []mode{idle, playing, done} {
-		d.machine.OnEnter(value, func(*core.Context) error {
+		d.machine.OnEnter(value, core.Func(func(*core.Context) {
 			d.record("enter " + string(value))
-			return nil
-		})
-		d.machine.OnExit(value, func(*core.Context) error {
+		}))
+		d.machine.OnExit(value, core.Func(func(*core.Context) {
 			d.record("exit " + string(value))
-			return nil
-		})
+		}))
 	}
 	g := castrum.New(
 		castrum.WithTitle("castrum - queued state changes"),
@@ -95,7 +99,7 @@ func newGame() (*castrum.Game, *demonstration, error) {
 	}
 	hub := core.Must(g.World().Resource[*signal.Hub]())
 	g.Schedule().Frame.Prepare.Add(
-		d.controls,
+		core.Func(d.controls),
 		hub.Consumer(
 			func(_ *core.Context, event state.Initialized[mode]) error {
 				d.record("initialized " + string(event.State))
@@ -108,7 +112,7 @@ func newGame() (*castrum.Game, *demonstration, error) {
 				return nil
 			},
 		),
-		func(ctx *core.Context) error {
+		core.Func(func(ctx *core.Context) {
 			lines := strings.Split(d.readout(), "\n")
 			for i, label := range labels {
 				content := ""
@@ -119,24 +123,16 @@ func newGame() (*castrum.Game, *demonstration, error) {
 					x.Content = content
 				})
 			}
-			return nil
-		},
+		}),
 	)
-	return g, d, nil
+	return g, d
 }
 
-func run() error {
-	g, _, err := newGame()
-	if err != nil {
-		return err
-	}
-	runner := ebitrun.New(ebitrun.WithWindowSize(960, 540), ebitrun.WithLogicalSize(960, 540))
-	runner.Run(g)
-	return nil
+func run() {
+	g, _ := newGame()
+	ebitrun.New(ebitrun.WithWindowSize(960, 540), ebitrun.WithLogicalSize(960, 540)).Run(g)
 }
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }

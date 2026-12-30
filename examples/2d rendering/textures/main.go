@@ -128,12 +128,11 @@ func newGame() (*castrum.Game, error) {
 	}
 
 	// Fixed-tick updates are interpolated by the renderer.
-	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
 		for _, entity := range spinners {
 			entity.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed })
 		}
-		return nil
-	})
+	}))
 
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Message(fmt.Sprintf("%s is %dx%d px; size comes from the image, preloaded at setup", texturePath, texture.Width, texture.Height))

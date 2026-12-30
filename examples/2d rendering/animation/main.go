@@ -48,18 +48,11 @@ func main() {
 		fmt.Printf("Saved spritesheets to %s\n", *output)
 		return
 	}
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
-	g, err := newGame()
-	if err != nil {
-		return err
-	}
-	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
-	return nil
+func run() {
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(newGame())
 }
 
 // buildSets runs after the engine provides the asset loader.
@@ -115,7 +108,7 @@ func track(loader *asset.Loader, strip struct {
 	return animation.Track{Name: strip.prefix, Source: asset.ID(strip.sheet), Frames: frames, FPS: FPS}, nil
 }
 
-func newGame() (*castrum.Game, error) {
+func newGame() *castrum.Game {
 	g := castrum.New(
 		castrum.WithTitle("castrum - animation"),
 		castrum.WithFilesystem(files),
@@ -132,7 +125,7 @@ func newGame() (*castrum.Game, error) {
 
 	animator, err := animation.NewAnimator("samurai", "idle")
 	if err != nil {
-		return nil, err
+		panic(err)
 	}
 
 	samurai := g.World().NewEntity(
@@ -143,14 +136,11 @@ func newGame() (*castrum.Game, error) {
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "LEFT/RIGHT: run   SPACE: pause   1: attack   2: hurt   (idle is the default)")
 	completed := core.Must(g.World().Resource[*signal.Hub]()).NewReader[animation.Completed]()
-	g.Schedule().Tick.Complete.Add(func(ctx *core.Context) error {
-		value, ok := samurai.Component[animation.Animator](ctx.World)
-		if !ok {
-			return fmt.Errorf("samurai has no animator component")
-		}
+	g.Schedule().Tick.Complete.Add(core.Func(func(ctx *core.Context) {
+		value := core.Must(samurai.Component[animation.Animator](ctx.World))
 		layers, err := value.Frames(sets)
 		if err != nil {
-			return err
+			panic(err)
 		}
 		region := ""
 		if len(layers) > 0 {
@@ -163,18 +153,14 @@ func newGame() (*castrum.Game, error) {
 				panel.Message(fmt.Sprintf("%s completed a pass", ev.State))
 			}
 		}
-		return nil
-	})
-	return g, nil
+	}))
+	return g
 }
 
-func playbackSystem(samurai core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func playbackSystem(samurai core.Entity) core.Func {
+	return func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
-		value, ok := samurai.Component[animation.Animator](ctx.World)
-		if !ok {
-			return fmt.Errorf("samurai has no animator component")
-		}
+		value := core.Must(samurai.Component[animation.Animator](ctx.World))
 		next := ""
 		flip := value.Style.FlipH
 		axis := actions.Axis("run")
@@ -191,7 +177,7 @@ func playbackSystem(samurai core.Entity) core.SystemFunc {
 
 		pause := actions.JustPressed("pause")
 		if !pause && next == "" {
-			return nil
+			return
 		}
 		samurai.Update(ctx.World, func(value *animation.Animator) {
 			if pause {
@@ -202,6 +188,5 @@ func playbackSystem(samurai core.Entity) core.SystemFunc {
 			}
 			value.Style.FlipH = flip
 		})
-		return nil
 	}
 }

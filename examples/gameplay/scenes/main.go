@@ -81,7 +81,7 @@ type demo struct {
 	scanner  scene.InstanceID
 }
 
-func newGame() (*demo, error) {
+func newGame() *demo {
 	g := castrum.New(
 		castrum.WithTitle("Scenes"),
 		castrum.WithScenes(),
@@ -98,7 +98,7 @@ func newGame() (*demo, error) {
 	core.Must(g.World().Resource[*debug.Panel]()).Status("controls", "SPACE: switch rooms   S: toggle scanner")
 
 	moving := core.NewQuery2[core.Transform, drift](g.World())
-	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
 		for _, comps := range moving.Execute() {
 			comps.A.Position.X += comps.B.speed * ctx.DeltaTime.Seconds()
 			if comps.A.Position.X > 1300 {
@@ -106,20 +106,19 @@ func newGame() (*demo, error) {
 			}
 			comps.MarkChanged()
 		}
-		return nil
-	})
-	g.Schedule().Frame.Prepare.Add(d.controls)
+	}))
+	g.Schedule().Frame.Prepare.Add(core.Func(d.controls))
 
 	room, err := d.director.Load(roomScene, hangar,
 		scene.WithName(hangar.name), scene.WithHooks(d.roomHooks(hangar.name)))
 	if err != nil {
-		return nil, err
+		panic(err)
 	}
 	d.room = room
-	return d, nil
+	return d
 }
 
-func (d *demo) controls(ctx *core.Context) error {
+func (d *demo) controls(ctx *core.Context) {
 	actions := core.Must(ctx.World.Resource[input.Actions]())
 	// Give switching priority if both actions occur in the same frame.
 	if actions.JustPressed("travel") {
@@ -130,23 +129,25 @@ func (d *demo) controls(ctx *core.Context) error {
 		id, err := d.director.Switch(roomScene, next,
 			scene.WithName(next.name), scene.WithHooks(d.roomHooks(next.name)))
 		if err != nil {
-			return err
+			panic(err)
 		}
 		d.room = id
-		return nil
+		return
 	}
 	if actions.JustPressed("scanner") {
 		if d.director.Live(d.scanner) {
-			return d.director.Remove(d.scanner)
+			if err := d.director.Remove(d.scanner); err != nil {
+				panic(err)
+			}
+			return
 		}
 		id, err := d.director.Load(scannerScene, struct{}{},
 			scene.WithName("scanner"), scene.WithHooks(scannerHooks()))
 		if err != nil {
-			return err
+			panic(err)
 		}
 		d.scanner = id
 	}
-	return nil
 }
 
 func (d *demo) roomHooks(name string) scene.Hooks {
@@ -194,18 +195,10 @@ func scannerHooks() scene.Hooks {
 	}
 }
 
-func run() error {
-	d, err := newGame()
-	if err != nil {
-		return err
-	}
-	runner := ebitrun.New(ebitrun.WithDebugOverlay())
-	runner.Run(d.game)
-	return nil
+func run() {
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(newGame().game)
 }
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }

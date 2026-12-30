@@ -70,14 +70,13 @@ func BenchmarkGridMoveSmallEntries(b *testing.B) {
 func BenchmarkRaycastLongSegment(b *testing.B) {
 	world, _ := colliderWorld(b, 1000)
 	queries := core.Must(world.Resource[*collision.Queries]())
-	system := collision.NewSystem()
+	system := collision.NewCollisionSystem()
+	system.Init(world)
 	ctx := drawCtx(world)
 	for range 3 {
 		world.AdvanceTick()
 		ctx.Tick++
-		if err := system(ctx); err != nil {
-			b.Fatal(err)
-		}
+		system.Run(ctx)
 	}
 	segment := geom.Segment{
 		Start: geom.Vector2{X: -100000, Y: -100000},
@@ -94,14 +93,13 @@ func BenchmarkRaycastLongSegment(b *testing.B) {
 func BenchmarkRaycastShortSegment(b *testing.B) {
 	world, _ := colliderWorld(b, 1000)
 	queries := core.Must(world.Resource[*collision.Queries]())
-	system := collision.NewSystem()
+	system := collision.NewCollisionSystem()
+	system.Init(world)
 	ctx := drawCtx(world)
 	for range 3 {
 		world.AdvanceTick()
 		ctx.Tick++
-		if err := system(ctx); err != nil {
-			b.Fatal(err)
-		}
+		system.Run(ctx)
 	}
 	segment := geom.Segment{
 		Start: geom.Vector2{X: 0, Y: 0},

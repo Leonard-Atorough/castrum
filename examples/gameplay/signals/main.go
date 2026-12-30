@@ -65,12 +65,10 @@ const (
 )
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
+func run() {
 	g := castrum.New(
 		castrum.WithTitle("castrum - signals"),
 	)
@@ -146,7 +144,7 @@ func run() error {
 	})).After("core.charge")
 
 	// Update presentation and reset the cycle after signal reactions finish.
-	g.Schedule().Tick.Complete.Add(func(ctx *core.Context) error {
+	g.Schedule().Tick.Complete.Add(core.Func(func(ctx *core.Context) {
 		if state.flash > 0 {
 			state.flash--
 		}
@@ -175,27 +173,25 @@ func run() error {
 			state.core.SetComponent(ctx.World, core.Transform{Position: geom.Vector2{X: coreX, Y: coreY}})
 			state.countdown.Update(ctx.World, func(t *gametime.Timer) { t.Restart(); t.Running = false })
 		}
-		return nil
-	})
+	}))
 
 	// Frame readers observe signals independently of tick readers.
-	g.Schedule().Frame.Present.Add(func(ctx *core.Context) error {
+	g.Schedule().Frame.Present.Add(core.Func(func(ctx *core.Context) {
 		if err := chargedFrame.Consume(ctx, func(_ *core.Context, _ coreCharged) error {
 			panel.Message("CORE CHARGED - arming launch countdown")
 			return nil
 		}); err != nil {
-			return err
+			panic(err)
 		}
-		return launchedFrame.Consume(ctx, func(_ *core.Context, event launched) error {
+		if err := launchedFrame.Consume(ctx, func(_ *core.Context, event launched) error {
 			panel.Message(fmt.Sprintf("LAUNCHED on tick %d", event.tick))
 			return nil
-		})
-	})
+		}); err != nil {
+			panic(err)
+		}
+	}))
 
-	runner := ebitrun.New(ebitrun.WithDebugOverlay())
-
-	runner.Run(g)
-	return nil
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
 type sequence struct {

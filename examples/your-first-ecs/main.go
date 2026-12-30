@@ -21,12 +21,11 @@ var (
 
 type boxTag struct{}
 
-func Rotate(ctx *core.Context) error {
+func Rotate(ctx *core.Context) {
 	for _, comps := range transformQuery.Execute() {
 		comps.A.Rotation += ctx.DeltaTime.Seconds() * 2
 		comps.MarkChanged()
 	}
-	return nil
 }
 
 func main() {
@@ -45,7 +44,7 @@ func main() {
 
 	transformQuery = core.NewQuery2[core.Transform, boxTag](g.World())
 
-	g.Schedule().Frame.Prepare.Add(Rotate)
+	g.Schedule().Frame.Prepare.Add(core.Func(Rotate))
 
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }

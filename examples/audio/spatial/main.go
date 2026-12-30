@@ -32,12 +32,10 @@ var attenuationCurves = []struct {
 }
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
+func run() {
 	bindings := input.Bindings{
 		"move_x": {
 			input.KeyPairInput{Negative: input.KeyA, Positive: input.KeyD}.Binding(),
@@ -73,7 +71,7 @@ func run() error {
 		Loop: audio.LoopTrack, Attenuation: attenuationCurves[0].name,
 	})
 	if err != nil {
-		return err
+		panic(err)
 	}
 	sourceEntity := g.World().NewEntity(
 		source,
@@ -88,11 +86,10 @@ func run() error {
 	panel.Status("controls", "WASD/arrows: move the listener   1/2/3: attenuation curve   SPACE: spatial one-shot")
 	g.Schedule().Tick.Update.Add(listenerSystem(listener, listenerEntity, sourceEntity))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
-	return nil
 }
 
-func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity) core.Func {
+	return func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		dir := geom.Vector2{X: actions.Axis("move_x"), Y: actions.Axis("move_y")}
 		if !dir.IsZero() {
@@ -119,9 +116,8 @@ func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity)
 		if current.KeyPressed(input.KeySpace) {
 			if _, err := audio.OneShotAt(ctx.World, audio.Track(audioassets.Hit00),
 				audio.Settings{Volume: 1, Spatial: true}, l.Position); err != nil {
-				return err
+				panic(err)
 			}
 		}
-		return nil
 	}
 }

@@ -17,12 +17,10 @@ import (
 const volumeSpeed = 0.5
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
+func run() {
 	g := castrum.New(
 		castrum.WithTitle("castrum - audio playback"),
 		castrum.WithFilesystem(audioassets.Files),
@@ -31,18 +29,17 @@ func run() error {
 		Volume: 1, Load: audio.LoadStream, Loop: audio.LoopTrack,
 	})
 	if err != nil {
-		return err
+		panic(err)
 	}
 	musicEntity := g.World().NewEntity(music)
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "P: pause/resume   R: restart   UP/DOWN: volume")
 	g.Schedule().Frame.Prepare.Add(controls(musicEntity, panel))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
-	return nil
 }
 
-func controls(music core.Entity, panel *debug.Panel) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func controls(music core.Entity, panel *debug.Panel) core.Func {
+	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		if current.KeyPressed(input.KeyP) || current.KeyPressed(input.KeyR) {
 			music.Update(ctx.World, func(p *audio.Player) {
@@ -65,6 +62,5 @@ func controls(music core.Entity, panel *debug.Panel) core.SystemFunc {
 			panel.Status("player", fmt.Sprintf("%s   volume %3.0f%%   paused: %t",
 				p.Current(), p.Settings.Volume*100, p.Paused))
 		})
-		return nil
 	}
 }

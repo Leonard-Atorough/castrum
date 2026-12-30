@@ -28,12 +28,10 @@ var (
 )
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
+func run() {
 	g := castrum.New(
 		castrum.WithTitle("castrum - raycast"),
 	)
@@ -50,24 +48,24 @@ func run() error {
 	)
 
 	if err := addCircleTarget(world, geom.Vector2{X: -180, Y: -120}, 42, 0, circleColor); err != nil {
-		return err
+		panic(err)
 	}
 	if err := addRectangleTarget(world, geom.Vector2{X: 120, Y: 0}, geom.Vector2{X: 140, Y: 70}, 1, boxColor); err != nil {
-		return err
+		panic(err)
 	}
 	if err := addCircleTarget(world, geom.Vector2{X: 340, Y: 150}, 56, 0, circleColor); err != nil {
-		return err
+		panic(err)
 	}
 	if err := addRectangleTarget(world, geom.Vector2{X: 500, Y: -100}, geom.Vector2{X: 120, Y: 80}, 1, boxColor); err != nil {
-		return err
+		panic(err)
 	}
 	if err := addCircleTarget(world, geom.Vector2{X: 550, Y: 250}, 50, 0, circleColor); err != nil {
-		return err
+		panic(err)
 	}
 
 	raycastMask, err := collision.Layers(0, 1)
 	if err != nil {
-		return err
+		panic(err)
 	}
 
 	beam := world.NewEntity(
@@ -78,12 +76,12 @@ func run() error {
 	panel.Status("aim", "Move the cursor to raycast from the yellow marker.")
 
 	camera := g.MainCamera()
-	g.Schedule().Tick.Resolve.Add(func(ctx *core.Context) error {
+	g.Schedule().Tick.Resolve.Add(core.Func(func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		cam, _ := camera.Component[render.Camera](ctx.World)
 		end, framed := cam.ScreenToWorld(current.Cursor())
 		if !framed {
-			return nil
+			return
 		}
 		segment := geom.Segment{Start: origin, End: end}
 		hit, found := queries.Raycast(segment, collision.RaycastFilter{
@@ -108,11 +106,9 @@ func run() error {
 		}
 		beam.SetComponent(ctx.World, primitive.Line{To: lineEnd,
 			Style: sprite.Style{StrokeWidth: 3, Color: lineColor}})
-		return nil
-	})
+	}))
 
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
-	return nil
 }
 
 func addCircleTarget(
@@ -124,7 +120,7 @@ func addCircleTarget(
 ) error {
 	collider, err := collision.NewCircleCollider(geom.Circle{Radius: radius})
 	if err != nil {
-		return err
+		panic(err)
 	}
 	drawable := primitive.Ellipse{
 		Radii: geom.Vector2{X: radius, Y: radius},
@@ -142,7 +138,7 @@ func addRectangleTarget(
 ) error {
 	collider, err := collision.NewRectangleCollider(geom.RectFromCenterSize(geom.Vector2{}, size))
 	if err != nil {
-		return err
+		panic(err)
 	}
 	drawable := primitive.Rectangle{Size: size, Style: sprite.Style{Color: tint}}
 	return addTarget(world, position, collider, drawable, layer)
@@ -157,7 +153,7 @@ func addTarget(
 ) error {
 	layers, err := collision.Layers(layer)
 	if err != nil {
-		return err
+		panic(err)
 	}
 	collider.Layers = layers
 	world.NewEntity(

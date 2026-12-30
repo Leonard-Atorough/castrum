@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/Leonard-Atorough/castrum"
@@ -31,21 +30,15 @@ const (
 )
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
-	g, _, err := newGame()
-	if err != nil {
-		return err
-	}
+func run() {
+	g, _ := newGame()
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
-	return nil
 }
 
-func newGame() (*castrum.Game, *state.Machine[mode], error) {
+func newGame() (*castrum.Game, *state.Machine[mode]) {
 	machine := state.New[mode]().WithInitial(explore)
 	g := castrum.New(
 		castrum.WithTitle("castrum - state driven audio"),
@@ -56,69 +49,67 @@ func newGame() (*castrum.Game, *state.Machine[mode], error) {
 		Volume: 1, Load: audio.LoadStream, Loop: audio.LoopTrack, Bus: musicBus,
 	})
 	if err != nil {
-		return nil, nil, err
+		panic(err)
 	}
 	musicEntity := g.World().NewEntity(music)
 
 	// State hooks swap loops, fire stings, and duck the music bus.
-	machine.OnEnter(explore, func(ctx *core.Context) error {
+	machine.OnEnter(explore, core.Func(func(ctx *core.Context) {
 		mixer := core.Must(ctx.World.Resource[*audio.Mixer]())
 		if err := mixer.Fade(musicBus, 1, duckOver); err != nil {
-			return err
+			panic(err)
 		}
-		return swapSource(ctx.World, musicEntity, audioassets.Stage1)
-	})
-	machine.OnEnter(combat, func(ctx *core.Context) error {
+		swapSource(ctx.World, musicEntity, audioassets.Stage1)
+	}))
+	machine.OnEnter(combat, core.Func(func(ctx *core.Context) {
 		if _, err := audio.OneShot(ctx.World, audio.Track(audioassets.Hit00), audio.Settings{
 			Volume: 1, Pause: audio.PauseContinues,
 		}); err != nil {
-			return err
+			panic(err)
 		}
 		mixer := core.Must(ctx.World.Resource[*audio.Mixer]())
 		if err := mixer.Fade(musicBus, combatDuck, duckOver); err != nil {
-			return err
+			panic(err)
 		}
-		return swapSource(ctx.World, musicEntity, audioassets.BossFight)
-	})
+		swapSource(ctx.World, musicEntity, audioassets.BossFight)
+	}))
 
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "SPACE: toggle explore/combat   music changes with the mode")
 	g.Schedule().Frame.Prepare.Add(controls(machine))
 	g.Schedule().Frame.Present.Add(readout(machine, musicEntity))
-	return g, machine, nil
+	return g, machine
 }
 
-func controls(machine *state.Machine[mode]) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func controls(machine *state.Machine[mode]) core.Func {
+	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		if !current.KeyPressed(input.KeySpace) {
-			return nil
+			return
 		}
+		next := explore
 		if machine.Is(explore) {
-			return machine.Request(combat)
+			next = combat
 		}
-		return machine.Request(explore)
+		if err := machine.Request(next); err != nil {
+			panic(err)
+		}
 	}
 }
 
-func readout(machine *state.Machine[mode], music core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
-		p, ok := music.Component[audio.Player](ctx.World)
-		if !ok {
-			return fmt.Errorf("player component is missing")
-		}
+func readout(machine *state.Machine[mode], music core.Entity) core.Func {
+	return func(ctx *core.Context) {
+		p := core.Must(music.Component[audio.Player](ctx.World))
 		panel := core.Must(ctx.World.Resource[*debug.Panel]())
 		panel.Status("mode", "mode: "+string(machine.Current()))
 		panel.Status("music", "music: "+string(p.Current()))
-		return nil
 	}
 }
 
-func swapSource(world *core.World, music core.Entity, track asset.ID) error {
+func swapSource(world *core.World, music core.Entity, track asset.ID) {
 	music.Update(world, func(p *audio.Player) {
 		if p.Current() != track {
 			p.SetSource(audio.Track(track))
 		}
 	})
-	return nil
 }
