@@ -38,23 +38,21 @@ func canonicalPair(x, y core.EntityID) pairKey {
 	return pairKey{y, x}
 }
 
-// NewSystem returns the collision detector, which records overlaps in
+// NewCollisionSystem returns the collision detector, which records overlaps in
 // [Contacts].
 //
 // castrum.New registers it in Tick.Resolve under [SystemName]. Movement made
 // in Tick.Update is visible to collision detection in the same tick. Read
-// the resulting contacts in Tick.Cleanup. When registering it manually,
-// provide [Queries] and a [signal.Hub] to the world.
+// the resulting contacts in Tick.Complete or order a Tick.Resolve system after
+// it. When registering it manually, provide *[Queries] and *[signal.Hub]
+// resources and update world transforms before running it.
 //
 // The system attaches [Contacts] to entities with both a [Collider] and a
-// [core.WorldTransform], applies the full world transform including scale, and
-// retains existing pairs long enough to report when a contact ends.
-func NewSystem() core.SystemFunc {
-	return newSystem().Update
-}
-
-func newSystem() *system {
-	return &system{
+// [core.WorldTransform] and retains existing pairs long enough to report when
+// a contact ends. It panics if a required resource is missing or collider
+// synchronization fails.
+func NewCollisionSystem() core.System {
+	return &collisionSystem{
 		contacts:       make(map[core.EntityID]*contactBuffers),
 		tested:         make(map[pairKey]struct{}),
 		nearby:         make([]core.EntityID, 0, 16),
@@ -62,57 +60,46 @@ func newSystem() *system {
 	}
 }
 
-// system owns contact detection state. The [Queries] resource owns the
-// broadphase shared with on-demand spatial queries.
-type system struct {
+// collisionSystem detects contacts and updates the [Queries] resource.
+// Create one with [NewCollisionSystem]; its zero value is not ready for use.
+type collisionSystem struct {
 	ensure         *core.Query2[Collider, core.WorldTransform]
 	orphanNoTransf *core.Query2[Contacts, Collider]
 	orphanNoColl   *core.Query1[Contacts]
 
-	queries        *Queries
 	contacts       map[core.EntityID]*contactBuffers
 	tested         map[pairKey]struct{}
 	candidates     []pairKey
 	nearby         []core.EntityID
 	attachEntities []core.Entity
-	hub            *signal.Hub
 }
 
-// Update runs one fixed tick of collision detection: reconcile the
-// Contacts components with who is a collider, sync the broad-phase
-// index with changed colliders, collect and test candidate pairs,
-// and write each entity's Contacts.
-func (s *system) Update(ctx *core.Context) error {
-	if s.ensure == nil {
-		s.ensure = core.NewQuery2[Collider, core.WorldTransform](ctx.World).Exclude[Contacts]()
-		s.orphanNoTransf = core.NewQuery2[Contacts, Collider](ctx.World).Exclude[core.WorldTransform]()
-		s.orphanNoColl = core.NewQuery1[Contacts](ctx.World).Exclude[Collider]()
-	}
-	hub, ok := ctx.World.Resource[*signal.Hub]()
-	if !ok {
-		return errs.Newf("collision", "system.Update", "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
-	}
-	s.hub = hub
-	queries, ok := ctx.World.Resource[*Queries]()
-	if !ok {
-		return errs.Newf("collision", "system.Update", "resolve queries; provide *collision.Queries using collision.NewQueries, or construct the game with castrum.WithCollision")
-	}
-	s.queries = queries
+// Init prepares the system's queries. The scheduler calls it before the first
+// run; call it explicitly when running the system without a scheduler.
+func (s *collisionSystem) Init(w *core.World) {
+	s.ensure = core.NewQuery2[Collider, core.WorldTransform](w).Exclude[Contacts]()
+	s.orphanNoTransf = core.NewQuery2[Contacts, Collider](w).Exclude[core.WorldTransform]()
+	s.orphanNoColl = core.NewQuery1[Contacts](w).Exclude[Collider]()
+}
+
+// Run updates [Contacts] and emits [Entered] and [Exited] signals for one
+// fixed tick. It panics if a required resource is missing or spatial
+// synchronization fails.
+func (s *collisionSystem) Run(ctx *core.Context) {
+	queries := core.Must(ctx.World.Resource[*Queries]())
 	s.resetTick()
+	s.reconcileContacts(ctx.World)
 
-	if err := s.reconcileContacts(ctx.World); err != nil {
-		return err
-	}
-	changedIDs, err := s.queries.sync(ctx.World, ctx.Tick)
+	changedIDs, err := queries.broadphase.Sync(ctx.World, ctx.Tick)
 	if err != nil {
-		return err
+		panic(errs.Wrap("collision", "collisionSystem.Run", err))
 	}
-	s.collectCandidates(changedIDs)
-	s.narrowPhase()
-	return s.writeContacts(ctx.World, ctx.Tick)
+	s.collectCandidates(changedIDs, queries)
+	s.narrowPhase(queries)
+	s.writeContacts(ctx.World, ctx.Tick)
 }
 
-func (s *system) resetTick() {
+func (s *collisionSystem) resetTick() {
 	for _, buffers := range s.contacts {
 		buffers.spare = buffers.spare[:0]
 	}
@@ -122,7 +109,7 @@ func (s *system) resetTick() {
 
 // reconcileContacts removes stale contact state so removing and later
 // re-adding a collider or transform cannot preserve an old contact.
-func (s *system) reconcileContacts(world *core.World) error {
+func (s *collisionSystem) reconcileContacts(world *core.World) {
 	s.attachEntities = s.attachEntities[:0]
 	for e := range s.ensure.Execute() {
 		s.attachEntities = append(s.attachEntities, e)
@@ -145,11 +132,10 @@ func (s *system) reconcileContacts(world *core.World) error {
 			delete(s.contacts, entity.ID())
 		}
 	}
-	return nil
 }
 
-func (s *system) collectCandidates(changedIDs []core.EntityID) {
-	bp := s.queries.broadphase
+func (s *collisionSystem) collectCandidates(changedIDs []core.EntityID, queries *Queries) {
+	bp := queries.broadphase
 	for _, id := range changedIDs {
 		p := bp.proxies[id]
 		if p == nil {
@@ -176,7 +162,7 @@ func (s *system) collectCandidates(changedIDs []core.EntityID) {
 	}
 }
 
-func (s *system) addCandidate(pair pairKey) {
+func (s *collisionSystem) addCandidate(pair pairKey) {
 	if _, ok := s.tested[pair]; ok {
 		return
 	}
@@ -184,8 +170,8 @@ func (s *system) addCandidate(pair pairKey) {
 	s.candidates = append(s.candidates, pair)
 }
 
-func (s *system) narrowPhase() {
-	proxies := s.queries.broadphase.proxies
+func (s *collisionSystem) narrowPhase(queries *Queries) {
+	proxies := queries.broadphase.proxies
 	for _, pair := range s.candidates {
 		a, okA := proxies[pair.a]
 		b, okB := proxies[pair.b]
@@ -214,7 +200,7 @@ func (s *system) narrowPhase() {
 	}
 }
 
-func (s *system) appendContact(id core.EntityID, c Contact) {
+func (s *collisionSystem) appendContact(id core.EntityID, c Contact) {
 	buffers := s.contacts[id]
 	if buffers == nil {
 		buffers = &contactBuffers{}
@@ -223,7 +209,9 @@ func (s *system) appendContact(id core.EntityID, c Contact) {
 	buffers.spare = append(buffers.spare, c)
 }
 
-func (s *system) writeContacts(world *core.World, tick uint64) error {
+func (s *collisionSystem) writeContacts(world *core.World, tick uint64) {
+	hub := core.Must(world.Resource[*signal.Hub]())
+
 	for id, buffers := range s.contacts {
 		entity := core.NewEntity(id)
 		if !entity.HasComponent[Contacts](world) {
@@ -238,25 +226,24 @@ func (s *system) writeContacts(world *core.World, tick uint64) error {
 			continue
 		}
 		entity.SetComponent(world, Contacts{Current: current, Previous: previous})
-		s.emitEdges(id, current, previous, tick)
+		emitEdges(id, current, previous, tick, hub)
 		buffers.spare = buffers.previous
 		buffers.previous, buffers.current = previous, current
 		if len(current) == 0 && len(previous) == 0 {
 			delete(s.contacts, id)
 		}
 	}
-	return nil
 }
 
-func (s *system) emitEdges(id core.EntityID, current, previous []Contact, tick uint64) {
+func emitEdges(id core.EntityID, current, previous []Contact, tick uint64, hub *signal.Hub) {
 	i, j := 0, 0
 	for i < len(current) && j < len(previous) {
 		switch {
 		case current[i].Other.ID() < previous[j].Other.ID():
-			s.hub.Emit(enteredSignal(id, current[i], tick))
+			hub.Emit(enteredSignal(id, current[i], tick))
 			i++
 		case current[i].Other.ID() > previous[j].Other.ID():
-			s.hub.Emit(Exited{Entity: core.NewEntity(id), Other: previous[j].Other, Tick: tick})
+			hub.Emit(Exited{Entity: core.NewEntity(id), Other: previous[j].Other, Tick: tick})
 			j++
 		default:
 			i++
@@ -264,10 +251,10 @@ func (s *system) emitEdges(id core.EntityID, current, previous []Contact, tick u
 		}
 	}
 	for ; i < len(current); i++ {
-		s.hub.Emit(enteredSignal(id, current[i], tick))
+		hub.Emit(enteredSignal(id, current[i], tick))
 	}
 	for ; j < len(previous); j++ {
-		s.hub.Emit(Exited{Entity: core.NewEntity(id), Other: previous[j].Other, Tick: tick})
+		hub.Emit(Exited{Entity: core.NewEntity(id), Other: previous[j].Other, Tick: tick})
 	}
 }
 

@@ -23,14 +23,13 @@ func newSchedulerAtTick(tick uint64) (*Scheduler, *core.World) {
 	return NewScheduler(world), world
 }
 
-func noop() core.SystemFunc {
-	return func(ctx *core.Context) error { return nil }
+func noop() core.Func {
+	return func(ctx *core.Context) {}
 }
 
-func record(log *[]string, name string) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func record(log *[]string, name string) core.Func {
+	return func(ctx *core.Context) {
 		*log = append(*log, name)
-		return nil
 	}
 }
 
@@ -40,8 +39,8 @@ func advance(world *core.World, ticks uint64) {
 	}
 }
 
-func run(s *Scheduler, world *core.World) error {
-	return s.System()(&core.Context{World: world, Tick: world.Tick()})
+func run(s *Scheduler, world *core.World) {
+	s.System().Run(&core.Context{World: world, Tick: world.Tick()})
 }
 
 var errBoom = errors.New("boom")
@@ -49,12 +48,12 @@ var errBoom = errors.New("boom")
 func TestValidation(t *testing.T) {
 	type method struct {
 		name string
-		fn   func(s *Scheduler, name string, sys core.SystemFunc) error
+		fn   func(s *Scheduler, name string, sys core.Func) error
 	}
 	methods := []method{
-		{"Once", func(s *Scheduler, name string, sys core.SystemFunc) error { return s.Once(name, 1, sys) }},
-		{"Every", func(s *Scheduler, name string, sys core.SystemFunc) error { return s.Every(name, 1, sys) }},
-		{"AtTick", func(s *Scheduler, name string, sys core.SystemFunc) error { return s.AtTick(name, 1, sys) }},
+		{"Once", func(s *Scheduler, name string, sys core.Func) error { return s.Once(name, 1, sys) }},
+		{"Every", func(s *Scheduler, name string, sys core.Func) error { return s.Every(name, 1, sys) }},
+		{"AtTick", func(s *Scheduler, name string, sys core.Func) error { return s.AtTick(name, 1, sys) }},
 	}
 
 	for i, m := range methods {
@@ -222,17 +221,13 @@ func TestExecuteOnce(t *testing.T) {
 		s, w := newScheduler()
 		var log []string
 		// A run with no entries scheduled yet is a no-op.
-		if err := run(s, w); err != nil {
-			t.Fatalf("run on empty scheduler: %v", err)
-		}
+		run(s, w)
 		if err := s.AtTick("x", 2, record(&log, "x")); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
 		// Ticks 0 and 1: not due yet.
 		for tick := uint64(0); tick < 2; tick++ {
-			if err := run(s, w); err != nil {
-				t.Fatalf("run at tick %d: %v", tick, err)
-			}
+			run(s, w)
 			if len(log) != 0 {
 				t.Fatalf("entry ran at tick %d, not due until 2", tick)
 			}
@@ -240,18 +235,14 @@ func TestExecuteOnce(t *testing.T) {
 		}
 		// Tick 2: dueTick <= current tick is inclusive, so it runs exactly
 		// once and is removed from the registry.
-		if err := run(s, w); err != nil {
-			t.Fatalf("run at tick 2: %v", err)
-		}
+		run(s, w)
 		if len(log) != 1 {
 			t.Fatalf("entry ran %d times at tick 2, want 1", len(log))
 		}
 		if _, ok := s.NextDue("x"); ok {
 			t.Fatal("entry still registered after execution")
 		}
-		if err := run(s, w); err != nil {
-			t.Fatalf("second run at tick 2: %v", err)
-		}
+		run(s, w)
 		if len(log) != 1 {
 			t.Fatal("one-time entry ran again on the same tick")
 		}
@@ -263,9 +254,7 @@ func TestExecuteOnce(t *testing.T) {
 		if err := s.AtTick("x", 0, record(&log, "x")); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
-		if err := run(s, w); err != nil {
-			t.Fatalf("run: %v", err)
-		}
+		run(s, w)
 		if len(log) != 1 {
 			t.Fatalf("entry ran %d times, want 1: the due check is inclusive", len(log))
 		}
@@ -293,9 +282,7 @@ func TestExecuteOrder(t *testing.T) {
 	}
 
 	advance(w, 5)
-	if err := run(s, w); err != nil {
-		t.Fatalf("run: %v", err)
-	}
+	run(s, w)
 	// Ascending due ticks; the tie at tick 5 follows registration order.
 	want := []string{"b", "a", "c"}
 	if !slices.Equal(log, want) {
@@ -314,9 +301,7 @@ func TestExecuteEvery(t *testing.T) {
 	}
 
 	advance(w, 3)
-	if err := run(s, w); err != nil {
-		t.Fatalf("run at tick 3: %v", err)
-	}
+	run(s, w)
 	if len(log) != 1 {
 		t.Fatalf("entry ran %d times at tick 3, want 1", len(log))
 	}
@@ -326,17 +311,13 @@ func TestExecuteEvery(t *testing.T) {
 	}
 
 	advance(w, 2) // tick 5: before the next due tick
-	if err := run(s, w); err != nil {
-		t.Fatalf("run at tick 5: %v", err)
-	}
+	run(s, w)
 	if len(log) != 1 {
 		t.Fatal("entry ran before its next due tick")
 	}
 
 	advance(w, 1) // tick 6
-	if err := run(s, w); err != nil {
-		t.Fatalf("run at tick 6: %v", err)
-	}
+	run(s, w)
 	if len(log) != 2 {
 		t.Fatalf("entry ran %d times, want 2", len(log))
 	}
@@ -345,10 +326,10 @@ func TestExecuteEvery(t *testing.T) {
 	}
 }
 
-func TestExecuteError(t *testing.T) {
+func TestExecutePanic(t *testing.T) {
 	s, w := newScheduler()
 	var log []string
-	boom := func(ctx *core.Context) error { return errBoom }
+	boom := core.Func(func(ctx *core.Context) { panic(errBoom) })
 	if err := s.AtTick("boom", 2, boom); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
@@ -357,38 +338,37 @@ func TestExecuteError(t *testing.T) {
 	}
 
 	advance(w, 2)
-	err := run(s, w)
-	if !errors.Is(err, errBoom) {
-		t.Fatalf("run error = %v, want joined error wrapping errBoom", err)
+	func() {
+		defer func() {
+			r := recover()
+			if err, ok := r.(error); !ok || !errors.Is(err, errBoom) {
+				t.Fatalf("panic = %v, want errBoom", r)
+			}
+		}()
+		run(s, w)
+	}()
+	// A panic stops the batch: "after" never ran, and the panicking entry is
+	// not re-registered.
+	if len(log) != 0 {
+		t.Fatalf("execution log = %v, want empty (panic stopped the batch)", log)
 	}
-	// A failure stops only the failing entry: the rest of the batch still
-	// runs this tick, and the failed entry stays registered to retry.
-	want := []string{"after"}
-	if !slices.Equal(log, want) {
-		t.Fatalf("execution log = %v, want %v", log, want)
+	if _, ok := s.NextDue("boom"); ok {
+		t.Fatal("panicking entry stayed registered")
 	}
-	if _, ok := s.NextDue("boom"); !ok {
-		t.Fatal("failing entry dropped from the registry")
-	}
-	if _, ok := s.NextDue("after"); ok {
-		t.Fatal("successful one-time entry stayed registered")
-	}
-
-	// The failed entry retries at its original due tick and fails again.
-	advance(w, 1)
-	if err := run(s, w); err == nil {
-		t.Fatal("expected the failing entry to error again on retry")
-	}
+	// "after" was collected into the batch but never ran; it is dropped with
+	// the batch rather than retried.
 }
 
 func TestExecuteCancelInterplay(t *testing.T) {
 	t.Run("cancelled while collected", func(t *testing.T) {
 		s, w := newScheduler()
 		var log []string
-		first := func(ctx *core.Context) error {
+		first := core.Func(func(ctx *core.Context) {
 			log = append(log, "first")
-			return s.Cancel("second")
-		}
+			if err := s.Cancel("second"); err != nil {
+				panic(err)
+			}
+		})
 		if err := s.AtTick("first", 1, first); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
@@ -397,9 +377,7 @@ func TestExecuteCancelInterplay(t *testing.T) {
 		}
 
 		advance(w, 1)
-		if err := run(s, w); err != nil {
-			t.Fatalf("run: %v", err)
-		}
+		run(s, w)
 		// Both entries were collected for this tick; "second" was cancelled
 		// before its turn, so the guard before execution must skip it.
 		want := []string{"first"}
@@ -414,18 +392,18 @@ func TestExecuteCancelInterplay(t *testing.T) {
 	t.Run("cancelled by its own action", func(t *testing.T) {
 		s, w := newScheduler()
 		var log []string
-		self := func(ctx *core.Context) error {
+		self := core.Func(func(ctx *core.Context) {
 			log = append(log, "self")
-			return s.Cancel("self")
-		}
+			if err := s.Cancel("self"); err != nil {
+				panic(err)
+			}
+		})
 		if err := s.Every("self", 1, self); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
 
 		advance(w, 1)
-		if err := run(s, w); err != nil {
-			t.Fatalf("run: %v", err)
-		}
+		run(s, w)
 		if len(log) != 1 {
 			t.Fatalf("entry ran %d times, want 1", len(log))
 		}
@@ -438,13 +416,15 @@ func TestExecuteCancelInterplay(t *testing.T) {
 	t.Run("cancel and reschedule under the same name", func(t *testing.T) {
 		s, w := newScheduler()
 		var log []string
-		first := func(ctx *core.Context) error {
+		first := core.Func(func(ctx *core.Context) {
 			log = append(log, "first")
 			if err := s.Cancel("job"); err != nil {
-				return err
+				panic(err)
 			}
-			return s.Once("job", 0, record(&log, "replacement"))
-		}
+			if err := s.Once("job", 0, record(&log, "replacement")); err != nil {
+				panic(err)
+			}
+		})
 		// "first" is registered first, so at the same due tick it runs first.
 		if err := s.AtTick("first", 1, first); err != nil {
 			t.Fatalf("setup: %v", err)
@@ -454,13 +434,9 @@ func TestExecuteCancelInterplay(t *testing.T) {
 		}
 
 		advance(w, 1)
-		if err := run(s, w); err != nil {
-			t.Fatalf("run tick 1: %v", err)
-		}
+		run(s, w)
 		advance(w, 1)
-		if err := run(s, w); err != nil {
-			t.Fatalf("run tick 2: %v", err)
-		}
+		run(s, w)
 		// The replacement scheduled under the same name must run; the old
 		// entry must not clobber or duplicate it.
 		want := []string{"first", "replacement"}
@@ -472,31 +448,34 @@ func TestExecuteCancelInterplay(t *testing.T) {
 		}
 	})
 
-	t.Run("error after self-cancel does not resurrect", func(t *testing.T) {
+	t.Run("panic after self-cancel does not resurrect", func(t *testing.T) {
 		s, w := newScheduler()
 		var log []string
-		failing := func(ctx *core.Context) error {
+		failing := core.Func(func(ctx *core.Context) {
 			log = append(log, "failing")
 			_ = s.Cancel("flaky")
-			return errors.New("boom")
-		}
+			panic(errBoom)
+		})
 		if err := s.Once("flaky", 0, failing); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
 
 		advance(w, 1)
-		if err := run(s, w); err == nil {
-			t.Fatal("run should surface the action error")
-		}
+		func() {
+			defer func() {
+				if r := recover(); r == nil {
+					t.Fatal("run should propagate the action panic")
+				}
+			}()
+			run(s, w)
+		}()
 		advance(w, 1)
-		if err := run(s, w); err != nil {
-			t.Fatalf("second run: %v", err)
-		}
+		run(s, w)
 		if len(log) != 1 {
 			t.Fatalf("cancelled entry ran %d times, want 1", len(log))
 		}
 		if _, ok := s.NextDue("flaky"); ok {
-			t.Fatal("cancelled entry was resurrected after its error")
+			t.Fatal("cancelled entry was resurrected after its panic")
 		}
 	})
 }
@@ -509,10 +488,7 @@ func TestExecuteEveryOverflowDrops(t *testing.T) {
 	if err := s.Every("beat", math.MaxUint64, record(&log, "beat")); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	err := s.System()(&core.Context{World: w, Tick: math.MaxUint64})
-	if err != nil {
-		t.Fatalf("run at max tick: %v", err)
-	}
+	s.System().Run(&core.Context{World: w, Tick: math.MaxUint64})
 	if len(log) != 1 {
 		t.Fatalf("entry ran %d times, want 1", len(log))
 	}

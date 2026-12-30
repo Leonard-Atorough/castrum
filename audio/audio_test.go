@@ -55,8 +55,8 @@ type harness struct {
 	listener     *Listener
 	controller   *fakeController
 	ctx          *core.Context
-	system       core.SystemFunc
-	globalSystem core.SystemFunc
+	system       core.System
+	globalSystem core.System
 	syncStart    int
 }
 
@@ -77,6 +77,15 @@ func newAudioHarnessWithWorld(t *testing.T, world *core.World) *harness {
 	mixer := NewMixer()
 	world.Provide(func(*core.World) (*Mixer, error) { return mixer, nil })
 	controller := &fakeController{live: true}
+	backend := &Backend{}
+	if err := backend.Attach(controller); err != nil {
+		t.Fatal(err)
+	}
+	world.InsertResource(backend)
+	system := NewAudioSystem()
+	globalSystem := core.NewTransformPropagationSystem()
+	system.Init(world)
+	globalSystem.Init(world)
 	return &harness{
 		t:            t,
 		world:        world,
@@ -84,8 +93,8 @@ func newAudioHarnessWithWorld(t *testing.T, world *core.World) *harness {
 		mixer:        mixer,
 		controller:   controller,
 		ctx:          &core.Context{World: world},
-		system:       NewAudioSystem(controller),
-		globalSystem: core.NewTransformPropagationSystem(),
+		system:       system,
+		globalSystem: globalSystem,
 	}
 }
 
@@ -106,27 +115,32 @@ func mustPanic(t *testing.T, call string, fn func()) {
 			t.Errorf("%s should panic", call)
 			return
 		}
-		if msg, ok := r.(string); !ok || !strings.Contains(msg, call) {
-			t.Errorf("panic = %v, want a message naming %q", r, call)
+		switch v := r.(type) {
+		case string:
+			if !strings.Contains(v, call) {
+				t.Errorf("panic = %v, want a message naming %q", r, call)
+			}
+		case error:
+			if !strings.Contains(v.Error(), call) {
+				t.Errorf("panic = %v, want an error naming %q", r, call)
+			}
+		default:
+			t.Errorf("panic = %v (%T), want a string or error naming %q", r, r, call)
 		}
 	}()
 	fn()
 }
 
-func (h *harness) step() error {
+func (h *harness) step() {
 	h.t.Helper()
 	h.syncStart = len(h.controller.syncs)
-	if err := h.globalSystem(h.ctx); err != nil {
-		return err
-	}
-	return h.system(h.ctx)
+	h.globalSystem.Run(h.ctx)
+	h.system.Run(h.ctx)
 }
 
 func (h *harness) update() {
 	h.t.Helper()
-	if err := h.step(); err != nil {
-		h.t.Fatalf("audio update: %v", err)
-	}
+	h.step()
 }
 
 func (h *harness) player(entity core.Entity) Player {

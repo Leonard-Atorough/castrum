@@ -1,7 +1,7 @@
 package audio
 
 import (
-	"errors"
+	"log/slog"
 
 	"github.com/Leonard-Atorough/castrum/asset"
 	"github.com/Leonard-Atorough/castrum/core"
@@ -14,8 +14,8 @@ import (
 // track. A [LoopTrack] play does not finish.
 //
 // The game reconciles audio in Frame.Present when a controller is attached.
-// Read Finished after [SystemName] in that stage before the frame window closes, or poll
-// [Player.Completed] when the exact frame does not matter.
+// Read Finished after [SystemName] in that stage before the frame window
+// closes, or poll [Player.Completed] when the exact frame does not matter.
 type Finished struct {
 	// Entity is the entity whose play finished. A [OneShot]'s entity is
 	// destroyed on the same update, so its ID identifies the play only.
@@ -45,7 +45,8 @@ type Playback struct {
 	Loop LoopMode
 	// Load selects eager decode or per-play streaming.
 	Load LoadMode
-	// Balance is the resolved channel attenuation, independent of Volume.
+	// Balance is the resolved channel attenuation, from -1 (left) to 1
+	// (right), independent of Volume.
 	Balance float64
 }
 
@@ -78,79 +79,69 @@ func resolveMultiplier(multiplier float64) float64 {
 // Controller applies resolved [Playback] state to backend players. Runners
 // implement it and attach it to the game's [Backend].
 type Controller interface {
-	// Sync applies want to the player for entityID and source. live reports
-	// whether the play has not finished, not whether it is currently playing:
-	// a paused play is live, while a finished [LoopNone] play is not.
+	// Sync applies want to the play for entityID and source. live reports
+	// whether the play has not finished: a paused play is live, while a
+	// finished [LoopNone] play is not.
 	//
 	// A finished play must not resume merely because want.Playing is true;
-	// want.Restart requests an explicit restart. The audio system calls Sync
-	// for each [Player] on every run.
+	// want.Restart requests an explicit restart.
 	Sync(entityID core.EntityID, source asset.ID, want Playback) (live bool, err error)
-	// Sweep releases players for entities not passed to Sync since the
-	// previous sweep. The audio system calls it after each reconciliation
-	// pass in which all players were synced, including spatial-error passes.
+
+	// Sweep releases plays for entities not passed to Sync since the previous
+	// sweep. The audio system calls it after each reconciliation pass, even
+	// when a Sync call failed.
 	Sweep() error
 }
 
-// NewAudioSystem returns a system that advances mixer fades and reconciles players.
-// It requires a *[Mixer] resource. With a non-nil controller, it also requires a
-// *[signal.Hub] resource and validates each player's settings before syncing.
-// A nil controller advances fade advancement but skips player reconciliation.
-func NewAudioSystem(controller Controller) core.SystemFunc {
-	s := &system{
-		controller: controller,
-	}
-	return s.Update
-}
-
-type system struct {
-	controller Controller
-
+type audioSystem struct {
 	players  *core.Query1[Player]
 	oneshots *core.Query2[Player, oneshot]
-	hub      *signal.Hub
 }
 
-func (s *system) Update(ctx *core.Context) error {
+// NewAudioSystem returns a system that advances mixer fades and reconciles
+// players. The game registers it in Frame.Present under [SystemName].
+//
+// The world must provide a *[Mixer]. If a [Backend] has an attached
+// controller, the world must also provide a *[signal.Hub]; invalid players
+// panic. Without a controller, the system advances fades but does not
+// reconcile players or emit [Finished].
+//
+// Mixer, spatial, and controller errors are logged. On a spatial error, the
+// system asks the controller to hold the affected play. A failed sync is
+// retried on a later pass.
+func NewAudioSystem() core.System {
+	return &audioSystem{}
+}
 
-	mixer, ok := ctx.World.Resource[*Mixer]()
-	if !ok {
-		return errs.Newf("audio", "system.Update", "resolve *Mixer resource")
+func (s *audioSystem) Init(w *core.World) {
+	s.players = core.NewQuery1[Player](w)
+	s.oneshots = core.NewQuery2[Player, oneshot](w)
+}
+
+func (s *audioSystem) Run(ctx *core.Context) {
+	mixer := core.Must(ctx.World.Resource[*Mixer]())
+	backend, ok := ctx.World.Resource[*Backend]()
+	if !ok || backend.Controller() == nil {
+		// No runner attached yet: advance fades only.
+		if err := mixer.update(ctx.DeltaTime); err != nil {
+			slog.Warn("audio: mixer update failed", "error", errs.Wrap("audio", "audioSystem.Run", err))
+		}
+		return
 	}
-	if mixer == nil {
-		return errs.Newf("audio", "system.Update", "*Mixer resource not found")
-	}
+	controller := backend.Controller()
+	hub := core.Must(ctx.World.Resource[*signal.Hub]())
 
 	if err := mixer.update(ctx.DeltaTime); err != nil {
-		return errs.Wrapf("audio", "system.Update", err, "advance mixer")
-	}
-
-	if s.controller == nil {
-		return nil
+		slog.Warn("audio: mixer update failed", "error", errs.Wrap("audio", "audioSystem.Run", err))
 	}
 
 	spatial := spatialPass{ctx: ctx}
-	var spatialErr error
-	if s.players == nil {
-		s.players = core.NewQuery1[Player](ctx.World)
-	}
-	if s.oneshots == nil {
-		s.oneshots = core.NewQuery2[Player, oneshot](ctx.World)
-	}
-	hub, ok := ctx.World.Resource[*signal.Hub]()
-	if !ok {
-		return errs.Newf("audio", "system.Update", "resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
-	}
-	s.hub = hub
 
 	var done []core.Entity
 	for e, row := range s.players.Execute() {
 		p := row.A
-		if err := p.Settings.Validate(); err != nil {
-			return errs.Wrapf("audio", "system.Update", err, "entity %d", e.ID())
-		}
-		if p.Index < 0 || p.Index >= p.Source.Len() {
-			return errs.Newf("audio", "system.Update", "entity %d: track index %d out of range for %d tracks", e.ID(), p.Index, p.Source.Len())
+		if err := p.Validate(); err != nil {
+			panic(errs.Wrapf("audio", "audioSystem.Run", err, "entity %d", e.ID()))
 		}
 		audio := p.Source.At(p.Index)
 
@@ -160,20 +151,21 @@ func (s *system) Update(ctx *core.Context) error {
 
 		want := fold(*p, mixer)
 		if err := spatial.apply(e, p.Settings, &want); err != nil {
-			if spatialErr == nil {
-				spatialErr = err
-			}
+			// Backend/spatial failures are runtime, not misuse: report and
+			// hold the play instead of halting the stage.
+			slog.Warn("audio: spatial resolve failed, holding play", "error", errs.Wrapf("audio", "audioSystem.Run", err, "entity %d", e.ID()))
 			want.Playing = false
 			want.Restart = false
-			if _, err := s.controller.Sync(e.ID(), audio, want); err != nil {
-				return errs.Wrapf("audio", "system.Update", err, "entity %d", e.ID())
+			if _, err := controller.Sync(e.ID(), audio, want); err != nil {
+				slog.Warn("audio: backend sync failed", "error", errs.Wrapf("audio", "audioSystem.Run", err, "entity %d", e.ID()))
 			}
 			continue
 		}
 		want.Restart = restart
-		live, err := s.controller.Sync(e.ID(), audio, want)
+		live, err := controller.Sync(e.ID(), audio, want)
 		if err != nil {
-			return errs.Wrapf("audio", "system.Update", err, "entity %d", e.ID())
+			slog.Warn("audio: backend sync failed", "error", errs.Wrapf("audio", "audioSystem.Run", err, "entity %d", e.ID()))
+			continue
 		}
 
 		if restart {
@@ -185,7 +177,7 @@ func (s *system) Update(ctx *core.Context) error {
 		}
 		if !live && p.Settings.Loop != LoopTrack && !p.completed {
 			p.completed = true
-			s.hub.Emit(Finished{Entity: e, Tick: ctx.Tick, Audio: audio})
+			hub.Emit(Finished{Entity: e, Tick: ctx.Tick, Audio: audio})
 			if p.Index+1 < p.Source.Len() || p.Settings.Loop == LoopAll {
 				p.Next()
 				p.completed = false
@@ -206,8 +198,7 @@ func (s *system) Update(ctx *core.Context) error {
 		}
 	}
 
-	if err := s.controller.Sweep(); err != nil {
-		return errors.Join(spatialErr, errs.Wrapf("audio", "system.Update", err, "sweep"))
+	if err := controller.Sweep(); err != nil {
+		slog.Warn("audio: backend sweep failed", "error", errs.Wrap("audio", "audioSystem.Run", err))
 	}
-	return spatialErr
 }

@@ -2,7 +2,6 @@ package gametime
 
 import (
 	"container/heap"
-	"errors"
 	"math"
 
 	"github.com/Leonard-Atorough/castrum/core"
@@ -13,7 +12,7 @@ type entry struct {
 	name     string
 	dueTick  uint64
 	seq      uint64
-	action   core.SystemFunc
+	action   core.Func
 	interval uint64 // zero for one-time entries
 }
 
@@ -42,12 +41,10 @@ func (h *entryHeap) Pop() any {
 	return x
 }
 
-// Scheduler manages timed execution of systems within a world. It supports
-// one-time and recurring entries, and allows querying and cancellation of
-// scheduled entries.
+// Scheduler schedules one-time and recurring callbacks against a world's
+// fixed tick. Entries are named so they can be inspected or cancelled.
 //
-// Entries are reconciled in the Tick.Prepare stage of the world's
-// update cycle.
+// The game's scheduler system runs due entries in Tick.Prepare.
 //
 // Like the world, the Scheduler is not concurrency-safe and should be
 // accessed from a single goroutine only.
@@ -68,11 +65,10 @@ func NewScheduler(world *core.World) *Scheduler {
 	}
 }
 
-// Once schedules a one-time execution of the given system after the specified delay.
-// The delay is measured in ticks relative to the world's current tick.
-//
-// Returns an error if the name is empty, the system is nil, or the delay is too large.
-func (s *Scheduler) Once(name string, delay uint64, sys core.SystemFunc) error {
+// Once schedules sys to run once after delay ticks relative to the world's
+// current tick. It returns an error if name is empty or already registered,
+// sys is nil, or the due tick would overflow.
+func (s *Scheduler) Once(name string, delay uint64, sys core.Func) error {
 	if err := s.validate(name, sys, "scheduler.Once"); err != nil {
 		return err
 	}
@@ -84,12 +80,11 @@ func (s *Scheduler) Once(name string, delay uint64, sys core.SystemFunc) error {
 	return nil
 }
 
-// Every schedules recurring execution of the given system at the specified interval.
-// The interval is measured in ticks relative to the world's current tick.
-//
-// Returns an error if the name is empty, the system is nil, the interval is zero, or
-// the interval is too large.
-func (s *Scheduler) Every(name string, interval uint64, sys core.SystemFunc) error {
+// Every schedules sys to run at intervals of interval ticks, starting interval
+// ticks after the world's current tick. It returns an error if name is empty
+// or already registered, sys is nil, interval is zero, or the first due tick
+// would overflow.
+func (s *Scheduler) Every(name string, interval uint64, sys core.Func) error {
 	if err := s.validate(name, sys, "scheduler.Every"); err != nil {
 		return err
 	}
@@ -105,10 +100,9 @@ func (s *Scheduler) Every(name string, interval uint64, sys core.SystemFunc) err
 	return nil
 }
 
-// AtTick schedules a one-time execution of the given system at the specified tick.
-//
-// Returns an error if the name is empty, the system is nil, or the tick is in the past.
-func (s *Scheduler) AtTick(name string, tick uint64, sys core.SystemFunc) error {
+// AtTick schedules sys to run once at tick. It returns an error if name is
+// empty or already registered, sys is nil, or tick is in the past.
+func (s *Scheduler) AtTick(name string, tick uint64, sys core.Func) error {
 	if err := s.validate(name, sys, "scheduler.AtTick"); err != nil {
 		return err
 	}
@@ -120,7 +114,7 @@ func (s *Scheduler) AtTick(name string, tick uint64, sys core.SystemFunc) error 
 	return nil
 }
 
-// Cancel removes the entry with the given name from the scheduler.
+// Cancel removes the named entry. It returns an error if name is not registered.
 func (s *Scheduler) Cancel(name string) error {
 	e, exists := s.byName[name]
 	if !exists {
@@ -137,7 +131,7 @@ func (s *Scheduler) Cancel(name string) error {
 	return nil
 }
 
-// NextDue returns the due tick and existence status of the entry with the given name.
+// NextDue returns the named entry's due tick, or false if it is not registered.
 func (s *Scheduler) NextDue(name string) (uint64, bool) {
 	e, ok := s.byName[name]
 	if !ok {
@@ -146,7 +140,7 @@ func (s *Scheduler) NextDue(name string) (uint64, bool) {
 	return e.dueTick, true
 }
 
-func (s *Scheduler) validate(name string, sys core.SystemFunc, source string) error {
+func (s *Scheduler) validate(name string, sys core.Func, source string) error {
 	if name == "" {
 		return errs.Newf("gametime", "Scheduler.validate", "%s: name must not be empty", source)
 	}
@@ -171,50 +165,41 @@ func (s *Scheduler) insert(e *entry) {
 const SchedulerSystemName = "engine.scheduler"
 
 // System returns the system that executes due entries from the scheduler.
-// Register it in Tick.Prepare as [SchedulerSystemName] so scheduled
-// entries run before Tick.Update.
+// Register it in Tick.Prepare as [SchedulerSystemName] so entries run before
+// Tick.Update. Due entries run in tick order, with registration order breaking
+// ties. A recurring entry runs once for each elapsed interval; entries scheduled
+// for the current tick during a callback also run in the same pass.
 //
-// An entry whose action returns an error stays registered and retries on the
-// next run; the rest of the batch still executes. All errors are joined and
-// reported after the batch completes.
-func (s *Scheduler) System() core.SystemFunc {
-	return func(ctx *core.Context) error {
-		now := ctx.Tick
-		var due []*entry
-		for s.entries.Len() > 0 && (*s.entries)[0].dueTick <= now {
-			due = append(due, heap.Pop(s.entries).(*entry))
-		}
-		var errList []error
-		for _, e := range due {
+// A callback panic propagates and the panicking entry is not rescheduled.
+func (s *Scheduler) System() core.Func {
+	return func(ctx *core.Context) {
+		for s.entries.Len() > 0 && (*s.entries)[0].dueTick <= ctx.Tick {
+			e := heap.Pop(s.entries).(*entry)
 			if s.byName[e.name] != e {
 				continue
 			}
-			if err := e.action(ctx); err != nil {
-
-				errList = append(errList, errs.Wrapf("gametime", "Scheduler.System", err, "scheduler system: failed to execute entry %q", e.name))
-				if s.byName[e.name] == e {
-					heap.Push(s.entries, e)
-				}
-				continue
-			}
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						delete(s.byName, e.name)
+						panic(r)
+					}
+				}()
+				e.action(ctx)
+			}()
 			if s.byName[e.name] != e {
 				continue
 			}
 			if e.interval > 0 {
 				if e.dueTick > math.MaxUint64-e.interval {
-					if s.byName[e.name] == e {
-						delete(s.byName, e.name)
-					}
+					delete(s.byName, e.name)
 					continue
 				}
 				e.dueTick += e.interval
 				heap.Push(s.entries, e)
 			} else {
-				if s.byName[e.name] == e {
-					delete(s.byName, e.name)
-				}
+				delete(s.byName, e.name)
 			}
 		}
-		return errors.Join(errList...)
 	}
 }

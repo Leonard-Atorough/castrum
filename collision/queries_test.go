@@ -29,9 +29,7 @@ func TestQueriesRaycastUsesBroadphaseAndTargetLayers(t *testing.T) {
 	near := makeCollider(geom.Vector2{}, 1, 0)
 	far := makeCollider(geom.Vector2{X: 4}, 2, math.MaxUint32)
 
-	if err := h.step(nil); err != nil {
-		t.Fatal(err)
-	}
+	h.step(nil)
 	queries := core.Must(h.world.Resource[*Queries]())
 
 	segment := geom.Segment{Start: geom.Vector2{X: -3}, End: geom.Vector2{X: 10}}
@@ -79,9 +77,7 @@ func TestQueriesRaycastLongSegment(t *testing.T) {
 			t.Fatal(err)
 		}
 		entity := h.world.NewEntity(core.Transform{Position: geom.Vector2{X: test.center}}, collider)
-		if err := h.step(nil); err != nil {
-			t.Fatal(err)
-		}
+		h.step(nil)
 		queries := core.Must(h.world.Resource[*Queries]())
 		hit, ok := queries.Raycast(
 			geom.Segment{End: geom.Vector2{X: 2 * test.center}},

@@ -27,7 +27,7 @@ type Contact struct {
 
 // Contacts is the collision system's per-entity snapshot of detected overlaps.
 //
-// [NewSystem] writes it for entities with both a [Collider] and a
+// [NewCollisionSystem] writes it for entities with both a [Collider] and a
 // [core.WorldTransform] during fixed updates. [Contacts.Current] contains the
 // contacts detected in the latest update; [Contacts.Previous] contains
 // those from the update before it. Comparing their [Contact.Other] handles

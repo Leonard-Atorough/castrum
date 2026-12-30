@@ -8,32 +8,34 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
-// CameraFollowSystemName is the name of the engine's camera follow system.
-const CameraFollowSystemName = "engine.camera-follow"
+// CameraTrackingSystemRef names the camera tracking system in Tick.Resolve.
+const CameraTrackingSystemRef = "engine.camera-follow"
 
-// CameraFollowSystem moves cameras with [Camera.Follow] set toward their
-// targets in world space. It computes the camera's and target's world
-// positions from their current local transforms and writes the camera's local
-// [core.Transform] position. The engine runs it in Tick.Resolve before
-// transform propagation.
+type cameraTrackingSystem struct {
+	query *core.Query2[Camera, core.Transform]
+}
+
+// NewCameraTrackingSystem returns a system that moves cameras toward their
+// [Camera.Follow] targets in world space. Cameras without a transform or a
+// valid target with a transform are skipped. [Camera.FollowSmoothing] and
+// [Camera.FollowEase] control the approach.
 //
-// [Camera.FollowSmoothing] and [Camera.FollowEase] control the approach using
-// ctx.DeltaTime. When smoothing is disabled or the tick duration is
-// nonpositive, the camera snaps to the target.
-//
-// Cameras without a Transform, or whose target is missing or has no
-// Transform, are skipped. For a camera with a live parent, the result is
-// converted to the parent's local space if its world transform is
-// invertible; otherwise the world-space result is used as the local position.
-// Non-finite results are skipped. The system returns an error if storing a
-// camera transform fails; updates to earlier cameras remain applied.
-func CameraFollowSystem(ctx *core.Context) error {
+// The game registers it in Tick.Resolve under [CameraTrackingSystemRef],
+// before transform propagation.
+func NewCameraTrackingSystem() core.System {
+	return &cameraTrackingSystem{}
+}
+
+func (s *cameraTrackingSystem) Init(w *core.World) {
+	s.query = core.NewQuery2[Camera, core.Transform](w)
+}
+
+func (s *cameraTrackingSystem) Run(ctx *core.Context) {
 	world := ctx.World
 	dt := ctx.DeltaTime.Seconds()
-	for e, row := range core.NewQuery2[Camera, core.Transform](world).
-		Where(func(_ core.Entity, cam *Camera, _ *core.Transform) bool {
-			return cam.Follow != core.Entity{}
-		}).Execute() {
+	for e, row := range s.query.Where(func(_ core.Entity, cam *Camera, _ *core.Transform) bool {
+		return cam.Follow != core.Entity{}
+	}).Execute() {
 		cam, transform := row.A, row.B
 		if !cam.Follow.HasComponent[core.Transform](world) {
 			continue
@@ -67,9 +69,8 @@ func CameraFollowSystem(ctx *core.Context) error {
 		}
 		transform.Position = position
 		if err := core.ValidateComponent(*transform); err != nil {
-			return errs.Wrapf("render", "CameraFollowSystem", err, "camera follow: entity %d: store transform", e.ID())
+			panic(errs.Wrapf("render", "CameraFollowSystem", err, "camera follow: entity %d: store transform", e.ID()))
 		}
 		e.SetComponent(world, *transform)
 	}
-	return nil
 }

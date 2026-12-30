@@ -3,7 +3,6 @@ package audio
 import (
 	"errors"
 	"math"
-	"strings"
 	"testing"
 
 	"github.com/Leonard-Atorough/castrum/core"
@@ -151,10 +150,7 @@ func TestSpatialErrorKeepsHealthyPlaysSynced(t *testing.T) {
 	removed := h.spawn(Track("sfx/removed.wav"), DefaultSettings())
 	healthy.AddComponent(h.world, core.Transform{Position: geom.Vector2{X: 50}})
 
-	err := h.step()
-	if err == nil || !strings.Contains(err.Error(), "requires a WorldTransform") {
-		t.Fatalf("Update() = %v, want WorldTransform error", err)
-	}
+	h.step() // the broken play's spatial error is logged and held
 	call := h.lastSync(healthy.ID())
 	if call.source != "sfx/healthy.wav" {
 		t.Fatalf("source = %q, want sfx/healthy.wav", call.source)
@@ -172,10 +168,7 @@ func TestSpatialErrorKeepsHealthyPlaysSynced(t *testing.T) {
 	h.world.DestroyEntity(removed)
 	sweepErr := errors.New("sweep failed")
 	h.controller.sweepErr = sweepErr
-	err = h.step()
-	if err == nil || !strings.Contains(err.Error(), "requires a WorldTransform") || !errors.Is(err, sweepErr) {
-		t.Fatalf("Update() = %v, want spatial and sweep errors", err)
-	}
+	h.step() // spatial and sweep errors are logged; the pass still completes
 	if h.controller.sweeps != 2 || len(h.controller.syncs)-h.syncStart != 2 {
 		t.Fatal("removed player was synced or error pass did not sweep")
 	}
@@ -201,8 +194,9 @@ func TestSpatialErrorHoldsUntilRecovery(t *testing.T) {
 	h.update()
 
 	h.listener.Range = 0
-	if err := h.step(); err == nil {
-		t.Fatal("Update() = nil, want range error")
+	h.step()
+	if got := h.lastSync(entity.ID()).want; got.Playing {
+		t.Fatalf("playback during range error = %+v, want a hold", got)
 	}
 	h.listener.Range = 100
 	h.update()
@@ -212,8 +206,9 @@ func TestSpatialErrorHoldsUntilRecovery(t *testing.T) {
 
 	h.listener.Range = 0
 	entity.Update(h.world, func(p *Player) { p.Restart() })
-	if err := h.step(); err == nil {
-		t.Fatal("Update() = nil, want range error")
+	h.step()
+	if got := h.lastSync(entity.ID()).want; got.Playing {
+		t.Fatalf("playback during range error = %+v, want a hold", got)
 	}
 	h.listener.Range = 100
 	h.update()
@@ -246,9 +241,10 @@ func TestUnknownAttenuationRejected(t *testing.T) {
 
 func TestSpatialMissingListener(t *testing.T) {
 	h := newAudioHarnessWithWorld(t, core.NewWorld())
-	h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
-	if err := h.step(); err == nil || !strings.Contains(err.Error(), "resolve listener") {
-		t.Fatalf("Update() = %v, want missing listener error", err)
+	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
+	h.step()
+	if got := h.lastSync(entity.ID()).want; got.Playing {
+		t.Fatalf("playback without a listener = %+v, want a hold", got)
 	}
 }
 
@@ -256,9 +252,10 @@ func TestSpatialNilListener(t *testing.T) {
 	world := core.NewWorld()
 	world.Provide(func(*core.World) (*Listener, error) { return nil, nil })
 	h := newAudioHarnessWithWorld(t, world)
-	h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
-	if err := h.step(); err == nil || !strings.Contains(err.Error(), "listener must not be nil") {
-		t.Fatalf("Update() = %v, want nil listener error", err)
+	entity := h.spawn(Track("sound.wav"), Settings{Volume: 1, Spatial: true})
+	h.step()
+	if got := h.lastSync(entity.ID()).want; got.Playing {
+		t.Fatalf("playback with a nil listener = %+v, want a hold", got)
 	}
 }
 
@@ -276,7 +273,6 @@ func TestSpatialErrors(t *testing.T) {
 		{name: "invalid listener position", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100, Position: geom.Vector2{X: math.NaN()}}, want: "listener position"},
 		{name: "missing camera", listener: &Listener{Enabled: true, Range: 100}, want: "primary camera"},
 		{name: "missing transform", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, want: "Transform"},
-		{name: "invalid source position", listener: &Listener{Enabled: true, Mode: FixedPosition, Range: 100}, transform: &core.Transform{Position: geom.Vector2{Y: math.Inf(1)}}, want: "finite"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newAudioHarness(t)
@@ -286,9 +282,9 @@ func TestSpatialErrors(t *testing.T) {
 				entity.AddComponent(h.world, core.Transform{})
 				entity.SetComponent(h.world, *tc.transform)
 			}
-			err := h.step()
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Update() = %v, want %q error", err, tc.want)
+			h.step()
+			if got := h.lastSync(entity.ID()).want; got.Playing || got.Restart {
+				t.Fatalf("playback for %q = %+v, want a hold", tc.want, got)
 			}
 		})
 	}

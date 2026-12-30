@@ -2,7 +2,7 @@ package animation
 
 import "github.com/Leonard-Atorough/castrum/core"
 
-// Started is emitted by [Animate] when an [Animator] begins playing a state.
+// Started is emitted by the animation system when an [Animator] begins playing a state.
 type Started struct {
 	// Entity is the entity whose state started.
 	Entity core.Entity
@@ -12,7 +12,7 @@ type Started struct {
 	State string
 }
 
-// Completed is emitted by [Animate] when a state's primary track reaches a
+// Completed is emitted by the animation system when a state's first track reaches a
 // boundary. It emits one signal per animator per tick, even if a looping state
 // wraps multiple times in one tick.
 type Completed struct {

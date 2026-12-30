@@ -92,15 +92,17 @@ func (r *Reader[T]) Consume(ctx *core.Context, update func(ctx *core.Context, va
 }
 
 // Consumer returns a system that calls update for each unread signal of type
-// T in the current window. Each returned system has an independent [Reader],
-// so consumers do not compete for signals.
+// T in the current window. Each system has an independent [Reader], so
+// consumers do not compete for signals.
 //
-// Use [Hub.NewReader] when one system reads several signal types or needs to
-// manage the reader's lifetime directly.
-func (h *Hub) Consumer[T any](update func(ctx *core.Context, value T) error) core.SystemFunc {
+// The system panics if update returns an error. The failed signal is consumed;
+// later signals remain unread. Use [Hub.NewReader] to manage a reader directly.
+func (h *Hub) Consumer[T any](update func(ctx *core.Context, value T) error) core.Func {
 	reader := h.NewReader[T]()
-	return func(ctx *core.Context) error {
-		return reader.Consume(ctx, update)
+	return func(ctx *core.Context) {
+		if err := reader.Consume(ctx, update); err != nil {
+			panic(err)
+		}
 	}
 }
 

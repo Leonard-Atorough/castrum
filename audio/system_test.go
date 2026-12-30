@@ -233,11 +233,8 @@ func TestSystemRetriesFailedSync(t *testing.T) {
 	entity := h.spawn(Track("sound"), DefaultSettings())
 	h.update()
 	entity.Update(h.world, func(p *Player) { p.Restart() })
-	wantErr := errors.New("sync failed")
-	h.controller.err = wantErr
-	if err := h.step(); !errors.Is(err, wantErr) {
-		t.Fatalf("Update() = %v, want %v", err, wantErr)
-	}
+	h.controller.err = errors.New("sync failed")
+	h.step() // failed sync is logged and skipped; the play stays unsynced
 	if got := h.lastSync(entity.ID()).want; !got.Restart {
 		t.Fatalf("failed sync did not request restart: %+v", got)
 	}

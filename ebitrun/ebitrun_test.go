@@ -135,10 +135,9 @@ func TestRunnerAudioOrdering(t *testing.T) {
 				t.Fatal(err)
 			}
 			entity := g.World().NewEntity(player)
-			g.Schedule().Frame.Present.System("remove invalid audio", func(ctx *core.Context) error {
+			g.Schedule().Frame.Present.System("remove invalid audio", core.Func(func(ctx *core.Context) {
 				ctx.World.DestroyEntity(entity)
-				return nil
-			}).Before(AudioSystemName)
+			})).Before(AudioSystemName)
 			if !runnerFirst {
 				mustRunner(t, g)
 			}
@@ -160,7 +159,7 @@ func TestRunnerRejectsDuplicateAudioController(t *testing.T) {
 
 func TestDuplicateAudioKeyFailsAtStartupWithoutRunner(t *testing.T) {
 	g := mustGame(t)
-	system := func(*core.Context) error { return nil }
+	system := core.Func(func(*core.Context) {})
 	g.Schedule().Frame.Present.System(AudioSystemName, system)
 	var duplicate schedule.DuplicateKeyError
 	if err := g.Startup(); !errors.As(err, &duplicate) || duplicate.Key != AudioSystemName {
@@ -297,10 +296,9 @@ func TestInvalidRunnerOptionsPanic(t *testing.T) {
 func TestUpdateAdvancesGame(t *testing.T) {
 	g := mustGame(t)
 	var frames int
-	g.Schedule().Frame.Prepare.Add(func(ctx *core.Context) error {
+	g.Schedule().Frame.Prepare.Add(core.Func(func(ctx *core.Context) {
 		frames++
-		return nil
-	})
+	}))
 	r := mustRunner(t, g)
 
 	if err := r.Update(); err != nil {

@@ -1,7 +1,6 @@
 package input
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -22,15 +21,13 @@ func TestFrameSystemResolvesSnapshotResource(t *testing.T) {
 		return snapshot, nil
 	})
 	ctx := &core.Context{World: world, DeltaTime: time.Second}
-	if err := NewFrameSystem(am)(ctx); err != nil {
-		t.Fatal(err)
-	}
+	NewFrameSystem(am)(ctx)
 	if !am.JustPressed("jump") {
 		t.Fatal("frame system did not resolve the snapshot resource into actions")
 	}
 }
 
-func TestFrameSystemMissingSnapshotErrors(t *testing.T) {
+func TestFrameSystemMissingSnapshotPanics(t *testing.T) {
 	am, err := New(Bindings{
 		"jump": {KeyInput{Key: KeySpace}.Binding()},
 	}, 0)
@@ -38,13 +35,12 @@ func TestFrameSystemMissingSnapshotErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := &core.Context{World: core.NewWorld(), DeltaTime: time.Second}
-	err = NewFrameSystem(am)(ctx)
-	if err == nil || !strings.Contains(err.Error(), "snapshot") {
-		t.Fatalf("missing snapshot resource: err = %v, want a snapshot resolution error", err)
-	}
-	if am.Held("jump") {
-		t.Fatal("failed frame must not read as input")
-	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("missing snapshot resource did not panic")
+		}
+	}()
+	NewFrameSystem(am)(ctx)
 }
 
 func TestTickSystemDeliversLatchedEdges(t *testing.T) {
@@ -61,21 +57,15 @@ func TestTickSystemDeliversLatchedEdges(t *testing.T) {
 		return snapshot, nil
 	})
 	ctx := &core.Context{World: world, DeltaTime: time.Second}
-	if err := NewFrameSystem(am)(ctx); err != nil {
-		t.Fatal(err)
-	}
+	NewFrameSystem(am)(ctx)
 	if am.Pressed("jump") {
 		t.Fatal("press latched before a tick")
 	}
-	if err := NewTickSystem(am)(ctx); err != nil {
-		t.Fatal(err)
-	}
+	NewTickSystem(am)(ctx)
 	if !am.Pressed("jump") {
 		t.Fatal("tick system did not latch the accumulated press")
 	}
-	if err := NewTickSystem(am)(ctx); err != nil {
-		t.Fatal(err)
-	}
+	NewTickSystem(am)(ctx)
 	if am.Pressed("jump") {
 		t.Fatal("tick edge survived a second tick")
 	}

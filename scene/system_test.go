@@ -3,7 +3,6 @@ package scene
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -30,28 +29,25 @@ func countMarkers(world *core.World) int {
 	return n
 }
 
-func newTestSystem(t *testing.T) (*Director, core.SystemFunc, *core.Context) {
+func newTestSystem(t *testing.T) (*Director, *core.Context) {
 	t.Helper()
 	world := core.NewWorld()
 	world.Provide(func(*core.World) (*asset.Loader, error) {
 		return asset.NewLoader(fstest.MapFS{}, asset.LoaderOptions{})
 	})
-	d := NewDirector()
-	return d, d.System(), &core.Context{World: world}
+	return NewDirector(), &core.Context{World: world}
 }
 
-func flush(t *testing.T, sys core.SystemFunc, ctx *core.Context) {
+func flush(t *testing.T, d *Director, ctx *core.Context) {
 	t.Helper()
-	if err := sys(ctx); err != nil {
-		t.Fatal(err)
-	}
+	d.Execute(ctx)
 }
 
 func TestSwitchReplacesScene(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	a, _ := d.Switch(lifeScene(), lifeProps{"a"})
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if !d.Live(a) || len(d.Entities(a)) != 2 || len(d.roots) != 1 || d.roots[0] != a {
 		t.Fatalf("after first switch: live=%v ents=%v roots=%v", d.Live(a), d.Entities(a), d.roots)
 	}
@@ -61,7 +57,7 @@ func TestSwitchReplacesScene(t *testing.T) {
 	}
 
 	b, _ := d.Switch(lifeScene(), lifeProps{"b"})
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if ctx.World.HasEntity(oldEnt) {
 		t.Error("replaced scene entity survived switch")
 	}
@@ -71,11 +67,11 @@ func TestSwitchReplacesScene(t *testing.T) {
 }
 
 func TestLoadIsAdditive(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	a, _ := d.Load(lifeScene(), lifeProps{"a"})
 	b, _ := d.Load(lifeScene(), lifeProps{"b"})
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 
 	if !d.Live(a) || !d.Live(b) {
 		t.Fatalf("instances not live: a=%v b=%v", d.Live(a), d.Live(b))
@@ -86,16 +82,16 @@ func TestLoadIsAdditive(t *testing.T) {
 }
 
 func TestUpdateRebuildsAndInherits(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	id, _ := d.Load(lifeScene(), lifeProps{"v1"}, WithName("home"))
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	oldEnt := d.Entities(id)[0]
 
 	if err := d.Update(id, lifeScene(), lifeProps{"v2"}); err != nil {
 		t.Fatal(err)
 	}
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if name, _ := d.Name(id); name != "home" {
 		t.Fatalf("rebuild did not inherit name: %q", name)
 	}
@@ -109,23 +105,23 @@ func TestUpdateRebuildsAndInherits(t *testing.T) {
 	if err := d.Update(id, lifeScene(), lifeProps{"v3"}, WithName("away")); err != nil {
 		t.Fatal(err)
 	}
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if name, _ := d.Name(id); name != "away" {
 		t.Fatalf("explicit name not applied: %q", name)
 	}
 }
 
 func TestRemoveUnloadsInstance(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	id, _ := d.Load(lifeScene(), lifeProps{"a"})
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	ent := d.Entities(id)[0]
 
 	if err := d.Remove(id); err != nil {
 		t.Fatal(err)
 	}
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if len(d.instances) != 0 || len(d.roots) != 0 {
 		t.Fatalf("records not cleared: instances=%d roots=%v", len(d.instances), d.roots)
 	}
@@ -135,7 +131,7 @@ func TestRemoveUnloadsInstance(t *testing.T) {
 }
 
 func TestHooksFireAroundLifecycle(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	var events []string
 	hooks := Hooks{
@@ -152,9 +148,7 @@ func TestHooksFireAroundLifecycle(t *testing.T) {
 		},
 	}
 	id, _ := d.Load(lifeScene(), lifeProps{"r"}, WithHooks(hooks))
-	if err := sys(ctx); err != nil {
-		t.Fatal(err)
-	}
+	d.Execute(ctx)
 	if want := []string{"enter"}; !equalStrings(events, want) {
 		t.Fatalf("after enter: %v", events)
 	}
@@ -162,22 +156,20 @@ func TestHooksFireAroundLifecycle(t *testing.T) {
 	if err := d.Remove(id); err != nil {
 		t.Fatal(err)
 	}
-	if err := sys(ctx); err != nil {
-		t.Fatal(err)
-	}
+	d.Execute(ctx)
 	if want := []string{"enter", fmt.Sprintf("exit:%d", id)}; !equalStrings(events, want) {
 		t.Fatalf("lifecycle: %v", events)
 	}
 }
 
 func TestSameBatchRequestsExecuteOnce(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	id, _ := d.Load(lifeScene(), lifeProps{"v1"})
 	if err := d.Update(id, lifeScene(), lifeProps{"v2"}, WithName("renamed")); err != nil {
 		t.Fatal(err)
 	}
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 
 	if name, _ := d.Name(id); name != "renamed" {
 		t.Fatalf("folded name not applied: %q", name)
@@ -191,32 +183,30 @@ func TestSameBatchRequestsExecuteOnce(t *testing.T) {
 }
 
 func TestUnknownIdsFailAtExecution(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	if err := d.Update(99, lifeScene(), lifeProps{"x"}); err != nil {
 		t.Fatal(err)
 	}
-	err := sys(ctx)
-	if err == nil || !strings.Contains(err.Error(), "99") {
-		t.Fatalf("update of unknown id: %v", err)
-	}
+	d.Execute(ctx) // unknown id: request dropped, queue drained
 	if len(d.pending) != 0 {
-		t.Fatal("queue not drained after errors")
+		t.Fatal("queue not drained after dropped request")
+	}
+	if len(d.instances) != 0 {
+		t.Fatal("dropped request created an instance")
 	}
 
 	if err := d.Remove(99); err != nil {
 		t.Fatal(err)
 	}
-	if err := sys(ctx); err == nil || !strings.Contains(err.Error(), "99") {
-		t.Fatalf("remove of unknown id: %v", err)
-	}
+	d.Execute(ctx)
 }
 
 func TestSwitchStagesNewSceneBeforeTeardown(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	a, _ := d.Switch(lifeScene(), lifeProps{"a"})
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	oldEnt := d.Entities(a)[0]
 
 	newSawOld, oldSawOwnEntities := false, false
@@ -233,7 +223,7 @@ func TestSwitchStagesNewSceneBeforeTeardown(t *testing.T) {
 		},
 	}
 	b, _ := d.Switch(lifeScene(), lifeProps{"b"}, WithHooks(newHooks))
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 
 	if !newSawOld {
 		t.Error("outgoing scene was torn down before the new Enter hook")
@@ -250,20 +240,17 @@ func TestSwitchStagesNewSceneBeforeTeardown(t *testing.T) {
 }
 
 func TestEnterHookFailureRollsBackSwitch(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	a, _ := d.Switch(lifeScene(), lifeProps{"a"})
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 
 	refuse := errors.New("refused")
 	failing := Hooks{
 		Enter: func(*core.Context, *Handle) error { return refuse },
 	}
 	b, _ := d.Switch(markerScene(), lifeProps{"b"}, WithHooks(failing))
-	err := sys(ctx)
-	if err == nil || !errors.Is(err, refuse) {
-		t.Fatalf("failed Enter hook: %v", err)
-	}
+	d.Execute(ctx) // failed Enter hook: request logged and dropped
 	if !d.Live(a) || len(d.roots) != 1 || d.roots[0] != a {
 		t.Fatalf("live scene disturbed by failed switch: live=%v roots=%v", d.Live(a), d.roots)
 	}
@@ -276,10 +263,10 @@ func TestEnterHookFailureRollsBackSwitch(t *testing.T) {
 }
 
 func TestUpdateRollsBackOnFailedStage(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	id, _ := d.Load(lifeScene(), lifeProps{"v1"}, WithName("home"))
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	oldEnt := d.Entities(id)[0]
 	exitFired := false
 	d.instances[id].hooks = Hooks{
@@ -296,9 +283,7 @@ func TestUpdateRollsBackOnFailedStage(t *testing.T) {
 	if err := d.Update(id, markerScene(), lifeProps{"v2"}, WithHooks(failing)); err != nil {
 		t.Fatal(err)
 	}
-	if err := sys(ctx); err == nil || !errors.Is(err, refuse) {
-		t.Fatalf("failed rebuild: %v", err)
-	}
+	d.Execute(ctx) // failed rebuild: request logged and dropped
 	if !d.Live(id) || d.Entities(id)[0] != oldEnt {
 		t.Fatal("failed rebuild mutated live instance's entities")
 	}
@@ -316,13 +301,10 @@ func TestUpdateRollsBackOnFailedStage(t *testing.T) {
 func TestLoaderFetchedLazily(t *testing.T) {
 	world := core.NewWorld()
 	d := NewDirector()
-	sys := d.System()
 	ctx := &core.Context{World: world}
 
 	id, _ := d.Switch(lifeScene(), lifeProps{"plain"})
-	if err := sys(ctx); err != nil {
-		t.Fatalf("asset-free scene required loader resource: %v", err)
-	}
+	d.Execute(ctx)
 	if !d.Live(id) {
 		t.Fatal("asset-free scene not live")
 	}
@@ -334,16 +316,14 @@ func TestLoaderFetchedLazily(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sys(ctx); err == nil || !strings.Contains(err.Error(), "call: Director.loaderFor, message: resolve asset loader resource") {
-		t.Fatalf("wanted loader error, got %v", err)
-	}
+	d.Execute(ctx) // missing loader: request logged and dropped
 	if d.Live(hot) {
 		t.Error("failed load committed")
 	}
 }
 
 func TestSpawnFromHooks(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	var enterEnt core.Entity
 	loaded := Hooks{
@@ -357,7 +337,7 @@ func TestSpawnFromHooks(t *testing.T) {
 		},
 	}
 	id, _ := d.Load(lifeScene(), lifeProps{"m"}, WithHooks(loaded))
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if !ctx.World.HasEntity(enterEnt) {
 		t.Fatal("spawn from Enter hook did not survive entry")
 	}
@@ -389,7 +369,7 @@ func TestSpawnFromHooks(t *testing.T) {
 	if err := d.Update(id, lifeScene(), lifeProps{"v2"}, WithHooks(updateHooks)); err != nil {
 		t.Fatal(err)
 	}
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 
 	if !ctx.World.HasEntity(updateEnt) {
 		t.Error("Enter-hook spawn destroyed with the old generation")
@@ -406,7 +386,7 @@ func TestSpawnFromHooks(t *testing.T) {
 }
 
 func TestExecuteFlushesInputEdges(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	am, err := input.New(input.Bindings{
 		"confirm": []input.Input{input.KeyInput{Key: input.KeySpace}.Binding()},
@@ -427,7 +407,7 @@ func TestExecuteFlushesInputEdges(t *testing.T) {
 	if _, err := d.Switch(lifeScene(), lifeProps{"menu"}); err != nil {
 		t.Fatal(err)
 	}
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if am.JustPressed("confirm") {
 		t.Fatal("press edge survived the batch that applied the scene")
 	}
@@ -440,7 +420,7 @@ func TestExecuteFlushesInputEdges(t *testing.T) {
 	if !am.JustPressed("confirm") {
 		t.Fatal("setup: no second press edge")
 	}
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if !am.JustPressed("confirm") {
 		t.Fatal("empty batch flushed edges")
 	}

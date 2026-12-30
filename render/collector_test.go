@@ -74,9 +74,10 @@ func (s *collectorScene) collect(alpha float64) (Frame, Camera) {
 
 func (s *collectorScene) layoutText() {
 	s.t.Helper()
-	if err := text.LayoutSystem(s.ctx); err != nil {
-		s.t.Fatal(err)
-	}
+	sys := text.NewLayoutSystem()
+	sys.Init(s.world)
+	sys.Run(s.ctx)
+	s.ctx.Commands.Flush(s.world)
 }
 
 func testTransform(x, y float64) core.Transform {
@@ -163,9 +164,9 @@ func installAnimation(t *testing.T, s *collectorScene, sets map[string]animation
 
 func animate(t *testing.T, s *collectorScene, tick uint64, dt time.Duration) {
 	t.Helper()
-	if err := animation.Animate(&core.Context{World: s.world, Tick: tick, DeltaTime: dt}); err != nil {
-		t.Fatal(err)
-	}
+	sys := animation.NewAnimationSystem()
+	sys.Init(s.world)
+	sys.Run(&core.Context{World: s.world, Tick: tick, DeltaTime: dt})
 }
 
 func TestCollectOrder(t *testing.T) {
@@ -425,9 +426,9 @@ func TestCollectCameraSnapshot(t *testing.T) {
 		t.Fatal("camera missing")
 	}
 	cameraEntity.SetComponent(s.world, core.Transform{Position: geom.Vector2{X: 10}, Scale: geom.Vector2{X: 1, Y: 1}})
-	if err := core.NewTransformPropagationSystem()(s.ctx); err != nil {
-		t.Fatal(err)
-	}
+	prop := core.NewTransformPropagationSystem()
+	prop.Init(s.world)
+	prop.Run(s.ctx)
 	s.add(sprite.Sprite{Asset: "tex.png"}, testTransform(56, 0))
 	frame, camera := s.collect(0.5)
 	if !camera.Framed() || len(frame.Textures) != 1 {

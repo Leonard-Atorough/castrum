@@ -607,10 +607,10 @@ func TestChordBindingsOwnershipAndRebinding(t *testing.T) {
 func TestBindingValidation(t *testing.T) {
 	nested := ChordInput{Inputs: []Input{KeyInput{Key: KeyA}.Binding(), KeyInput{Key: KeyB}.Binding()}}.Binding()
 	for _, bound := range []Input{
-		Input{}, Input{Key: &KeyInput{Key: KeyA}, MouseButton: &MouseButtonInput{Button: MouseButtonLeft}}, ChordInput{}.Binding(),
+		{}, {Key: &KeyInput{Key: KeyA}, MouseButton: &MouseButtonInput{Button: MouseButtonLeft}}, ChordInput{}.Binding(),
 		ChordInput{Inputs: []Input{KeyInput{Key: KeyA}.Binding()}}.Binding(),
 		ChordInput{Inputs: []Input{nested, KeyInput{Key: KeyC}.Binding()}}.Binding(),
-		ChordInput{Inputs: []Input{KeyInput{Key: KeyA}.Binding(), Input{}}}.Binding(),
+		ChordInput{Inputs: []Input{KeyInput{Key: KeyA}.Binding(), {}}}.Binding(),
 		PadAxisInput{Deadzone: -0.1}.Binding(), PadAxisInput{Deadzone: 1.1}.Binding(),
 		PadAxisInput{Deadzone: math.NaN()}.Binding(), PadAxisInput{Deadzone: math.Inf(1)}.Binding(),
 		ChordInput{Inputs: []Input{KeyInput{Key: KeyA}.Binding(), PadAxisInput{Deadzone: math.NaN()}.Binding()}}.Binding(),

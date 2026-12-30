@@ -39,14 +39,13 @@ func TestGameSettingsResourcesAndConsumers(t *testing.T) {
 
 	var first, second []int
 	for _, values := range []*[]int{&first, &second} {
-		game.Schedule().Frame.Prepare.Add(func(*core.Context) error {
+		game.Schedule().Frame.Prepare.Add(core.Func(func(*core.Context) {
 			value, err := resolved.Value()
 			if err != nil {
-				return err
+				panic(err)
 			}
 			*values = append(*values, value.TextSize)
-			return nil
-		})
+		}))
 	}
 	if err := game.Startup(); err != nil {
 		t.Fatal(err)

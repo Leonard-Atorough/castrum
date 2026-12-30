@@ -1,7 +1,7 @@
-// Package animation provides state-based sprite animation and playback signals.
 package animation
 
 import (
+	"log/slog"
 	"math"
 
 	"github.com/Leonard-Atorough/castrum/core"
@@ -10,47 +10,54 @@ import (
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
-// primaryTrack is the index of the track that drives state-level events and
-// transitions; the other tracks only resolve their own frame at a boundary.
 const primaryTrack = 0
 
-// SystemName is the registered name of [Animate].
+// SystemName names the animation system in Tick.Update.
 const SystemName = "animation"
 
-// Animate advances [Animator] components and emits playback signals.
+type animationSystem struct {
+	query *core.Query1[Animator]
+}
+
+// NewAnimationSystem returns a system that advances [Animator] components
+// and emits [Started] and [Completed] signals. The game registers it in
+// Tick.Update under [SystemName].
 //
-// Games created by [github.com/Leonard-Atorough/castrum.New] register it in
-// Tick.Update. When an animator exists, the world must provide [Sets]
-// and [signal.Hub] resources.
-func Animate(ctx *core.Context) error {
-	animators := core.NewQuery1[Animator](ctx.World)
-	if _, _, ok := animators.First(); !ok {
-		return nil
+// When animators are present, the world must provide [Sets] and *[signal.Hub]
+// resources. The system panics if either resource is missing or an animator
+// is invalid. Unknown sets and states are logged and skipped.
+func NewAnimationSystem() core.System {
+	return &animationSystem{}
+}
+
+func (s *animationSystem) Init(w *core.World) {
+	s.query = core.NewQuery1[Animator](w)
+}
+
+func (s *animationSystem) Run(ctx *core.Context) {
+	if _, _, ok := s.query.First(); !ok {
+		return
 	}
-	animations, ok := ctx.World.Resource[Sets]()
-	if !ok {
-		return errs.Newf("animation", "Animate", "register animation sets with World.InsertResource")
-	}
-	hub, ok := ctx.World.Resource[*signal.Hub]()
-	if !ok {
-		return errs.Newf("animation", "Animate", "provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
-	}
+	animations := core.Must(ctx.World.Resource[Sets]())
+	hub := core.Must(ctx.World.Resource[*signal.Hub]())
 
 	dt := ctx.DeltaTime.Seconds()
-	for e, row := range animators.Execute() {
+	for e, row := range s.query.Execute() {
 		animator := row.A
 		if err := animator.Validate(); err != nil {
-			return errs.Wrapf("animation", "Animate", err, "entity %d", e.ID())
+			panic(errs.Wrapf("animation", "animationSystem.Run", err, "entity %d", e.ID()))
 		}
 		set, ok := animations.Get(animator.Set)
 		if !ok {
-			return errs.Newf("animation", "Animate", "entity %d: unknown set %q", e.ID(), animator.Set)
+			slog.Warn("animation: skipping animator", "error", errs.Newf("animation", "animationSystem.Run", "entity %d: unknown set %q", e.ID(), animator.Set))
+			continue
 		}
 
 		started := animator.current == "" || animator.State != animator.current
 		if started {
 			if err := animator.start(set, animator.State); err != nil {
-				return errs.Wrapf("animation", "Animate", err, "entity %d", e.ID())
+				slog.Warn("animation: start failed, skipping animator", "error", errs.Wrapf("animation", "animationSystem.Run", err, "entity %d state %q", e.ID(), animator.State))
+				continue
 			}
 			hub.Emit(Started{Entity: e, Tick: ctx.Tick, State: animator.current})
 		}
@@ -59,7 +66,8 @@ func Animate(ctx *core.Context) error {
 		}
 		state, ok := set.States[animator.current]
 		if !ok {
-			return errs.Newf("animation", "Animate", "entity %d: set %q has no state %q", e.ID(), animator.Set, animator.current)
+			slog.Warn("animation: skipping animator", "error", errs.Newf("animation", "animationSystem.Run", "entity %d: set %q has no state %q", e.ID(), animator.Set, animator.current))
+			continue
 		}
 		speed := animator.Speed
 		if speed == 0 {
@@ -83,11 +91,11 @@ func Animate(ctx *core.Context) error {
 			}
 			advance := track.elapsed / frameDuration
 			if !geom.IsFinite(advance) || advance >= float64(math.MaxInt) {
-				return errs.Newf("animation", "Animate", "entity %d: frame advance %v is not representable", e.ID(), advance)
+				panic(errs.Newf("animation", "animationSystem.Run", "entity %d: frame advance %v is not representable", e.ID(), advance))
 			}
 			crossed := int(advance)
 			if crossed > math.MaxInt-track.frame {
-				return errs.Newf("animation", "Animate", "entity %d: frame advance %v overflows the current frame", e.ID(), advance)
+				panic(errs.Newf("animation", "animationSystem.Run", "entity %d: frame advance %v overflows the current frame", e.ID(), advance))
 			}
 			track.elapsed -= float64(crossed) * frameDuration
 
@@ -111,7 +119,8 @@ func Animate(ctx *core.Context) error {
 				hub.Emit(Completed{Entity: e, Tick: ctx.Tick, State: animator.current, Loops: passes})
 				if state.Next != "" {
 					if err := animator.start(set, state.Next); err != nil {
-						return errs.Wrapf("animation", "Animate", err, "entity %d", e.ID())
+						slog.Warn("animation: transition failed, holding state", "error", errs.Wrapf("animation", "animationSystem.Run", err, "entity %d next %q", e.ID(), state.Next))
+						break
 					}
 					hub.Emit(Started{Entity: e, Tick: ctx.Tick, State: animator.current})
 					break
@@ -147,5 +156,4 @@ func Animate(ctx *core.Context) error {
 			}
 		}
 	}
-	return nil
 }

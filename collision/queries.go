@@ -4,7 +4,6 @@ import (
 	"math"
 
 	"github.com/Leonard-Atorough/castrum/core"
-	"github.com/Leonard-Atorough/castrum/errs"
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
@@ -15,7 +14,9 @@ const maxRaycastGridCells = 4096
 
 // Queries provides spatial queries over collider data synchronized by the
 // collision system. The zero value is not ready for use; register a value
-// returned by [NewQueries] with the world.
+// returned by [NewQueries] with the world. A Queries resource binds to the
+// first world that runs the collision system with it and is not safe for
+// concurrent use.
 type Queries struct {
 	broadphase *broadphase
 	nearby     []core.EntityID
@@ -36,16 +37,18 @@ type RaycastHit struct {
 	Entity core.Entity
 	// Collider is the collider data from the synchronized snapshot that produced the hit.
 	Collider Collider
-	// Point is the hit location in world coordinates.
+	// Point is the hit location in world coordinates. If the segment starts
+	// inside a collider, Point is the segment start.
 	Point geom.Vector2
-	// Normal is the hit surface normal in world coordinates.
+	// Normal is the hit normal in world coordinates. For a start inside a
+	// collider, it points outward from the collider.
 	Normal geom.Vector2
 	// Distance is the distance from the segment start to Point.
 	Distance float64
 }
 
 // NewQueries creates an empty spatial query resource for a world. Register
-// the returned resource before running [NewSystem].
+// the returned resource before running [NewCollisionSystem].
 func NewQueries() (*Queries, error) {
 	bp, err := newBroadphase()
 	if err != nil {
@@ -65,12 +68,11 @@ func (q *Queries) Tick() uint64 {
 
 // Raycast returns the closest hit along segment among colliders whose Layers
 // intersect filter.Mask. It reads the latest successful collision-system sync;
-// before the first sync, it returns no hit.
+// before the first sync, it returns no hit. A zero-length segment tests its
+// start point. If multiple hits are equally close, the lowest entity ID wins.
 //
-// Candidates normally come from the spatial grid. If the segment's bounding
-// box spans more than maxRaycastGridCells cells, the grid is bypassed and
-// every collider is bounds-tested linearly, so very long rays across large
-// maps cost O(all colliders) per cast.
+// Invalid or non-finite segments return no hit. Very long segments may require
+// a linear scan of all colliders.
 func (q *Queries) Raycast(segment geom.Segment, filter RaycastFilter) (RaycastHit, bool) {
 	if q == nil || q.broadphase == nil || q.broadphase.grid == nil ||
 		!segment.BoundingBox().IsValid() || !geom.IsFinite(segment.Length()) {
@@ -136,11 +138,4 @@ func (q *Queries) candidates(bounds geom.Rect) []core.EntityID {
 		return q.nearby
 	}
 	return q.broadphase.grid.QueryOverlapsInto(bounds, q.nearby)
-}
-
-func (q *Queries) sync(world *core.World, tick uint64) ([]core.EntityID, error) {
-	if q == nil || q.broadphase == nil {
-		return nil, errs.Newf("collision", "Queries.sync", "invalid Queries resource; provide a value from NewQueries")
-	}
-	return q.broadphase.Sync(world, tick)
 }

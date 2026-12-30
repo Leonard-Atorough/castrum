@@ -129,7 +129,8 @@ func (s Set) clone() Set {
 type State struct {
 	// Name is the state's name.
 	Name string `json:"name"`
-	// Tracks are the layers played in the state.
+	// Tracks are the layers played in the state. The first track drives
+	// completion signals and automatic transitions.
 	Tracks []Track `json:"tracks"`
 	// Loop controls whether the state repeats.
 	Loop LoopMode `json:"loop,omitempty"`
