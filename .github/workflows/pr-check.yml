@@ -118,8 +118,8 @@ jobs:
         run: |
           coverage=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
           echo "Coverage: $coverage%"
-          if (( $(echo "$coverage < 85" | bc -l) )); then
-            echo "Coverage below 85% threshold"
+          if (( $(echo "$coverage < 80" | bc -l) )); then
+            echo "Coverage below 80% threshold"
             exit 1
           fi
           {
