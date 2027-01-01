@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Implement component hierarchy (#380)
 
 ### Changed
+- Use a returned reference for schedule ordering rather than string keys (#394)
 - Remove TryX methods, make Commands.Flush error-free (#389)
 - Unify component and resource entry types (#383)
 - Implement MustComponent, error-free component accessor (#382)
