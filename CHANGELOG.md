@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **breaking:** Enhance error handling and transition to error-free systems (#393)
 - Add generic Must, panicking resource registration
 - ? Implement the `Try` functional wrapper which turns 'do-panic' methods/functions into 'do-error' methods/functions (#387)
 - Implement component hierarchy (#380)
