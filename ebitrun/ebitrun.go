@@ -45,9 +45,6 @@ type Runner struct {
 	drawErr   error
 }
 
-// AudioSystemName is the key of the audio reconciler in Frame.Present.
-const AudioSystemName = audio.SystemName
-
 // New creates a Runner with opts applied over the defaults. It panics for an
 // invalid option and performs no other setup until [Runner.Run].
 func New(opts ...option) *Runner {

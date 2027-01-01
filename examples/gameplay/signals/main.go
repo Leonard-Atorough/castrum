@@ -110,7 +110,7 @@ func run() {
 
 	// Translate timer completions into charge and launch signals.
 	update := g.Schedule().Tick.Update
-	update.System("core.charge", hub.Consumer(func(ctx *core.Context, c gametime.Completed) error {
+	charge := update.System(hub.Consumer(func(ctx *core.Context, c gametime.Completed) error {
 		switch c.Entity {
 		case injector:
 			state.flash = flashTicks
@@ -130,18 +130,18 @@ func run() {
 		return nil
 	}))
 
-	// Run after core.charge to handle coreCharged in the same tick.
-	update.System("core.sequence", hub.Consumer(func(ctx *core.Context, c coreCharged) error {
+	// Run after charge to handle coreCharged in the same tick.
+	update.System(hub.Consumer(func(ctx *core.Context, c coreCharged) error {
 		state.phase = countdown
 		state.countdown.Update(ctx.World, func(t *gametime.Timer) { t.Running = true })
 		return nil
-	})).After("core.charge")
+	})).After(charge)
 
 	// Start flight when launched is observed.
-	update.System("core.flight", hub.Consumer(func(_ *core.Context, l launched) error {
+	update.System(hub.Consumer(func(_ *core.Context, l launched) error {
 		state.phase = flying
 		return nil
-	})).After("core.charge")
+	})).After(charge)
 
 	// Update presentation and reset the cycle after signal reactions finish.
 	g.Schedule().Tick.Complete.Add(core.Func(func(ctx *core.Context) {

@@ -5,9 +5,6 @@ import (
 	"reflect"
 )
 
-// SystemName is the name of the game's audio reconciliation system.
-const SystemName = "engine.audio"
-
 // Backend holds the controller used by the game's audio system.
 // Its zero value has no controller and is suitable for headless games.
 type Backend struct {

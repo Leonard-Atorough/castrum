@@ -12,16 +12,13 @@ import (
 
 const primaryTrack = 0
 
-// SystemName names the animation system in Tick.Update.
-const SystemName = "animation"
-
 type animationSystem struct {
 	query *core.Query1[Animator]
 }
 
 // NewAnimationSystem returns a system that advances [Animator] components
 // and emits [Started] and [Completed] signals. The game registers it in
-// Tick.Update under [SystemName].
+// Tick.Update.
 //
 // When animators are present, the world must provide [Sets] and *[signal.Hub]
 // resources. The system panics if either resource is missing or an animator
