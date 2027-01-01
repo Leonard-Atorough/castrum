@@ -138,10 +138,10 @@ func TestMaxFrameTimeClampsElapsed(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(1), WithMaxFrameTime(50*time.Millisecond))
 	var ticks int
 	var frameDT time.Duration
-	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }),
-		core.SystemFunc(func(ctx *core.Context) {
-			frameDT = ctx.DeltaTime
-		}))
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
+		frameDT = ctx.DeltaTime
+	}))
 
 	advanceTestGame(t, g, 10*time.Second)
 	if ticks != 0 {
@@ -328,7 +328,8 @@ func TestFrameSystemPauseAppliesWithinSameAdvance(t *testing.T) {
 	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(*core.Context) {
 		frames++
 		g.Pause()
-	}), core.SystemFunc(func(*core.Context) { ticks++ }))
+	}))
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
 
 	advanceTestGame(t, g, 250*time.Millisecond)
 	if frames != 1 || ticks != 0 {
@@ -347,7 +348,8 @@ func TestFrameSystemResumeAppliesWithinSameAdvance(t *testing.T) {
 	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(*core.Context) {
 		frames++
 		g.Resume()
-	}), core.SystemFunc(func(*core.Context) { ticks++ }))
+	}))
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
 
 	advanceTestGame(t, g, 250*time.Millisecond)
 	if frames != 1 || ticks != 1 {
@@ -364,7 +366,8 @@ func TestFrameSystemTimeScaleAppliesWithinSameAdvance(t *testing.T) {
 		if err := g.SetTimeScale(2); err != nil {
 			t.Fatal(err)
 		}
-	}), core.SystemFunc(func(*core.Context) { ticks++ }))
+	}))
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
 
 	advanceTestGame(t, g, 100*time.Millisecond)
 	if frames != 1 || ticks != 2 {
