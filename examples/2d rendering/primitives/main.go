@@ -129,7 +129,7 @@ func newGame() (*castrum.Game, error) {
 		}
 	}
 
-	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		for _, sprite := range spinners {
 			sprite.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed })
 		}

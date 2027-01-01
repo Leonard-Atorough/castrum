@@ -42,7 +42,7 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor) {
 		)
 		labels[line] = label
 	}
-	prepare.Add(core.Func(e.update), core.Func(func(ctx *core.Context) {
+	prepare.Add(core.SystemFunc(e.update), core.SystemFunc(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		var keys []string
 		for _, bound := range actions.Bindings()["ping"] {

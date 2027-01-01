@@ -504,7 +504,7 @@ func TestRunnerAudioCompletionReclaimsOneShot(t *testing.T) {
 	var observed []audio.Finished
 	// Engine systems register before user systems, so this consumer runs
 	// after the audio reconciler in the same stage without a constraint.
-	game.Schedule().Frame.Present.Add(core.Func(func(ctx *core.Context) {
+	game.Schedule().Frame.Present.Add(core.SystemFunc(func(ctx *core.Context) {
 		for event, ok := finished.Next(); ok; event, ok = finished.Next() {
 			observed = append(observed, event)
 		}

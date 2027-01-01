@@ -44,15 +44,15 @@ type Machine[S comparable] struct {
 	hasPending     bool
 	pendingRestart bool
 	initialized    bool
-	entryHooks     map[S][]core.Func
-	exitHooks      map[S][]core.Func
+	entryHooks     map[S][]core.SystemFunc
+	exitHooks      map[S][]core.SystemFunc
 }
 
 // New returns a machine starting in S's zero state.
 func New[S comparable]() *Machine[S] {
 	return &Machine[S]{
-		entryHooks: make(map[S][]core.Func),
-		exitHooks:  make(map[S][]core.Func),
+		entryHooks: make(map[S][]core.SystemFunc),
+		exitHooks:  make(map[S][]core.SystemFunc),
 	}
 }
 
@@ -60,7 +60,7 @@ func New[S comparable]() *Machine[S] {
 // registered hooks. It leaves m unchanged and carries over neither pending
 // requests nor initialization progress.
 func (m *Machine[S]) WithInitial(initial S) *Machine[S] {
-	copyHooks := func(hooks map[S][]core.Func) map[S][]core.Func {
+	copyHooks := func(hooks map[S][]core.SystemFunc) map[S][]core.SystemFunc {
 		result := maps.Clone(hooks)
 		for value, entries := range result {
 			result[value] = slices.Clone(entries)
@@ -92,18 +92,18 @@ func (m *Machine[S]) Pending() (S, bool) {
 
 // OnEnter registers a hook for entering value, including initial entry.
 // Hooks run in registration order. A nil hook panics when it is run.
-func (m *Machine[S]) OnEnter(value S, hook core.Func) {
+func (m *Machine[S]) OnEnter(value S, hook core.SystemFunc) {
 	if m.entryHooks == nil {
-		m.entryHooks = make(map[S][]core.Func)
+		m.entryHooks = make(map[S][]core.SystemFunc)
 	}
 	m.entryHooks[value] = append(m.entryHooks[value], hook)
 }
 
 // OnExit registers a hook for leaving value, including on restart.
 // Hooks run in registration order. A nil hook panics when it is run.
-func (m *Machine[S]) OnExit(value S, hook core.Func) {
+func (m *Machine[S]) OnExit(value S, hook core.SystemFunc) {
 	if m.exitHooks == nil {
-		m.exitHooks = make(map[S][]core.Func)
+		m.exitHooks = make(map[S][]core.SystemFunc)
 	}
 	m.exitHooks[value] = append(m.exitHooks[value], hook)
 }
@@ -169,7 +169,7 @@ func (m *Machine[S]) apply(ctx *core.Context, hub *signal.Hub) {
 	runHooks("enter", m.current, m.entryHooks[m.current], ctx)
 }
 
-func runHooks[S comparable](action string, value S, hooks []core.Func, ctx *core.Context) {
+func runHooks[S comparable](action string, value S, hooks []core.SystemFunc, ctx *core.Context) {
 	for _, hook := range hooks {
 		if hook == nil {
 			panic(errs.Newf("state", "runHooks", "%s hook for %v: hook must not be nil", action, value))
@@ -205,7 +205,7 @@ func runHooks[S comparable](action string, value S, hooks []core.Func, ctx *core
 //
 // Register the system in Startup and Frame.Prepare to process initial entry
 // before startup scene operations and transitions before frame scene operations.
-func NewSystem[S comparable](machine *Machine[S]) core.Func {
+func NewSystem[S comparable](machine *Machine[S]) core.SystemFunc {
 	if machine == nil {
 		panic(errs.Newf("state", "NewSystem", "machine must not be nil"))
 	}

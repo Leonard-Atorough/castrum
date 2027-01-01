@@ -300,10 +300,10 @@ func configureCamera(g *castrum.Game, hull core.Entity) {
 // Gameplay systems live in the "playing" group; the state hooks toggle it,
 // so systems never check the mode themselves.
 func installModeHooks(g *castrum.Game, machine *state.Machine[mode], hull, turret, stats core.Entity) {
-	machine.OnEnter(modeMenu, core.Func(func(ctx *core.Context) {
+	machine.OnEnter(modeMenu, core.SystemFunc(func(ctx *core.Context) {
 		g.Schedule().SetGroupEnabled("playing", false)
 	}))
-	machine.OnEnter(modePlaying, core.Func(func(ctx *core.Context) {
+	machine.OnEnter(modePlaying, core.SystemFunc(func(ctx *core.Context) {
 		g.Schedule().SetGroupEnabled("playing", true)
 		for entity := range core.NewQuery1[enemy](ctx.World).Execute() {
 			ctx.Commands.DestroyTree(entity)
@@ -322,11 +322,11 @@ func installModeHooks(g *castrum.Game, machine *state.Machine[mode], hull, turre
 			panic(err)
 		}
 	}))
-	machine.OnExit(modePlaying, core.Func(func(ctx *core.Context) {
+	machine.OnExit(modePlaying, core.SystemFunc(func(ctx *core.Context) {
 		g.Schedule().SetGroupEnabled("playing", false)
 	}))
 	for _, result := range []mode{modeWon, modeLost} {
-		machine.OnEnter(result, core.Func(func(ctx *core.Context) {
+		machine.OnEnter(result, core.SystemFunc(func(ctx *core.Context) {
 			mixer := core.Must(ctx.World.Resource[*audio.Mixer]())
 			if err := mixer.Fade(musicBus, duckTo, duckOver); err != nil {
 				panic(err)
@@ -352,7 +352,7 @@ func registerSystems(g *castrum.Game) {
 
 // --- player ---
 
-func controlsSystem() core.Func {
+func controlsSystem() core.SystemFunc {
 	return func(ctx *core.Context) {
 		machine := core.Must(ctx.World.Resource[*state.Machine[mode]]())
 		if machine.Is(modePlaying) {
@@ -368,7 +368,7 @@ func controlsSystem() core.Func {
 	}
 }
 
-func moveSystem() core.Func {
+func moveSystem() core.SystemFunc {
 	return func(ctx *core.Context) {
 		hull := core.Must(ctx.World.Resource[gameEntities]()).hull
 		actions := core.Must(ctx.World.Resource[input.Actions]())
@@ -391,7 +391,7 @@ func moveSystem() core.Func {
 	}
 }
 
-func turretSystem() core.Func {
+func turretSystem() core.SystemFunc {
 	return func(ctx *core.Context) {
 		ents := core.Must(ctx.World.Resource[gameEntities]())
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
@@ -410,7 +410,7 @@ func turretSystem() core.Func {
 }
 
 // Pressed is tick-latched, so taps between fixed ticks still fire.
-func fireSystem() core.Func {
+func fireSystem() core.SystemFunc {
 	return func(ctx *core.Context) {
 		turret := core.Must(ctx.World.Resource[gameEntities]()).turret
 		actions := core.Must(ctx.World.Resource[input.Actions]())
@@ -445,7 +445,7 @@ func spawnBullet(commands *core.Commands, at geom.Vector2, rotation float64) {
 	)
 }
 
-func moveBulletsSystem() core.Func {
+func moveBulletsSystem() core.SystemFunc {
 	var live *core.Query2[core.Transform, bullet]
 	return func(ctx *core.Context) {
 		if live == nil {
@@ -461,7 +461,7 @@ func moveBulletsSystem() core.Func {
 
 // Process hits from bullets to avoid scoring an enemy that rammed the player.
 // Destroy entities after iteration.
-func bulletHitsSystem() core.Func {
+func bulletHitsSystem() core.SystemFunc {
 	var live *core.Query2[core.Transform, bullet]
 	return func(ctx *core.Context) {
 		if live == nil {
@@ -509,7 +509,7 @@ func bulletHitsSystem() core.Func {
 
 // --- enemies ---
 
-func spawnSystem() core.Func {
+func spawnSystem() core.SystemFunc {
 	return func(ctx *core.Context) {
 		ents := core.Must(ctx.World.Resource[gameEntities]())
 		run, _ := ents.stats.Component[game](ctx.World)
@@ -555,7 +555,7 @@ func spawnEnemy(commands *core.Commands, at geom.Vector2) {
 	commands.Enqueue(spawnEnemyCommand{at: at})
 }
 
-func enemiesSystem() core.Func {
+func enemiesSystem() core.SystemFunc {
 	var targets *core.Query2[core.Transform, enemy]
 	return func(ctx *core.Context) {
 		if targets == nil {
@@ -581,7 +581,7 @@ func enemiesSystem() core.Func {
 	}
 }
 
-func dangerSystem() core.Func {
+func dangerSystem() core.SystemFunc {
 	return func(ctx *core.Context) {
 		hull := core.Must(ctx.World.Resource[gameEntities]()).hull
 		contacts, has := hull.Component[collision.Contacts](ctx.World)
@@ -596,7 +596,7 @@ func dangerSystem() core.Func {
 
 // --- HUD ---
 
-func hudSystem() core.Func {
+func hudSystem() core.SystemFunc {
 	return func(ctx *core.Context) {
 		ents := core.Must(ctx.World.Resource[gameEntities]())
 		machine := core.Must(ctx.World.Resource[*state.Machine[mode]]())

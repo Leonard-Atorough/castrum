@@ -113,29 +113,29 @@ func run() {
 	g.Schedule().Frame.Prepare.Add(zoomSystem(camera, panel))
 
 	panel.Status("controls", "WASD or arrows or stick to drive, mouse aims the turret, QE or wheel zooms")
-	g.Schedule().Frame.Present.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Frame.Present.Add(core.SystemFunc(func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		cursor, wheel := current.Cursor(), current.Wheel()
 		panel.Status("cursor", fmt.Sprintf("mouse (%g, %g)   wheel delta (%g, %g)",
 			cursor.X, cursor.Y, wheel.X, wheel.Y))
-		return
+
 	}))
 
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
-func cameraSystem(camera core.Entity, body core.Entity) core.Func {
+func cameraSystem(camera core.Entity, body core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) {
 		hull, _ := body.Component[core.Transform](ctx.World)
 
 		camera.Update(ctx.World, func(t *core.Transform) {
 			t.Position = hull.Position
 		})
-		return
+
 	}
 }
 
-func zoomSystem(camera core.Entity, panel *debug.Panel) core.Func {
+func zoomSystem(camera core.Entity, panel *debug.Panel) core.SystemFunc {
 	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		actions := core.Must(ctx.World.Resource[input.Actions]())
@@ -156,11 +156,10 @@ func zoomSystem(camera core.Entity, panel *debug.Panel) core.Func {
 			transform, _ := camera.Component[core.Transform](ctx.World)
 			panel.Message(fmt.Sprintf("zoom %.2fx", transform.Scale.X))
 		}
-		return
 	}
 }
 
-func tankBodySystem(body core.Entity) core.Func {
+func tankBodySystem(body core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		if actions == nil {
@@ -184,11 +183,10 @@ func tankBodySystem(body core.Entity) core.Func {
 				t.Rotation += turnSpeed * ctx.DeltaTime.Seconds()
 			}
 		})
-		return
 	}
 }
 
-func turretSystem(turret, body, camera core.Entity) core.Func {
+func turretSystem(turret, body, camera core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		hull, _ := body.Component[core.Transform](ctx.World)
@@ -203,6 +201,5 @@ func turretSystem(turret, body, camera core.Entity) core.Func {
 			t.Position = hull.Position
 			t.Rotation = math.Atan2(aim.X, -aim.Y)
 		})
-		return
 	}
 }

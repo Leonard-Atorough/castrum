@@ -54,14 +54,14 @@ func newGame() (*castrum.Game, *state.Machine[mode]) {
 	musicEntity := g.World().NewEntity(music)
 
 	// State hooks swap loops, fire stings, and duck the music bus.
-	machine.OnEnter(explore, core.Func(func(ctx *core.Context) {
+	machine.OnEnter(explore, core.SystemFunc(func(ctx *core.Context) {
 		mixer := core.Must(ctx.World.Resource[*audio.Mixer]())
 		if err := mixer.Fade(musicBus, 1, duckOver); err != nil {
 			panic(err)
 		}
 		swapSource(ctx.World, musicEntity, audioassets.Stage1)
 	}))
-	machine.OnEnter(combat, core.Func(func(ctx *core.Context) {
+	machine.OnEnter(combat, core.SystemFunc(func(ctx *core.Context) {
 		if _, err := audio.OneShot(ctx.World, audio.Track(audioassets.Hit00), audio.Settings{
 			Volume: 1, Pause: audio.PauseContinues,
 		}); err != nil {
@@ -81,7 +81,7 @@ func newGame() (*castrum.Game, *state.Machine[mode]) {
 	return g, machine
 }
 
-func controls(machine *state.Machine[mode]) core.Func {
+func controls(machine *state.Machine[mode]) core.SystemFunc {
 	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		if !current.KeyPressed(input.KeySpace) {
@@ -97,7 +97,7 @@ func controls(machine *state.Machine[mode]) core.Func {
 	}
 }
 
-func readout(machine *state.Machine[mode], music core.Entity) core.Func {
+func readout(machine *state.Machine[mode], music core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) {
 		p := core.Must(music.Component[audio.Player](ctx.World))
 		panel := core.Must(ctx.World.Resource[*debug.Panel]())

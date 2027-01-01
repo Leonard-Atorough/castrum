@@ -88,7 +88,7 @@ func run() {
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
-func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity) core.Func {
+func listenerSystem(l *audio.Listener, listenerEntity, sourceEntity core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		dir := geom.Vector2{X: actions.Axis("move_x"), Y: actions.Axis("move_y")}

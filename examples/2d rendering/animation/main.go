@@ -136,7 +136,7 @@ func newGame() *castrum.Game {
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "LEFT/RIGHT: run   SPACE: pause   1: attack   2: hurt   (idle is the default)")
 	completed := core.Must(g.World().Resource[*signal.Hub]()).NewReader[animation.Completed]()
-	g.Schedule().Tick.Complete.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Complete.Add(core.SystemFunc(func(ctx *core.Context) {
 		value := core.Must(samurai.Component[animation.Animator](ctx.World))
 		layers, err := value.Frames(sets)
 		if err != nil {
@@ -157,7 +157,7 @@ func newGame() *castrum.Game {
 	return g
 }
 
-func playbackSystem(samurai core.Entity) core.Func {
+func playbackSystem(samurai core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		value := core.Must(samurai.Component[animation.Animator](ctx.World))

@@ -136,7 +136,7 @@ func TestRunnerAudioOrdering(t *testing.T) {
 			entity := g.World().NewEntity(player)
 			// An earlier stage always runs before Frame.Present, so the
 			// entity is gone before the engine audio reconciler.
-			g.Schedule().Frame.Prepare.Add(core.Func(func(ctx *core.Context) {
+			g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
 				ctx.World.DestroyEntity(entity)
 			}))
 			if !runnerFirst {
@@ -287,7 +287,7 @@ func TestInvalidRunnerOptionsPanic(t *testing.T) {
 func TestUpdateAdvancesGame(t *testing.T) {
 	g := mustGame(t)
 	var frames int
-	g.Schedule().Frame.Prepare.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
 		frames++
 	}))
 	r := mustRunner(t, g)
