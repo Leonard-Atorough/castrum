@@ -108,21 +108,20 @@ func run() error {
 	return nil
 }
 
-func orbitSystem(inner, outer core.Entity) core.SystemFunc {
+func orbitSystem(inner, outer core.Entity) core.Func {
 	angle := 0.0
-	return func(ctx *core.Context) error {
+	return core.Func(func(ctx *core.Context) {
 		angle += orbitSpeed * ctx.DeltaTime.Seconds()
 		center := geom.Vector2{X: screenW / 2, Y: screenH / 2}
 		innerPos := center.Add(geom.Vector2{X: 140 * math.Cos(angle), Y: 140 * math.Sin(angle)})
 		outerPos := center.Add(geom.Vector2{X: 240 * math.Cos(angle/2), Y: 240 * math.Sin(angle/2)})
 		inner.Update(ctx.World, func(t *core.Transform) { t.Position = innerPos })
 		outer.Update(ctx.World, func(t *core.Transform) { t.Position = outerPos })
-		return nil
-	}
+	})
 }
 
-func timeControlSystem(g *castrum.Game, state core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func timeControlSystem(g *castrum.Game, state core.Entity) core.Func {
+	return core.Func(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		if actions.JustPressed("pause") {
 			if g.Paused() {
@@ -138,7 +137,7 @@ func timeControlSystem(g *castrum.Game, state core.Entity) core.SystemFunc {
 			}
 			next := math.Max(scaleMin, math.Min(scaleMax, g.TimeScale()+change))
 			if err := g.SetTimeScale(next); err != nil {
-				return err
+				panic(err)
 			}
 		}
 
@@ -149,6 +148,5 @@ func timeControlSystem(g *castrum.Game, state core.Entity) core.SystemFunc {
 		state.Update(ctx.World, func(x *text.Text) {
 			x.Content = fmt.Sprintf("%.2fx, %s", g.TimeScale(), word)
 		})
-		return nil
-	}
+	})
 }

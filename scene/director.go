@@ -2,6 +2,7 @@ package scene
 
 import (
 	"errors"
+	"log/slog"
 	"slices"
 
 	"github.com/Leonard-Atorough/castrum/asset"
@@ -209,19 +210,19 @@ func (d *Director) coalesce(req request) bool {
 	return false
 }
 
-// execute drains one request batch in FIFO order. Requests queued from
-// hooks while a batch runs land in the next batch, and one failed request
-// does not stop the rest.
-func (d *Director) execute(ctx *core.Context, loaderFor loaderSource) error {
+// Execute drains all queued requests in FIFO order, applying each to the
+// world. A failed request is logged and dropped; the rest still run.
+// Requests queued from hooks while executing land in the next call. It does
+// not return an error: per-request failures are reported, misuse panics.
+func (d *Director) Execute(ctx *core.Context) {
 	pending := d.pending
 	d.pending = nil
 	if len(pending) == 0 {
-		return nil
+		return
 	}
-	var errList []error
 	for _, req := range pending {
-		if err := d.apply(ctx, loaderFor, req); err != nil {
-			errList = append(errList, err)
+		if err := d.apply(ctx, d.loaderFor, req); err != nil {
+			slog.Warn("scene: dropping failed request", "error", errs.Wrap("scene", "Director.Execute", err))
 		}
 	}
 	if ctx.World != nil {
@@ -229,7 +230,6 @@ func (d *Director) execute(ctx *core.Context, loaderFor loaderSource) error {
 			am.FlushEdges()
 		}
 	}
-	return errors.Join(errList...)
 }
 
 func (d *Director) apply(ctx *core.Context, loaderFor loaderSource, req request) error {
@@ -423,13 +423,3 @@ const (
 	// FrameSystemName is the scene system's registration name in Frame.Prepare.
 	FrameSystemName = "scene"
 )
-
-// System returns the system that processes queued requests for the director.
-// Scenes that declare assets require an [asset.Loader] resource in the world.
-//
-// Register it in Startup as [StartupSystemName] and in Frame.Prepare as [FrameSystemName].
-func (d *Director) System() core.SystemFunc {
-	return func(ctx *core.Context) error {
-		return d.execute(ctx, d.loaderFor)
-	}
-}

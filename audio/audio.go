@@ -1,8 +1,3 @@
-// Package audio provides backend-independent playback. [Player] components
-// select tracks from a [Source], while a [Mixer] controls global volume and
-// pause state. [NewAudioSystem] reconciles them with a runner's [Controller]
-// and emits [Finished] signals. [OneShot] creates a temporary player that the
-// system destroys when its sequence finishes.
 package audio
 
 import (
@@ -19,7 +14,8 @@ import (
 type LoadMode int
 
 const (
-	// LoadEager decodes the audio once and caches it for all players.
+	// LoadEager decodes the audio before playback. Caching depends on the
+	// runner and its asset loader.
 	LoadEager LoadMode = iota
 	// LoadStream decodes the audio from its asset source for each player.
 	LoadStream
@@ -112,7 +108,7 @@ type Settings struct {
 	// normal speed. A runner may reject unsupported rates.
 	PlaybackMultiplier float64 `json:"playbackMultiplier"`
 	// Balance attenuates the opposite stereo channel; it must be finite and
-	// from -1 to 1.
+	// from -1 (left) to 1 (right), with 0 centered.
 	Balance float64 `json:"balance"`
 	// Spatial enables listener-relative volume and balance. It requires a
 	// [Listener] resource; an enabled listener also requires a [core.WorldTransform]
@@ -129,7 +125,7 @@ func DefaultSettings() Settings {
 	return Settings{Volume: 1}
 }
 
-// Validate reports an error for invalid numeric or enum settings.
+// Validate reports an error for invalid numeric, enum, or attenuation settings.
 func (s Settings) Validate() error {
 	if math.IsNaN(s.Volume) || s.Volume < 0 || s.Volume > 1 {
 		return errs.Newf("audio", "Settings.Validate", "settings volume must be finite and in [0, 1], got %v", s.Volume)

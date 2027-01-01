@@ -1,7 +1,6 @@
 package castrum
 
 import (
-	"fmt"
 	"io/fs"
 	"time"
 
@@ -67,8 +66,7 @@ type Options struct {
 }
 
 type stateRegistration struct {
-	name    string
-	system  core.SystemFunc
+	system  core.Func
 	provide func(*core.World)
 }
 
@@ -198,12 +196,15 @@ func WithScenes() option {
 				return director, nil
 			})
 			sched := g.schedule
-			startup := sched.Startup.System(scene.StartupSystemName, director.System())
+			execute := core.Func(func(ctx *core.Context) {
+				core.Must(ctx.World.Resource[*scene.Director]()).Execute(ctx)
+			})
+			startup := sched.Startup.System(scene.StartupSystemName, execute)
 			if len(opts.states) != 0 {
 				// Initial state hooks may queue the first scene.
 				startup.After(state.SystemName)
 			}
-			sched.Frame.Prepare.System(scene.FrameSystemName, director.System())
+			sched.Frame.Prepare.System(scene.FrameSystemName, execute)
 			return nil
 		})
 	})
@@ -217,7 +218,6 @@ func WithState[S comparable](machine *state.Machine[S]) option {
 	system := state.NewSystem(machine)
 	return optionFunc(func(o *Options) {
 		o.states = append(o.states, stateRegistration{
-			name:   fmt.Sprintf("%T", machine),
 			system: system,
 			provide: func(world *core.World) {
 				if machine == nil {
@@ -232,14 +232,11 @@ func WithState[S comparable](machine *state.Machine[S]) option {
 			for _, registration := range opts.states {
 				registration.provide(g.world)
 			}
-			states := func(ctx *core.Context) error {
+			states := core.Func(func(ctx *core.Context) {
 				for _, registration := range opts.states {
-					if err := registration.system(ctx); err != nil {
-						return errs.Wrapf("castrum", "WithState", err, "%s", registration.name)
-					}
+					registration.system(ctx)
 				}
-				return nil
-			}
+			})
 			sched := g.schedule
 			sched.Startup.System(state.SystemName, states)
 			sched.Frame.Prepare.System(state.SystemName, states)

@@ -148,7 +148,8 @@ func (g *Game) Startup() error {
 	if err := g.ensurePlan(); err != nil {
 		return err
 	}
-	return g.schedule.Startup.Run(&g.ctx)
+	g.schedule.Startup.Run(&g.ctx)
+	return nil
 }
 
 // Advance runs Frame.Prepare, the fixed ticks due, then Frame.Present. Frame
@@ -174,9 +175,7 @@ func (g *Game) Advance(elapsed time.Duration) error {
 	g.ctx.DeltaTime = elapsed
 	hub.BeginFrame()
 	defer hub.EndFrame()
-	if err := g.schedule.Frame.Prepare.Run(&g.ctx); err != nil {
-		return err
-	}
+	g.schedule.Frame.Prepare.Run(&g.ctx)
 	if !g.sim.Paused {
 		if err := g.advanceTicks(hub, elapsed); err != nil {
 			return err
@@ -184,7 +183,8 @@ func (g *Game) Advance(elapsed time.Duration) error {
 	}
 	g.ctx.DeltaTime = elapsed
 	hub.BeginFrame()
-	return g.schedule.Frame.Present.Run(&g.ctx)
+	g.schedule.Frame.Present.Run(&g.ctx)
+	return nil
 }
 
 func (g *Game) advanceTicks(hub *signal.Hub, elapsed time.Duration) error {
@@ -213,10 +213,7 @@ func (g *Game) advanceTicks(hub *signal.Hub, elapsed time.Duration) error {
 		hub.BeginTick()
 		tick := g.schedule.Tick
 		for _, stage := range [...]*schedule.Stage{tick.Prepare, tick.Update, tick.Resolve, tick.Complete} {
-			if err := stage.Run(&g.ctx); err != nil {
-				hub.EndTick()
-				return err
-			}
+			stage.Run(&g.ctx)
 		}
 		hub.EndTick()
 		g.acc -= g.sim.Delta
@@ -289,9 +286,7 @@ func (g *Game) Quit() error {
 		return nil
 	}
 	g.state |= lifecycleQuitRequested
-	if err := g.schedule.Shutdown.Run(&g.ctx); err != nil {
-		return err
-	}
+	g.schedule.Shutdown.Run(&g.ctx)
 	return nil
 }
 

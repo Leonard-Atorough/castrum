@@ -26,7 +26,7 @@ func TestComposeRejectsNilSystem(t *testing.T) {
 }
 
 func TestComposeReportsClosedCycle(t *testing.T) {
-	run := func(*core.Context) error { return nil }
+	run := core.Func(func(*core.Context) {})
 	for _, tc := range []struct {
 		name     string
 		register func(*Stage)
@@ -81,7 +81,7 @@ func TestComposeReportsClosedCycle(t *testing.T) {
 func TestExplainShowsComposedFlights(t *testing.T) {
 	s := New()
 	stage := s.Frame.Present
-	run := func(*core.Context) error { return nil }
+	run := core.Func(func(*core.Context) {})
 	stage.System("present", run).After("hud", "mix")
 	stage.System("mix", run).After("audio")
 	stage.System("hud", run).After("camera")
@@ -116,47 +116,83 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 	stage := s.Tick.Update
 	ctx := &core.Context{}
 	var calls []string
-	record := func(label string) core.SystemFunc {
-		return func(got *core.Context) error {
+	record := func(label string) core.Func {
+		return func(got *core.Context) {
 			if got != ctx {
 				t.Fatal("system received a different context")
 			}
 			calls = append(calls, label)
-			return nil
 		}
 	}
 	stage.System("last", record("last")).After("first")
-	stage.System("first", func(ctx *core.Context) error {
+	stage.System("first", core.Func(func(ctx *core.Context) {
 		s.SetGroupEnabled("debug", false)
-		return record("first")(ctx)
-	})
+		record("first")(ctx)
+	}))
 	stage.System("debug", record("debug")).InGroup("debug")
 	stage.System("other", record("other"))
-	if err := stage.Run(ctx); err == nil {
-		t.Fatal("Run succeeded before composition")
-	}
+	func() {
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Fatal("Run succeeded before composition")
+			}
+			if err, ok := r.(error); !ok || !strings.Contains(err.Error(), "before composition") {
+				t.Fatalf("panic = %v, want an error naming composition", r)
+			}
+		}()
+		stage.Run(ctx)
+	}()
 	if _, err := s.Compose(); err != nil {
 		t.Fatal(err)
 	}
-	if err := stage.Run(ctx); err != nil {
-		t.Fatal(err)
-	}
+	stage.Run(ctx)
 	if !slices.Equal(calls, []string{"first", "other", "last"}) {
 		t.Errorf("unexpected call order: %v", calls)
 	}
 }
 
-func TestRunStopsAtAnonymousFailure(t *testing.T) {
+func TestRunPropagatesSystemPanic(t *testing.T) {
 	s := New()
 	cause := errors.New("failed")
-	s.Startup.Add(func(*core.Context) error { return cause }, func(*core.Context) error {
-		t.Fatal("ran after failure")
-		return nil
-	})
+	s.Startup.Add(core.Func(func(*core.Context) { panic(cause) }), core.Func(func(*core.Context) {
+		t.Fatal("ran after panic")
+	}))
 	if _, err := s.Compose(); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Startup.Run(&core.Context{}); !errors.Is(err, cause) || !strings.Contains(err.Error(), `Startup system "anonymous[0]"`) {
-		t.Errorf("expected labeled, wrapped failure, got %v", err)
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("Run did not propagate the system panic")
+		}
+		if err, ok := r.(error); !ok || !errors.Is(err, cause) {
+			t.Fatalf("panic = %v, want the system's error value", r)
+		}
+	}()
+	s.Startup.Run(&core.Context{})
+}
+
+func TestInitRunsOnceBeforeFirstEnabledRun(t *testing.T) {
+	s := New()
+	var inits, runs int
+	stateful := &countingSystem{inits: &inits, runs: &runs}
+	s.Tick.Update.System("stateful", stateful)
+	s.Tick.Update.System("gated", core.Func(func(*core.Context) {})).InGroup("off")
+	if _, err := s.Compose(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := &core.Context{}
+	s.Tick.Update.Run(ctx)
+	s.Tick.Update.Run(ctx)
+	if inits != 1 || runs != 2 {
+		t.Errorf("inits = %d, runs = %d; want 1 init and 2 runs", inits, runs)
 	}
 }
+
+type countingSystem struct {
+	inits, runs *int
+}
+
+func (c *countingSystem) Init(w *core.World)    { *c.inits++ }
+func (c *countingSystem) Run(ctx *core.Context) { *c.runs++ }

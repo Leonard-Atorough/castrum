@@ -36,9 +36,7 @@ const (
 )
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
 func tankBindings() input.Bindings {
@@ -69,7 +67,7 @@ func tankBindings() input.Bindings {
 	}
 }
 
-func run() error {
+func run() {
 	g := castrum.New(
 		castrum.WithTitle("castrum - input"),
 		castrum.WithBindings(tankBindings()),
@@ -115,33 +113,30 @@ func run() error {
 	g.Schedule().Frame.Prepare.Add(zoomSystem(camera, panel))
 
 	panel.Status("controls", "WASD or arrows or stick to drive, mouse aims the turret, QE or wheel zooms")
-	g.Schedule().Frame.Present.Add(func(ctx *core.Context) error {
+	g.Schedule().Frame.Present.Add(core.Func(func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		cursor, wheel := current.Cursor(), current.Wheel()
 		panel.Status("cursor", fmt.Sprintf("mouse (%g, %g)   wheel delta (%g, %g)",
 			cursor.X, cursor.Y, wheel.X, wheel.Y))
-		return nil
-	})
+		return
+	}))
 
-	runner := ebitrun.New(ebitrun.WithDebugOverlay())
-
-	runner.Run(g)
-	return nil
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
-func cameraSystem(camera core.Entity, body core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func cameraSystem(camera core.Entity, body core.Entity) core.Func {
+	return func(ctx *core.Context) {
 		hull, _ := body.Component[core.Transform](ctx.World)
 
 		camera.Update(ctx.World, func(t *core.Transform) {
 			t.Position = hull.Position
 		})
-		return nil
+		return
 	}
 }
 
-func zoomSystem(camera core.Entity, panel *debug.Panel) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func zoomSystem(camera core.Entity, panel *debug.Panel) core.Func {
+	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 
@@ -150,7 +145,7 @@ func zoomSystem(camera core.Entity, panel *debug.Panel) core.SystemFunc {
 			scaleChange += actions.Axis("zoom") * zoomSpeed * ctx.DeltaTime.Seconds()
 		}
 		if scaleChange == 0 {
-			return nil
+			return
 		}
 		camera.Update(ctx.World, func(c *core.Transform) {
 			c.Scale.X = math.Max(zoomMin, math.Min(zoomMax, c.Scale.X+scaleChange))
@@ -161,16 +156,16 @@ func zoomSystem(camera core.Entity, panel *debug.Panel) core.SystemFunc {
 			transform, _ := camera.Component[core.Transform](ctx.World)
 			panel.Message(fmt.Sprintf("zoom %.2fx", transform.Scale.X))
 		}
-		return nil
+		return
 	}
 }
 
-func tankBodySystem(body core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func tankBodySystem(body core.Entity) core.Func {
+	return func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		if actions == nil {
 
-			return nil
+			return
 		}
 		body.Update(ctx.World, func(t *core.Transform) {
 
@@ -189,18 +184,18 @@ func tankBodySystem(body core.Entity) core.SystemFunc {
 				t.Rotation += turnSpeed * ctx.DeltaTime.Seconds()
 			}
 		})
-		return nil
+		return
 	}
 }
 
-func turretSystem(turret, body, camera core.Entity) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func turretSystem(turret, body, camera core.Entity) core.Func {
+	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		hull, _ := body.Component[core.Transform](ctx.World)
 		cam, _ := camera.Component[render.Camera](ctx.World)
 		world, framed := cam.ScreenToWorld(current.Cursor())
 		if !framed {
-			return nil
+			return
 		}
 		aim := world.Sub(hull.Position)
 
@@ -208,6 +203,6 @@ func turretSystem(turret, body, camera core.Entity) core.SystemFunc {
 			t.Position = hull.Position
 			t.Rotation = math.Atan2(aim.X, -aim.Y)
 		})
-		return nil
+		return
 	}
 }

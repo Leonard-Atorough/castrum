@@ -11,8 +11,11 @@ import (
 type ShapeKind uint8
 
 const (
+	// ShapeInvalid represents an unset shape.
 	ShapeInvalid ShapeKind = iota
+	// ShapeRectangle represents a rectangle.
 	ShapeRectangle
+	// ShapeCircle represents a circle.
 	ShapeCircle
 )
 
@@ -24,10 +27,12 @@ type shape struct {
 }
 
 // Collider defines an entity's collision shape and interaction
-// filter. An entity must also have a Transform to participate in
-// detection. Each fixed tick, the collision system applies the
-// transform's position and rotation, and records detected overlaps
-// in the entity's [Contacts].
+// filter. An entity must also have a [core.WorldTransform] to participate in
+// detection. Adding a [core.Transform] normally supplies one. Each fixed
+// tick, the collision system records detected overlaps in [Contacts].
+//
+// Use world transforms without scale, reflection, or shear for reliable
+// collision geometry. A circle's radius is not scaled by its transform.
 //
 // The zero value has no shape and is not valid for spawning. Use
 // [NewRectangleCollider] or [NewCircleCollider], then configure its
@@ -66,8 +71,8 @@ type Collider struct {
 // TrackChanges opts Collider into ECS change detection.
 func (c Collider) TrackChanges() {}
 
-// Shape reports the collider's shape, or [ShapeInvalid] for an
-// invalid collider.
+// Shape reports the collider's shape kind. The zero-value collider reports
+// [ShapeInvalid].
 func (c Collider) Shape() ShapeKind {
 	return c.shape.kind
 }

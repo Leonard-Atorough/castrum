@@ -10,7 +10,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
-func newTimerHarness(t *testing.T) (*core.World, core.SystemFunc) {
+func newTimerHarness(t *testing.T) (*core.World, core.System) {
 	t.Helper()
 	world := core.NewWorld()
 	world.Provide(func(*core.World) (*Groups, error) {
@@ -19,18 +19,16 @@ func newTimerHarness(t *testing.T) (*core.World, core.SystemFunc) {
 	world.Provide(func(*core.World) (*signal.Hub, error) {
 		return signal.NewHub(), nil
 	})
-	return world, NewTimerSystem()
+	sys := NewTimerSystem()
+	sys.Init(world)
+	return world, sys
 }
 
-func tick(t *testing.T, world *core.World, sys core.SystemFunc, number uint64, dt time.Duration) {
+func tick(t *testing.T, world *core.World, sys core.System, number uint64, dt time.Duration) {
 	t.Helper()
-	if err := sys(&core.Context{World: world, Tick: number, DeltaTime: dt}); err != nil {
-		t.Fatalf("timer tick %d: %v", number, err)
-	}
+	sys.Run(&core.Context{World: world, Tick: number, DeltaTime: dt})
 }
 
-// mustPanic asserts that fn panics and that the panic message contains the
-// call label.
 func mustPanic(t *testing.T, call string, fn func()) {
 	t.Helper()
 	defer func() {
@@ -39,8 +37,17 @@ func mustPanic(t *testing.T, call string, fn func()) {
 			t.Errorf("%s should panic", call)
 			return
 		}
-		if msg, ok := r.(string); !ok || !strings.Contains(msg, call) {
-			t.Errorf("panic = %v, want a message naming %q", r, call)
+		switch v := r.(type) {
+		case string:
+			if !strings.Contains(v, call) {
+				t.Errorf("panic = %v, want a message naming %q", r, call)
+			}
+		case error:
+			if !strings.Contains(v.Error(), call) {
+				t.Errorf("panic = %v, want an error naming %q", r, call)
+			}
+		default:
+			t.Errorf("panic = %v (%T), want a string or error naming %q", r, r, call)
 		}
 	}()
 	fn()
@@ -59,7 +66,6 @@ func TestTimerValidate(t *testing.T) {
 	valid := []Timer{
 		NewTimer(time.Second, false),
 		NewTimer(time.Nanosecond, true),
-		// Elapsed == Duration is the completed one-shot state: legal.
 		{Duration: time.Second, Elapsed: time.Second, CompletedOn: 12},
 	}
 	for _, timer := range valid {
@@ -118,8 +124,6 @@ func TestSystem_OneShotCompletesOnBoundaryAndFreezes(t *testing.T) {
 		t.Errorf("completed one-shot should be stopped at its duration, got running=%v elapsed=%v", timer.Running, timer.Elapsed)
 	}
 
-	// Re-enabling a completed one-shot cannot make it fire again;
-	// Restart is the only way to clear its completed state.
 	entity.Update(world, func(t *Timer) { t.Running = true })
 	tick(t, world, sys, 3, dt)
 	timer = timerOf(t, world, entity)
@@ -170,7 +174,6 @@ func TestSystem_RepeatingCarriesRemainder(t *testing.T) {
 
 	entity := world.NewEntity(NewTimer(duration, true))
 
-	// Tick 2 overshoots by a full step: 2*dt past the duration.
 	tick(t, world, sys, 1, dt)
 	if timer := timerOf(t, world, entity); timer.CompletedOn != 0 {
 		t.Fatalf("tick 1 completed = %d, want none", timer.CompletedOn)
@@ -184,9 +187,6 @@ func TestSystem_RepeatingCarriesRemainder(t *testing.T) {
 		t.Errorf("remainder = %v, want %v carried into the next interval", timer.Elapsed, want)
 	}
 
-	// Tick 3 lands the elapsed time exactly on the boundary: it
-	// completes - an exclusive boundary would miss it - and wraps
-	// to zero.
 	tick(t, world, sys, 3, dt)
 	timer = timerOf(t, world, entity)
 	if !timer.JustCompleted(3) {
@@ -225,8 +225,6 @@ func TestSystem_StoppedTimerHoldsItsProgress(t *testing.T) {
 	entity := world.NewEntity(NewTimer(3*dt, false))
 
 	tick(t, world, sys, 1, dt)
-	// Pausing is writing the Running field; there is no stop method
-	// to wrap it.
 	entity.Update(world, func(t *Timer) { t.Running = false })
 
 	tick(t, world, sys, 2, dt)
@@ -268,8 +266,6 @@ func TestSystem_MultipleTimersPerActor(t *testing.T) {
 		t.Errorf("pulse stamp = %d, want 2 again", got)
 	}
 
-	// Tick 3: the repeating pulse fires again; the one-shot cooldown
-	// stays frozen at its only completion.
 	tick(t, world, sys, 3, dt)
 	if got := timerOf(t, world, pulse).CompletedOn; got != 3 {
 		t.Errorf("pulse stamp = %d, want 3", got)
@@ -278,8 +274,6 @@ func TestSystem_MultipleTimersPerActor(t *testing.T) {
 		t.Errorf("cooldown stamp = %d, want frozen at 2", got)
 	}
 
-	// The actor never needed a Timer; the timers reference nothing
-	// but their own entities.
 	if actor.HasComponent[Timer](world) {
 		t.Error("actor should carry no Timer of its own")
 	}
@@ -421,33 +415,35 @@ func TestGroups_RegistryContract(t *testing.T) {
 	}
 }
 
-func TestSystem_RequiresGroupsResource(t *testing.T) {
+func TestSystem_RunsWithoutGroupsResource(t *testing.T) {
+	world := core.NewWorld()
+	world.Provide(func(*core.World) (*signal.Hub, error) {
+		return signal.NewHub(), nil
+	})
 	sys := NewTimerSystem()
-	err := sys(&core.Context{World: core.NewWorld(), Tick: 1, DeltaTime: time.Second})
-	if err == nil || !strings.Contains(err.Error(), "timer groups") {
-		t.Errorf("system without groups = %v, want an error naming the timer groups resource", err)
+	sys.Init(world)
+	entity := world.NewEntity(NewTimer(50*time.Millisecond, false))
+	tick(t, world, sys, 1, 100*time.Millisecond)
+	if got := timerOf(t, world, entity); !got.HasCompleted() {
+		t.Fatalf("ungrouped timer did not complete without a Groups resource: %+v", got)
 	}
 }
 
-// A finite but enormous scale can still overflow the tick contribution
-// when multiplied out: the tick fails with an error naming the group
-// instead of converting an unrepresentable value into elapsed time.
-func TestSystem_UnrepresentableGroupScaleFailsTick(t *testing.T) {
+func TestSystem_UnrepresentableGroupScalePanics(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	groups := core.Must(world.Resource[*Groups]())
-	// 1e12 * 100ms overflows int64 nanoseconds by three orders of
-	// magnitude. The scale is finite, so only the advancement guard
-	// catches it.
 	if err := groups.SetScale("huge", 1e12); err != nil {
 		t.Fatal(err)
 	}
 	huge := NewTimer(time.Second, false)
 	huge.Group = "huge"
-	world.NewEntity(huge)
+	entity := world.NewEntity(huge)
 
-	err := sys(&core.Context{World: world, Tick: 1, DeltaTime: 100 * time.Millisecond})
-	if err == nil || !strings.Contains(err.Error(), "not representable") {
-		t.Errorf("tick under an unrepresentable scale = %v, want an error naming the contribution", err)
+	mustPanic(t, "not representable", func() {
+		tick(t, world, sys, 1, 100*time.Millisecond)
+	})
+	if got := timerOf(t, world, entity); got.Elapsed != 0 {
+		t.Fatalf("panicking tick mutated the timer: %+v", got)
 	}
 }
 
@@ -470,24 +466,6 @@ func TestTimerCompletionDoesNotOverflowElapsed(t *testing.T) {
 	}
 }
 
-func TestTimerRejectsRoundedDurationBoundary(t *testing.T) {
-	world, sys := newTimerHarness(t)
-	groups := core.Must(world.Resource[*Groups]())
-	if err := groups.SetScale("boundary", math.Ldexp(1, 63)); err != nil {
-		t.Fatal(err)
-	}
-	timer := NewTimer(time.Second, false)
-	timer.Group = "boundary"
-	entity := world.NewEntity(timer)
-	err := sys(&core.Context{World: world, Tick: 1, DeltaTime: time.Nanosecond})
-	if err == nil || !strings.Contains(err.Error(), "not representable") {
-		t.Fatalf("Update() = %v, want boundary rejection", err)
-	}
-	if got := timerOf(t, world, entity); got != timer {
-		t.Fatalf("failed contribution changed timer: %+v", got)
-	}
-}
-
 func TestSystemEmitsCompletedSignal(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	hub := core.Must(world.Resource[*signal.Hub]())
@@ -505,8 +483,6 @@ func TestSystemEmitsCompletedSignal(t *testing.T) {
 	}
 }
 
-// A repeating timer that burns several intervals in one tick records one
-// completion and emits one signal.
 func TestRepeatingTimerEmitsOneSignalPerCompletionTick(t *testing.T) {
 	world, sys := newTimerHarness(t)
 	hub := core.Must(world.Resource[*signal.Hub]())

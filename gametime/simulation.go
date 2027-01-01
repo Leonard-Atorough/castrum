@@ -35,12 +35,12 @@ func (s *Simulation) Elapsed() time.Duration {
 	return time.Duration(s.Tick) * s.Delta
 }
 
-// Pause stops fixed updates on the next advance.
+// Pause stops fixed updates while leaving frame updates running.
 func (s *Simulation) Pause() {
 	s.Paused = true
 }
 
-// Resume allows fixed updates to continue on the next advance.
+// Resume allows fixed updates to continue.
 func (s *Simulation) Resume() {
 	s.Paused = false
 }

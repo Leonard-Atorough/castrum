@@ -19,6 +19,21 @@ func testContext(t *testing.T) *core.Context {
 	return &core.Context{World: world}
 }
 
+// runSystem runs sys and returns a panicked error value, if any.
+func runSystem(sys core.Func, ctx *core.Context) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if e, ok := r.(error); ok {
+				err = e
+				return
+			}
+			panic(r)
+		}
+	}()
+	sys(ctx)
+	return nil
+}
+
 func TestMissingHubPreservesPendingState(t *testing.T) {
 	ctx := &core.Context{World: core.NewWorld()}
 	m := New[int]()
@@ -26,8 +41,8 @@ func TestMissingHubPreservesPendingState(t *testing.T) {
 		t.Fatal(err)
 	}
 	system := NewSystem(m)
-	if err := system(ctx); !errors.Is(err, core.ErrResourceNotRegistered) {
-		t.Fatalf("missing hub error = %v", err)
+	if err := runSystem(system, ctx); err == nil || !strings.Contains(err.Error(), "*signal.Hub is absent") {
+		t.Fatalf("missing hub panic = %v", err)
 	}
 	if pending, ok := m.Pending(); m.initialized || !m.Is(0) || !ok || pending != 1 {
 		t.Fatal("hub resolution failure changed initialization or pending intent")
@@ -36,9 +51,7 @@ func TestMissingHubPreservesPendingState(t *testing.T) {
 		return signal.NewHub(), nil
 	})
 	for range 2 {
-		if err := system(ctx); err != nil {
-			t.Fatal(err)
-		}
+		system(ctx)
 	}
 	if !m.Is(1) {
 		t.Fatal("pending transition did not survive hub resolution failure")
@@ -85,22 +98,18 @@ func TestRequests(t *testing.T) {
 func TestRestartReentersCurrentState(t *testing.T) {
 	m := New[int]().WithInitial(1)
 	var hooks []string
-	m.OnExit(1, func(*core.Context) error {
+	m.OnExit(1, func(*core.Context) {
 		hooks = append(hooks, "exit")
-		return nil
 	})
-	m.OnEnter(1, func(*core.Context) error {
+	m.OnEnter(1, func(*core.Context) {
 		hooks = append(hooks, "enter")
-		return nil
 	})
 
 	ctx := testContext(t)
 	hub := core.Must(ctx.World.Resource[*signal.Hub]())
 	changed := hub.NewReader[Changed[int]]()
 	system := NewSystem(m)
-	if err := system(ctx); err != nil {
-		t.Fatal(err)
-	}
+	system(ctx)
 	if !slices.Equal(hooks, []string{"enter"}) {
 		t.Fatalf("initial hooks = %v, want [enter]", hooks)
 	}
@@ -131,9 +140,7 @@ func TestRestartReentersCurrentState(t *testing.T) {
 		t.Fatalf("Restart ran hooks before processing: %v", hooks)
 	}
 
-	if err := system(ctx); err != nil {
-		t.Fatal(err)
-	}
+	system(ctx)
 	if !slices.Equal(hooks, []string{"enter", "exit", "enter"}) {
 		t.Fatalf("restart hooks = %v, want [enter exit enter]", hooks)
 	}
@@ -159,15 +166,13 @@ func TestRestartReentersCurrentState(t *testing.T) {
 func TestWithInitialCopiesConfiguration(t *testing.T) {
 	original := New[int]()
 	calls := 0
-	original.OnEnter(1, func(*core.Context) error { calls++; return nil })
-	if err := NewSystem(original)(testContext(t)); err != nil {
-		t.Fatal(err)
-	}
+	original.OnEnter(1, func(*core.Context) { calls++ })
+	NewSystem(original)(testContext(t))
 	if err := original.Request(2); err != nil {
 		t.Fatal(err)
 	}
 	configured := original.WithInitial(1)
-	configured.OnEnter(1, func(*core.Context) error { calls++; return nil })
+	configured.OnEnter(1, func(*core.Context) { calls++ })
 	if configured == original || configured.initialized || configured.hasPending || !configured.Is(1) {
 		t.Fatal("WithInitial did not return a fresh machine")
 	}
@@ -175,9 +180,7 @@ func TestWithInitialCopiesConfiguration(t *testing.T) {
 		len(original.entryHooks[1]) != 1 {
 		t.Fatal("WithInitial modified the original machine or its hooks")
 	}
-	if err := NewSystem(configured)(testContext(t)); err != nil {
-		t.Fatal(err)
-	}
+	NewSystem(configured)(testContext(t))
 	if calls != 2 {
 		t.Fatalf("copied hook calls = %d, want 2", calls)
 	}
@@ -191,8 +194,8 @@ func TestHookOrderAndContext(t *testing.T) {
 	changed := hub.NewReader[Changed[string]]()
 	observer := hub.NewReader[Changed[string]]()
 	var got []string
-	hook := func(label, current string) core.SystemFunc {
-		return func(actual *core.Context) error {
+	hook := func(label, current string) core.Func {
+		return func(actual *core.Context) {
 			if actual != ctx || !m.Is(current) {
 				t.Fatalf("%s: wrong context or current state %q", label, m.Current())
 			}
@@ -212,7 +215,6 @@ func TestHookOrderAndContext(t *testing.T) {
 				}
 			}
 			got = append(got, label)
-			return nil
 		}
 	}
 	m.OnEnter("boot", hook("boot:enter:1", "boot"))
@@ -225,16 +227,12 @@ func TestHookOrderAndContext(t *testing.T) {
 	if err := m.Request("play"); err != nil {
 		t.Fatal(err)
 	}
-	if err := system(ctx); err != nil {
-		t.Fatal(err)
-	}
+	system(ctx)
 	if !m.Is("boot") {
 		t.Fatal("first update processed a transition before initial entry")
 	}
 	for range 3 {
-		if err := system(ctx); err != nil {
-			t.Fatal(err)
-		}
+		system(ctx)
 	}
 	want := []string{"boot:enter:1", "boot:enter:2", "boot:exit:1", "boot:exit:2", "play:enter:1", "play:enter:2"}
 	if !slices.Equal(got, want) {
@@ -261,7 +259,11 @@ func TestHookRequestsAreDeferred(t *testing.T) {
 	for _, action := range []string{"initial enter", "exit", "enter"} {
 		t.Run(action, func(t *testing.T) {
 			m := New[int]()
-			request := func(*core.Context) error { return m.Request(2) }
+			request := func(*core.Context) {
+				if err := m.Request(2); err != nil {
+					panic(err)
+				}
+			}
 			switch action {
 			case "initial enter":
 				m.OnEnter(0, request)
@@ -272,17 +274,13 @@ func TestHookRequestsAreDeferred(t *testing.T) {
 			}
 			system := NewSystem(m)
 			ctx := testContext(t)
-			if err := system(ctx); err != nil {
-				t.Fatal(err)
-			}
+			system(ctx)
 			want := 0
 			if action != "initial enter" {
 				if err := m.Request(1); err != nil {
 					t.Fatal(err)
 				}
-				if err := system(ctx); err != nil {
-					t.Fatal(err)
-				}
+				system(ctx)
 				want = 1
 			}
 			if m.Current() != want {
@@ -291,9 +289,7 @@ func TestHookRequestsAreDeferred(t *testing.T) {
 			if next, ok := m.Pending(); !ok || next != 2 {
 				t.Fatalf("pending = %d, %v, want 2, true", next, ok)
 			}
-			if err := system(ctx); err != nil {
-				t.Fatal(err)
-			}
+			system(ctx)
 			if !m.Is(2) {
 				t.Fatalf("state = %d, want 2", m.Current())
 			}
@@ -307,13 +303,12 @@ func TestHookErrors(t *testing.T) {
 			m := New[string]().WithInitial("boot")
 			boom := errors.New("hook failed")
 			calls := 0
-			fail := func(*core.Context) error {
+			fail := func(*core.Context) {
 				calls++
-				return boom
+				panic(boom)
 			}
-			unreachable := func(*core.Context) error {
+			unreachable := func(*core.Context) {
 				t.Fatal("hook after failing hook ran")
-				return nil
 			}
 			switch action {
 			case "initial enter":
@@ -331,7 +326,7 @@ func TestHookErrors(t *testing.T) {
 			hub := core.Must(ctx.World.Resource[*signal.Hub]())
 			initialized := hub.NewReader[Initialized[string]]()
 			changed := hub.NewReader[Changed[string]]()
-			err := system(ctx)
+			err := runSystem(system, ctx)
 			want := "boot"
 			if action != "initial enter" {
 				if err != nil {
@@ -340,7 +335,7 @@ func TestHookErrors(t *testing.T) {
 				if err := m.Request("play"); err != nil {
 					t.Fatal(err)
 				}
-				err = system(ctx)
+				err = runSystem(system, ctx)
 				if action == "enter" {
 					want = "play"
 				}
@@ -354,9 +349,7 @@ func TestHookErrors(t *testing.T) {
 			if _, ok := m.Pending(); ok {
 				t.Fatal("failed transition was not consumed")
 			}
-			if err := system(ctx); err != nil {
-				t.Fatalf("next update replayed a failed hook: %v", err)
-			}
+			system(ctx)
 			if calls != 1 {
 				t.Fatalf("failing hook calls = %d, want 1", calls)
 			}
@@ -374,13 +367,11 @@ func TestHookErrors(t *testing.T) {
 func TestZeroValueMachine(t *testing.T) {
 	var m Machine[int]
 	var got []string
-	m.OnEnter(0, func(*core.Context) error {
+	m.OnEnter(0, func(*core.Context) {
 		got = append(got, "enter")
-		return nil
 	})
-	m.OnExit(0, func(*core.Context) error {
+	m.OnExit(0, func(*core.Context) {
 		got = append(got, "exit")
-		return nil
 	})
 	system := NewSystem(&m)
 	ctx := testContext(t)
@@ -388,49 +379,52 @@ func TestZeroValueMachine(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := system(ctx); err != nil {
-			t.Fatal(err)
-		}
+		system(ctx)
 	}
 	if !m.Is(1) || !slices.Equal(got, []string{"enter", "exit"}) {
 		t.Fatalf("zero value state = %d, hooks = %v", m.Current(), got)
 	}
 }
 
-func TestNilMachineReturnsError(t *testing.T) {
-	if err := NewSystem[int](nil)(&core.Context{}); err == nil {
-		t.Fatal("nil machine did not return an error")
-	}
+func TestNilMachinePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("nil machine did not panic")
+		}
+	}()
+	NewSystem[int](nil)
 }
 
-func TestNilHookReturnsError(t *testing.T) {
+func TestNilHookPanics(t *testing.T) {
 	m := New[int]()
 	m.OnEnter(0, nil)
-	if err := NewSystem(m)(testContext(t)); err == nil {
-		t.Fatal("nil hook did not return an error")
-	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("nil hook did not panic")
+		}
+	}()
+	NewSystem(m)(testContext(t))
 }
 
 func TestExitHookCanRequestTheDestination(t *testing.T) {
 	m := New[int]()
 	enters := 0
-	m.OnExit(0, func(*core.Context) error { return m.Request(1) })
-	m.OnEnter(1, func(*core.Context) error {
+	m.OnExit(0, func(*core.Context) {
+		if err := m.Request(1); err != nil {
+			panic(err)
+		}
+	})
+	m.OnEnter(1, func(*core.Context) {
 		enters++
-		return nil
 	})
 	system := NewSystem(m)
 	ctx := testContext(t)
-	if err := system(ctx); err != nil {
-		t.Fatal(err)
-	}
+	system(ctx)
 	if err := m.Request(1); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := system(ctx); err != nil {
-			t.Fatal(err)
-		}
+		system(ctx)
 	}
 	if _, ok := m.Pending(); ok || !m.Is(1) || enters != 1 {
 		t.Fatalf("state = %d, pending = %v, enter calls = %d, want 1, false, 1", m.Current(), ok, enters)
@@ -442,11 +436,11 @@ func TestHookRequestSurvivesHookError(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			m := New[int]()
 			boom := errors.New("hook failed after request")
-			requestAndFail := func(*core.Context) error {
+			requestAndFail := func(*core.Context) {
 				if err := m.Request(2); err != nil {
-					return err
+					panic(err)
 				}
-				return boom
+				panic(boom)
 			}
 			switch action {
 			case "initial enter":
@@ -458,7 +452,7 @@ func TestHookRequestSurvivesHookError(t *testing.T) {
 			}
 			system := NewSystem(m)
 			ctx := testContext(t)
-			err := system(ctx)
+			err := runSystem(system, ctx)
 			if action != "initial enter" {
 				if err != nil {
 					t.Fatal(err)
@@ -466,7 +460,7 @@ func TestHookRequestSurvivesHookError(t *testing.T) {
 				if err := m.Request(1); err != nil {
 					t.Fatal(err)
 				}
-				err = system(ctx)
+				err = runSystem(system, ctx)
 			}
 			if !errors.Is(err, boom) {
 				t.Fatalf("error = %v, want hook error", err)
@@ -478,9 +472,7 @@ func TestHookRequestSurvivesHookError(t *testing.T) {
 				// Avoid replaying this deliberately failing exit hook.
 				m.exitHooks[0] = nil
 			}
-			if err := system(ctx); err != nil {
-				t.Fatal(err)
-			}
+			system(ctx)
 			if !m.Is(2) {
 				t.Fatalf("state = %d, want queued state 2", m.Current())
 			}
@@ -495,9 +487,7 @@ func TestSystemFollowsReplacedHub(t *testing.T) {
 	oldChanged := oldHub.NewReader[Changed[string]]()
 
 	system := NewSystem(m)
-	if err := system(ctx); err != nil {
-		t.Fatal(err)
-	}
+	system(ctx)
 
 	newHub := signal.NewHub()
 	if err := ctx.World.ReplaceResource(newHub); err != nil {
@@ -508,9 +498,7 @@ func TestSystemFollowsReplacedHub(t *testing.T) {
 	if err := m.Request("play"); err != nil {
 		t.Fatal(err)
 	}
-	if err := system(ctx); err != nil {
-		t.Fatal(err)
-	}
+	system(ctx)
 	if !m.Is("play") {
 		t.Fatal("transition did not apply")
 	}

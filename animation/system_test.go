@@ -132,7 +132,7 @@ func TestAnimateScenarios(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := runScenario(t, Animate, testSets(t), tt.anim(t), dt, tt.ticks, tt.mutate)
+			got := runScenario(t, &animationSystem{}, testSets(t), tt.anim(t), dt, tt.ticks, tt.mutate)
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("trace mismatch\n got: %+v\nwant: %+v", got, tt.want)
 			}

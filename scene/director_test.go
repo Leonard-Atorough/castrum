@@ -167,7 +167,7 @@ func TestQueuedTreeIsSnapshotted(t *testing.T) {
 }
 
 func TestDirectorAccessors(t *testing.T) {
-	d, sys, ctx := newTestSystem(t)
+	d, ctx := newTestSystem(t)
 
 	if d.Live(1) {
 		t.Error("unknown id reads live")
@@ -183,7 +183,7 @@ func TestDirectorAccessors(t *testing.T) {
 	if d.Live(id) {
 		t.Error("pending instance reads live")
 	}
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if !d.Live(id) {
 		t.Fatal("live instance not reported live")
 	}
@@ -200,14 +200,14 @@ func TestDirectorAccessors(t *testing.T) {
 	}
 
 	second, _ := d.Load(lifeScene(), lifeProps{"b"})
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if roots := d.Roots(); len(roots) != 2 || roots[0] != id || roots[1] != second {
 		t.Fatalf("Roots = %v, want [%d %d]", roots, id, second)
 	}
 	if err := d.Remove(second); err != nil {
 		t.Fatal(err)
 	}
-	flush(t, sys, ctx)
+	flush(t, d, ctx)
 	if roots := d.Roots(); len(roots) != 1 || roots[0] != id {
 		t.Fatalf("Roots after remove = %v, want [%d]", roots, id)
 	}

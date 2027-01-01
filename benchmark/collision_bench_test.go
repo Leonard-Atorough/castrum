@@ -115,15 +115,14 @@ func BenchmarkCollisionDetectMoving(b *testing.B) {
 
 func collisionTicks(b *testing.B, world *core.World, moving []core.Entity, detectorOnly bool) {
 	b.Helper()
-	system := collision.NewSystem()
+	system := collision.NewCollisionSystem()
+	system.Init(world)
 	ctx := drawCtx(world)
 	// Settle attachment, the index, and both contact history buffers.
 	for range 3 {
 		world.AdvanceTick()
 		ctx.Tick++
-		if err := system(ctx); err != nil {
-			b.Fatal(err)
-		}
+		system.Run(ctx)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -139,9 +138,7 @@ func collisionTicks(b *testing.B, world *core.World, moving []core.Entity, detec
 			b.StartTimer()
 		}
 		ctx.Tick++
-		if err := system(ctx); err != nil {
-			b.Fatal(err)
-		}
+		system.Run(ctx)
 		if detectorOnly {
 			b.StopTimer()
 		}

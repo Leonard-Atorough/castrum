@@ -16,7 +16,7 @@ func BenchmarkAdvanceEmptySystems(b *testing.B) {
 	for _, n := range []int{1, 10, 50} {
 		b.Run(intName(n), func(b *testing.B) {
 			g := castrum.New()
-			empty := func(*core.Context) error { return nil }
+			empty := core.Func(func(*core.Context) {})
 			for range n {
 				g.Schedule().Tick.Update.Add(empty)
 			}
@@ -46,7 +46,7 @@ func BenchmarkAdvanceSimpleSystem(b *testing.B) {
 				world.NewEntity(core.Transform{Position: geom.Vector2{X: 1, Y: 1}})
 			}
 			var moveQuery *core.Query1[core.Transform]
-			move := func(ctx *core.Context) error {
+			move := core.Func(func(ctx *core.Context) {
 				if moveQuery == nil {
 					moveQuery = core.NewQuery1[core.Transform](ctx.World)
 				}
@@ -54,8 +54,7 @@ func BenchmarkAdvanceSimpleSystem(b *testing.B) {
 				for _, row := range moveQuery.Execute() {
 					row.A.Position.X += 10 * dt
 				}
-				return nil
-			}
+			})
 			g.Schedule().Tick.Update.Add(move)
 			if err := g.Startup(); err != nil {
 				b.Fatal(err)

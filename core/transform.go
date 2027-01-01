@@ -86,28 +86,29 @@ type PrevTransform geom.Transformation2D
 
 const (
 	// PrevTransformSystemName is the name under which castrum.New registers
-	// [UpdatePrevTransformSystem] in Tick.Prepare.
+	// [NewPrevTransformSystem] in Tick.Prepare.
 	PrevTransformSystemName = "engine.prev-transform"
 )
 
-// UpdatePrevTransformSystem returns a system that copies each entity's current
-// local [Transform.Matrix] into its [PrevTransform], when both components are
-// present. The system binds to the world of its first call.
-//
-// Run it at the start of a fixed tick, before systems that change transforms,
-// so the snapshot represents the tick's starting state. castrum.New registers
-// it in Tick.Prepare under [PrevTransformSystemName].
-func UpdatePrevTransformSystem() SystemFunc {
-	var update *Query2[Transform, PrevTransform]
-	return func(ctx *Context) error {
-		if update == nil {
-			update = NewQuery2[Transform, PrevTransform](ctx.World)
-		}
+type prevTransformSystem struct {
+	update *Query2[Transform, PrevTransform]
+}
 
-		for _, row := range update.Execute() {
-			*row.B = row.A.localSnapshot()
-		}
-		return nil
+// NewPrevTransformSystem returns a system that copies each entity's current
+// local [Transform.Matrix] into its [PrevTransform] when both are present.
+// The game registers it in Tick.Prepare under [PrevTransformSystemName], before
+// fixed-tick movement, to capture the starting pose for rendering.
+func NewPrevTransformSystem() System {
+	return &prevTransformSystem{}
+}
+
+func (s *prevTransformSystem) Init(w *World) {
+	s.update = NewQuery2[Transform, PrevTransform](w)
+}
+
+func (s *prevTransformSystem) Run(ctx *Context) {
+	for _, row := range s.update.Execute() {
+		*row.B = row.A.localSnapshot()
 	}
 }
 

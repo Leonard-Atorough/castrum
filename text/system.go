@@ -1,7 +1,6 @@
 package text
 
 import (
-	"errors"
 	"log/slog"
 
 	"github.com/Leonard-Atorough/castrum/asset"
@@ -9,79 +8,79 @@ import (
 	"github.com/Leonard-Atorough/castrum/errs"
 )
 
-const LayoutSystemName = "engine.text-layout"
+// LayoutSystemRef names the text layout system in Frame.Present.
+const LayoutSystemRef = "engine.text-layout"
 
-// LayoutSystem maintains [ComputedText] for entities with [Text] and
-// removes it when Text is removed. It requires an *[asset.Loader] resource.
-// Valid text with no content has empty bounds and no lines.
-// The engine registers it in Frame.Present under "engine.text-layout".
-// Order presentation systems that change text before it for same-frame layout.
+type layoutSystem struct {
+	query      *core.Query2[Text, ComputedText]
+	orphan     *core.Query1[ComputedText]
+	uncomputed *core.Query1[Text]
+}
+
+// NewLayoutSystem returns a system that maintains [ComputedText] for entities
+// with [Text] and removes it when Text is removed. Valid text with empty
+// content has empty bounds and no lines.
 //
-// If loading a font fails, the system logs a warning, leaves the entity
-// without usable layout, and retries on the next pass. Invalid text instead
-// contributes to the returned error; other entities are still processed.
-func LayoutSystem(ctx *core.Context) error {
+// The game registers the system in Frame.Present under [LayoutSystemRef].
+// Order presentation systems that edit text before it and systems that consume
+// the layout after it. Additions and removals take effect when the system's
+// commands are flushed.
+//
+// The world must have an *[asset.Loader] resource; Run panics if it is absent.
+// Invalid text and font-loading failures are logged, leaving no usable layout
+// for the affected entity. Other entities are processed and failed layouts
+// are retried on the next pass.
+func NewLayoutSystem() core.System {
+	return &layoutSystem{}
+}
+
+func (s *layoutSystem) Init(w *core.World) {
+	s.query = core.NewQuery2[Text, ComputedText](w)
+	s.orphan = core.NewQuery1[ComputedText](w).Exclude[Text]()
+	s.uncomputed = core.NewQuery1[Text](w).Exclude[ComputedText]()
+}
+
+func (s *layoutSystem) Run(ctx *core.Context) {
 	world := ctx.World
-	loader, ok := world.Resource[*asset.Loader]()
-	if !ok {
-		return errs.Newf("text", "LayoutSystem", "layout: resolve asset loader resource")
-	}
+	loader := core.Must(world.Resource[*asset.Loader]())
 	epoch := loader.Epoch()
 
-	type update struct {
-		entity   core.Entity
-		computed ComputedText
-	}
-	var updates []update
-	var errList []error
-	for entity, row := range core.NewQuery2[Text, ComputedText](world).Execute() {
+	for entity, row := range s.query.Execute() {
 		computed, changed, err := reconcileText(entity, *row.A, row.B, loader, epoch)
-		if err != nil {
+		switch {
+		case err != nil:
 			*row.B = ComputedText{}
-			errList = append(errList, err)
-		} else if changed {
+			slog.Warn("text: invalid text; cleared computed layout", "entity", entity.ID(), "error", err)
+		case changed:
 			*row.B = computed
 		}
 	}
-	for entity, row := range core.NewQuery1[Text](world).Exclude[ComputedText]().Execute() {
+	for entity, row := range s.uncomputed.Execute() {
 		computed, _, err := reconcileText(entity, *row.A, nil, loader, epoch)
 		if err != nil {
-			errList = append(errList, err)
-		} else if computed.valid {
-			updates = append(updates, update{entity: entity, computed: computed})
+			slog.Warn("text: invalid text; layout skipped", "entity", entity.ID(), "error", err)
+			continue
 		}
+		if !computed.valid {
+			continue
+		}
+		if loader.Epoch() != epoch && computed.inputs.Font != "" {
+			continue
+		}
+		ctx.Commands.Add(entity, computed)
+	}
+	for entity := range s.orphan.Execute() {
+		ctx.Commands.Remove[ComputedText](entity)
 	}
 
-	var orphans []core.Entity
-	for entity := range core.NewQuery1[ComputedText](world).Exclude[Text]().Execute() {
-		orphans = append(orphans, entity)
-	}
-
-	invalidated := loader.Epoch() != epoch
-	if invalidated {
+	if loader.Epoch() != epoch {
 		slog.Warn("text: font loader invalidated during layout; retrying next pass")
-		for _, row := range core.NewQuery2[Text, ComputedText](world).Execute() {
+		for _, row := range s.query.Execute() {
 			if row.A.Content != "" {
 				*row.B = ComputedText{}
 			}
 		}
 	}
-	for _, item := range updates {
-		if invalidated && item.computed.inputs.Font != "" {
-			continue
-		}
-		if err := core.ValidateComponent(item.computed); err != nil {
-			errList = append(errList, errs.Wrapf("text", "LayoutSystem", err, "layout: entity %d: store computed text", item.entity.ID()))
-			continue
-		}
-		item.entity.AddComponent(world, item.computed)
-	}
-	for _, entity := range orphans {
-		if entity.HasComponent[ComputedText](world) {
-			entity.RemoveComponent[ComputedText](world)
-		}
-	}
-	return errors.Join(errList...)
 }
 
 func reconcileText(entity core.Entity, src Text, previous *ComputedText, loader *asset.Loader, epoch uint64) (ComputedText, bool, error) {

@@ -160,9 +160,9 @@ func BenchmarkCollectMixed(b *testing.B) {
 		}
 	}
 	ctx := drawCtx(world)
-	if err := text.LayoutSystem(ctx); err != nil {
-		b.Fatal(err)
-	}
+	layout := text.NewLayoutSystem()
+	layout.Init(world)
+	layout.Run(ctx)
 	frame, _, err := collector.Collect(ctx, 0.5)
 	if err != nil {
 		b.Fatal(err)
@@ -195,9 +195,9 @@ func BenchmarkCollectInterpolation(b *testing.B) {
 				row.A.Scale = geom.Vector2{X: 1.5, Y: 1.5}
 				e.SetComponent(world, *row.A)
 			}
-			if err := core.NewTransformPropagationSystem()(ctx); err != nil {
-				b.Fatal(err)
-			}
+			propagation := core.NewTransformPropagationSystem()
+			propagation.Init(world)
+			propagation.Run(ctx)
 			if _, _, err := collector.Collect(ctx, 0.5); err != nil {
 				b.Fatal(err)
 			}

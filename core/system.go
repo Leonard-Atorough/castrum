@@ -18,7 +18,23 @@ type Context struct {
 	DeltaTime time.Duration
 }
 
-// SystemFunc runs game logic during a schedule phase.
+// System runs game logic against one world. The scheduler calls Init once per
+// registration, immediately before its first enabled Run. When running a
+// system directly, call Init before Run.
 //
-// A non-nil error stops the schedule and is returned by the game.
-type SystemFunc func(ctx *Context) error
+// Panics from either method propagate to the caller.
+type System interface {
+	// Init prepares the system for w.
+	Init(w *World)
+	// Run executes the system for the current phase.
+	Run(ctx *Context)
+}
+
+// Func adapts a function to [System]. The function may capture state.
+type Func func(ctx *Context)
+
+// Init implements [System]; it does nothing.
+func (f Func) Init(w *World) {}
+
+// Run implements [System] by calling f.
+func (f Func) Run(ctx *Context) { f(ctx) }

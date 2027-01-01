@@ -88,12 +88,10 @@ var (
 )
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
+func run() {
 	bindings := input.Bindings{
 		"up":    {input.KeyInput{Key: input.KeyW}.Binding(), input.KeyInput{Key: input.KeyArrowUp}.Binding()},
 		"down":  {input.KeyInput{Key: input.KeyS}.Binding(), input.KeyInput{Key: input.KeyArrowDown}.Binding()},
@@ -108,7 +106,7 @@ func run() error {
 
 	hazardMask, err := collision.Layers(hazardLayer)
 	if err != nil {
-		return err
+		panic(err)
 	}
 
 	camera := g.MainCamera()
@@ -119,7 +117,7 @@ func run() error {
 	// Collider constructors default to layer 0 and listen to every layer.
 	playerCollider, err := collision.NewCircleCollider(geom.Circle{Radius: playerRadius})
 	if err != nil {
-		return err
+		panic(err)
 	}
 	stats := newPlayerStats(maxHealth, moveSpeed)
 	player := g.World().NewEntity(
@@ -138,7 +136,7 @@ func run() error {
 		{position: geom.Vector2{X: screenW, Y: screenH / 2}, min: geom.Vector2{X: -wallThickness, Y: -screenH / 2}, max: geom.Vector2{X: 0, Y: screenH / 2}},
 	} {
 		if _, err := spawnRect(g.World(), wall.position, wall.min, wall.max, wallColor, playerLayer); err != nil {
-			return err
+			panic(err)
 		}
 	}
 
@@ -153,7 +151,7 @@ func run() error {
 			hazardLayer,
 			rotation(randomSpin()),
 		); err != nil {
-			return err
+			panic(err)
 		}
 	}
 
@@ -161,15 +159,15 @@ func run() error {
 	for range pickupCount {
 		collider, err := collision.NewCircleCollider(geom.Circle{Radius: pickupRadius})
 		if err != nil {
-			return err
+			panic(err)
 		}
 		collider.Layers, err = collision.Layers(pickupLayer)
 		if err != nil {
-			return err
+			panic(err)
 		}
 		collider.Mask, err = collision.Layers(playerLayer)
 		if err != nil {
-			return err
+			panic(err)
 		}
 		collider.Trigger = true
 		g.World().NewEntity(
@@ -186,7 +184,7 @@ func run() error {
 	panel.Message("WASD or arrows to move; the bars hit, the pickups heal")
 
 	tick := g.Schedule().Tick
-	tick.Update.Add(func(ctx *core.Context) error {
+	tick.Update.Add(core.Func(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		stats, _ := player.Component[playerStats](ctx.World)
 		step := float64(stats.currentSpeed) * ctx.DeltaTime.Seconds()
@@ -197,11 +195,10 @@ func run() error {
 		player.Update(ctx.World, func(t *core.Transform) {
 			t.Position = t.Position.Add(delta.Mul(step))
 		})
-		return nil
-	})
+	}))
 
 	// Contacts reflect this tick's movement and collision pass.
-	tick.Complete.Add(func(ctx *core.Context) error {
+	tick.Complete.Add(core.Func(func(ctx *core.Context) {
 		tint := playerColor
 		if contacts, ok := player.Component[collision.Contacts](ctx.World); ok && len(contacts.Current) > 0 {
 			tint = pickupColor
@@ -214,14 +211,13 @@ func run() error {
 		}
 		player.SetComponent(ctx.World, primitive.Ellipse{Radii: geom.Vector2{X: playerRadius, Y: playerRadius},
 			Style: sprite.Style{Color: tint}})
-		return nil
-	})
+	}))
 
 	// Apply damage on hazard contact entry, not every overlapping tick.
 	tick.Complete.Add(hazardSystem(player, hazardMask))
 
 	var spin *core.Query2[core.Transform, rotation]
-	tick.Update.Add(func(ctx *core.Context) error {
+	tick.Update.Add(core.Func(func(ctx *core.Context) {
 		if spin == nil {
 			spin = core.NewQuery2[core.Transform, rotation](ctx.World)
 		}
@@ -229,24 +225,20 @@ func run() error {
 			comps.A.Rotation += float64(*comps.B)
 			comps.MarkChanged()
 		}
-		return nil
-	})
+	}))
 
 	// A new trigger contact collects and respawns a pickup.
 	tick.Complete.Add(pickupSystem(g.World(), player))
 
-	runner := ebitrun.New(ebitrun.WithDebugOverlay())
-
-	runner.Run(g)
-	return nil
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
-func hazardSystem(player core.Entity, hazardMask uint32) core.SystemFunc {
-	return func(ctx *core.Context) error {
+func hazardSystem(player core.Entity, hazardMask uint32) core.Func {
+	return func(ctx *core.Context) {
 		panel := core.Must(ctx.World.Resource[*debug.Panel]())
 		contacts, ok := player.Component[collision.Contacts](ctx.World)
 		if !ok {
-			return nil
+			return
 		}
 		hits := 0
 		for _, hit := range entered(contacts) {
@@ -259,7 +251,7 @@ func hazardSystem(player core.Entity, hazardMask uint32) core.SystemFunc {
 			}
 		}
 		if hits == 0 {
-			return nil
+			return
 		}
 		player.Update(ctx.World, func(s *playerStats) {
 			s.currentHealth = max(s.currentHealth-hits*hitHealthLoss, 0)
@@ -267,13 +259,12 @@ func hazardSystem(player core.Entity, hazardMask uint32) core.SystemFunc {
 			panel.Message(fmt.Sprintf("hazard hit: health %d/%d, speed %d",
 				s.currentHealth, s.maxHealth, s.currentSpeed))
 		})
-		return nil
 	}
 }
 
-func pickupSystem(w *core.World, player core.Entity) core.SystemFunc {
+func pickupSystem(w *core.World, player core.Entity) core.Func {
 	pickups := core.NewQuery2[core.Transform, pickupTag](w)
-	return func(ctx *core.Context) error {
+	return func(ctx *core.Context) {
 		panel := core.Must(ctx.World.Resource[*debug.Panel]())
 		score := core.Must(ctx.World.Resource[*gameScore]())
 		for ent := range pickups.Execute() {
@@ -294,7 +285,6 @@ func pickupSystem(w *core.World, player core.Entity) core.SystemFunc {
 				})
 			}
 		}
-		return nil
 	}
 }
 

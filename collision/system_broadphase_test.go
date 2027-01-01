@@ -33,9 +33,7 @@ func TestSystem_SettledContactsStay(t *testing.T) {
 	h := newCollisionHarness(t)
 	player, _ := playerAndWall(t, h.world)
 	for range 4 {
-		if err := h.step(nil); err != nil {
-			t.Fatal(err)
-		}
+		h.step(nil)
 	}
 	c := contactsOf(t, h.world, player)
 	if len(c.Current) != 1 || !slices.Equal(c.Current, c.Previous) {
@@ -47,8 +45,9 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 	for _, n := range []int{100, 1000} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			h := newCollisionHarness(t)
-			sys := newSystem()
-			h.collisionSystem = sys.Update
+			sys := NewCollisionSystem().(*collisionSystem)
+			sys.Init(h.world)
+			h.collisionSystem = sys
 			collider, err := NewCircleCollider(geom.Circle{Radius: 1})
 			if err != nil {
 				t.Fatal(err)
@@ -57,9 +56,7 @@ func TestSystem_ColliderOnlyAllocatesNothing(t *testing.T) {
 				h.world.NewEntity(collider)
 			}
 			for range 4 {
-				if err := h.step(nil); err != nil {
-					t.Fatal(err)
-				}
+				h.step(nil)
 			}
 			if len(sys.contacts) != 0 {
 				t.Error("collider-only entities received private contact state")

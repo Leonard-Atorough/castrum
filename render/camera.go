@@ -24,7 +24,7 @@ type Camera struct {
 	// Bounds limits the camera view to a world-space rectangle. An empty
 	// rectangle means the view is unbounded.
 	Bounds geom.Rect
-	// Follow makes [CameraFollowSystem] track another entity's position
+	// Follow makes [NewCameraTrackingSystem] track another entity's position
 	// each fixed tick. The zero value disables following.
 	Follow core.Entity
 	// FollowSmoothing is the smoothing time constant in seconds. A value <= 0

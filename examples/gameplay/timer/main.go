@@ -48,12 +48,10 @@ var (
 )
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
+func run() {
 	bindings := input.Bindings{
 		"restart_one_shot":    {input.KeyInput{Key: input.KeyR}.Binding()},
 		"start_held":          {input.KeyInput{Key: input.KeySpace}.Binding()},
@@ -74,37 +72,37 @@ func run() error {
 
 	oneShot, err := spawnBar(g.World(), rowY0, oneShotDuration, false, "")
 	if err != nil {
-		return err
+		panic(err)
 	}
 
 	// Repeating timers carry overshoot into the next interval.
 	pulse, err := spawnBar(g.World(), rowY0+rowDY, pulseDuration, true, "")
 	if err != nil {
-		return err
+		panic(err)
 	}
 
 	// NewTimer starts timers running, so pause this one before the loop.
 	held, err := spawnBar(g.World(), rowY0+2*rowDY, heldDuration, false, "")
 	if err != nil {
-		return err
+		panic(err)
 	}
 	held.Update(g.World(), func(t *gametime.Timer) { t.Running = false })
 
 	// Group pauses do not change the timers' Running fields.
 	combat, err := spawnBar(g.World(), rowY0+3*rowDY, combatDuration, true, combatGroup)
 	if err != nil {
-		return err
+		panic(err)
 	}
 	ui, err := spawnBar(g.World(), rowY0+4*rowDY, uiDuration, true, uiGroup)
 	if err != nil {
-		return err
+		panic(err)
 	}
 
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 
 	panel.Status("controls", "R restarts the one-shot; SPACE starts the paused timer; P pauses the combat group")
 
-	g.Schedule().Tick.Prepare.Add(func(ctx *core.Context) error {
+	g.Schedule().Tick.Prepare.Add(core.Func(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 
 		if actions.Pressed("restart_one_shot") {
@@ -165,13 +163,9 @@ func run() error {
 			panel.Message(fmt.Sprintf("ui timer completed on tick %d", ctx.Tick))
 		}
 		ui.SetComponent(ctx.World, barSprite(uiColor))
-		return nil
-	})
+	}))
 
-	runner := ebitrun.New(ebitrun.WithDebugOverlay())
-
-	runner.Run(g)
-	return nil
+	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
 // spawnBar creates a timer entity with a bar display.

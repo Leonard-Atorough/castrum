@@ -10,38 +10,33 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 )
 
-func run(out io.Writer) error {
+func run(out io.Writer) {
 	g := castrum.New()
 	stage := g.Schedule().Frame.Prepare
 	var sampled, applied int
-	stage.System("apply", func(*core.Context) error {
+	stage.System("apply", core.Func(func(*core.Context) {
 		applied = sampled * 2
-		_, err := fmt.Fprintln(out, "apply:", applied)
-		return err
-	})
-	stage.System("report", func(*core.Context) error {
-		_, err := fmt.Fprintln(out, "report:", applied)
-		return err
-	}).After("audit")
+		fmt.Fprintln(out, "apply:", applied)
+	}))
+	stage.System("report", core.Func(func(*core.Context) {
+		fmt.Fprintln(out, "report:", applied)
+	})).After("audit")
 	// Startup composes the whole stage, including dependencies declared later.
-	stage.System("sample", func(*core.Context) error {
+	stage.System("sample", core.Func(func(*core.Context) {
 		sampled = 21
-		_, err := fmt.Fprintln(out, "sample:", sampled)
-		return err
-	}).Before("apply")
-	stage.System("audit", func(*core.Context) error {
-		_, err := fmt.Fprintln(out, "audit:", applied)
-		return err
-	}).After("apply")
+		fmt.Fprintln(out, "sample:", sampled)
+	})).Before("apply")
+	stage.System("audit", core.Func(func(*core.Context) {
+		fmt.Fprintln(out, "audit:", applied)
+	})).After("apply")
 	if err := g.Startup(); err != nil {
-		return err
+		panic(err)
 	}
-	return g.Advance(0)
+	if err := g.Advance(0); err != nil {
+		panic(err)
+	}
 }
 
 func main() {
-	if err := run(os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	run(os.Stdout)
 }

@@ -18,9 +18,10 @@ type Plan struct {
 type flight []step
 
 type step struct {
-	run   core.SystemFunc
+	sys   core.System
 	label string
 	gate  *groupState
+	entry *entry
 }
 
 type groupState struct {

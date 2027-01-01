@@ -17,7 +17,7 @@ type tickTrace struct {
 }
 
 // runScenario executes a test scenario for an Animator, recording tick traces.
-func runScenario(t *testing.T, sys core.SystemFunc, sets Sets, anim Animator, dt time.Duration, ticks int, mutate func(tick int, a *Animator)) []tickTrace {
+func runScenario(t *testing.T, sys core.System, sets Sets, anim Animator, dt time.Duration, ticks int, mutate func(tick int, a *Animator)) []tickTrace {
 	t.Helper()
 	w := core.NewWorld()
 	w.Provide(func(*core.World) (*signal.Hub, error) { return signal.NewHub(), nil })
@@ -28,6 +28,7 @@ func runScenario(t *testing.T, sys core.SystemFunc, sets Sets, anim Animator, dt
 	started := hub.NewReader[Started]()
 	completed := hub.NewReader[Completed]()
 	ctx := &core.Context{World: w, DeltaTime: dt}
+	sys.Init(w)
 
 	traces := make([]tickTrace, 0, ticks)
 	for tick := 1; tick <= ticks; tick++ {
@@ -35,9 +36,7 @@ func runScenario(t *testing.T, sys core.SystemFunc, sets Sets, anim Animator, dt
 			entity.Update(w, func(a *Animator) { mutate(tick, a) })
 		}
 		ctx.Tick = uint64(tick)
-		if err := sys(ctx); err != nil {
-			t.Fatalf("tick %d: %v", tick, err)
-		}
+		sys.Run(ctx)
 		a, _ := entity.Component[Animator](w)
 		tr := tickTrace{State: a.Current()}
 		frames, err := a.Frames(sets)

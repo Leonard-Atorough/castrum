@@ -22,21 +22,15 @@ type demonstration struct {
 }
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
-	g, _, err := newGame()
-	if err != nil {
-		return err
-	}
+func run() {
+	g, _ := newGame()
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
-	return nil
 }
 
-func newGame() (*castrum.Game, *demonstration, error) {
+func newGame() (*castrum.Game, *demonstration) {
 	g := castrum.New(
 		castrum.WithTitle("castrum - playlist"),
 		castrum.WithFilesystem(audioassets.Files),
@@ -46,13 +40,13 @@ func newGame() (*castrum.Game, *demonstration, error) {
 		audio.Settings{Volume: 1, Loop: audio.LoopAll},
 	)
 	if err != nil {
-		return nil, nil, err
+		panic(err)
 	}
 	entity := g.World().NewEntity(player)
 	d := &demonstration{entity: entity}
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "N: next   P: previous   R: repeat   S: swap to the encore set")
-	g.Schedule().Frame.Prepare.Add(d.controls)
+	g.Schedule().Frame.Prepare.Add(core.Func(d.controls))
 	hub := core.Must(g.World().Resource[*signal.Hub]())
 	present := g.Schedule().Frame.Present
 	present.Add(
@@ -63,16 +57,16 @@ func newGame() (*castrum.Game, *demonstration, error) {
 				return nil
 			},
 		),
-		d.readout,
+		core.Func(d.readout),
 	)
-	return g, d, nil
+	return g, d
 }
 
-func (d *demonstration) controls(ctx *core.Context) error {
+func (d *demonstration) controls(ctx *core.Context) {
 	current := core.Must(ctx.World.Resource[*input.Snapshot]())
 	if !current.KeyPressed(input.KeyN) && !current.KeyPressed(input.KeyP) &&
 		!current.KeyPressed(input.KeyR) && !current.KeyPressed(input.KeyS) {
-		return nil
+		return
 	}
 	d.entity.Update(ctx.World, func(p *audio.Player) {
 		switch {
@@ -91,14 +85,10 @@ func (d *demonstration) controls(ctx *core.Context) error {
 			p.SetSource(audio.Tracks(p.Current(), audioassets.StageSelect))
 		}
 	})
-	return nil
 }
 
-func (d *demonstration) readout(ctx *core.Context) error {
-	p, ok := d.entity.Component[audio.Player](ctx.World)
-	if !ok {
-		return fmt.Errorf("player component is missing")
-	}
+func (d *demonstration) readout(ctx *core.Context) {
+	p := core.Must(d.entity.Component[audio.Player](ctx.World))
 	repeat := "off"
 	if p.Settings.Loop == audio.LoopAll {
 		repeat = "all"
@@ -107,5 +97,4 @@ func (d *demonstration) readout(ctx *core.Context) error {
 	panel.Status("playlist", fmt.Sprintf("%s   repeat: %s   exhausted: %t",
 		p.Current(), repeat, p.Completed()))
 	panel.Status("completed", fmt.Sprintf("completed tracks: %d", d.completions))
-	return nil
 }

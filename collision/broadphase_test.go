@@ -22,9 +22,7 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 	if hit, ok := queries.Raycast(pointSegment(geom.Vector2{X: 1000}), RaycastFilter{Mask: math.MaxUint32}); ok {
 		t.Fatalf("raycast before first sync hit entity %d", hit.Entity)
 	}
-	if err := h.step(nil); err == nil {
-		t.Fatal("sync with an unindexable transform should fail")
-	}
+	mustPanic(t, "broadphase.Sync", func() { h.step(nil) }) // unindexable transform is misuse
 	if queries.Tick() != 0 {
 		t.Fatalf("failed initial sync published tick %d", queries.Tick())
 	}
@@ -40,12 +38,12 @@ func TestBroadphaseSyncIsTransactional(t *testing.T) {
 	}
 
 	publishedTick := queries.Tick()
-	if err := h.step(func() {
-		target.SetComponent(h.world, core.Transform{})
-		invalid.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: math.MaxFloat64}})
-	}); err == nil {
-		t.Fatal("sync with a non-finite transform should fail")
-	}
+	mustPanic(t, "broadphase.Sync", func() {
+		h.step(func() {
+			target.SetComponent(h.world, core.Transform{})
+			invalid.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: math.MaxFloat64}})
+		})
+	})
 
 	if got := queries.Tick(); got != publishedTick {
 		t.Fatalf("failed sync published tick %d, want previous tick %d", got, publishedTick)

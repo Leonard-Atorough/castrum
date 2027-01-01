@@ -37,7 +37,7 @@ func New() *castrum.Game {
 			Style: sprite.Style{Color: &color.RGBA{R: 80, G: 180, B: 240, A: 255}}},
 	)
 
-	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		moveX := actions.Axis("move_x")
 		moveY := actions.Axis("move_y")
@@ -47,7 +47,7 @@ func New() *castrum.Game {
 			moveY /= length
 		}
 		if moveX == 0 && moveY == 0 {
-			return nil
+			return
 		}
 
 		distance := playerSpeed * ctx.DeltaTime.Seconds()
@@ -55,8 +55,7 @@ func New() *castrum.Game {
 			t.Position.X += moveX * distance
 			t.Position.Y += moveY * distance
 		})
-		return nil
-	})
+	}))
 
 	return g
 }

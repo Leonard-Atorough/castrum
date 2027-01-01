@@ -17,8 +17,17 @@ func mustPanic(t *testing.T, call string, fn func()) {
 			t.Errorf("%s should panic", call)
 			return
 		}
-		if msg, ok := r.(string); !ok || !strings.Contains(msg, call) {
-			t.Errorf("panic = %v, want a message naming %q", r, call)
+		switch v := r.(type) {
+		case string:
+			if !strings.Contains(v, call) {
+				t.Errorf("panic = %v, want a message naming %q", r, call)
+			}
+		case error:
+			if !strings.Contains(v.Error(), call) {
+				t.Errorf("panic = %v, want an error naming %q", r, call)
+			}
+		default:
+			t.Errorf("panic = %v (%T), want a string or error naming %q", r, r, call)
 		}
 	}()
 	fn()
@@ -27,39 +36,39 @@ func mustPanic(t *testing.T, call string, fn func()) {
 type collisionharness struct {
 	world           *core.World
 	ctx             *core.Context
-	collisionSystem core.SystemFunc
-	globalSystem    core.SystemFunc
+	collisionSystem core.System
+	globalSystem    core.System
 }
 
 func newCollisionHarness(t *testing.T) *collisionharness {
 	t.Helper()
 	world := newCollisionWorld(t)
 	ctx := &core.Context{World: world, Tick: 0}
+	collisionSystem := NewCollisionSystem()
+	globalSystem := core.NewTransformPropagationSystem()
+	collisionSystem.Init(world)
+	globalSystem.Init(world)
 	return &collisionharness{
 		world:           world,
 		ctx:             ctx,
-		collisionSystem: NewSystem(),
-		globalSystem:    core.NewTransformPropagationSystem(),
+		collisionSystem: collisionSystem,
+		globalSystem:    globalSystem,
 	}
 }
 
-func (h *collisionharness) step(beforeResolve func()) error {
+func (h *collisionharness) step(beforeResolve func()) {
 	h.world.AdvanceTick()
 	h.ctx.Tick++
 	if beforeResolve != nil {
 		beforeResolve()
 	}
-	if err := h.globalSystem(h.ctx); err != nil {
-		return err
-	}
-	return h.collisionSystem(h.ctx)
+	h.globalSystem.Run(h.ctx)
+	h.collisionSystem.Run(h.ctx)
 }
 
 func tick(t *testing.T, h *collisionharness, beforeResolve func()) {
 	t.Helper()
-	if err := h.step(beforeResolve); err != nil {
-		t.Fatalf("collision tick %d: %v", h.ctx.Tick, err)
-	}
+	h.step(beforeResolve)
 }
 
 // newCollisionWorld returns a world with the signal hub the collision

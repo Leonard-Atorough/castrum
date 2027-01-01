@@ -19,14 +19,14 @@ import (
 	"github.com/Leonard-Atorough/castrum/text"
 )
 
-func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
+func newGame(directory *asset.Directory) (*castrum.Game, *editor) {
 	e, err := restore(directory)
 	if err != nil {
-		return nil, nil, err
+		panic(err)
 	}
 	value, err := e.prefs.Value()
 	if err != nil {
-		return nil, nil, err
+		panic(err)
 	}
 	g := castrum.New(castrum.WithTitle("castrum - persistent rebinding"), castrum.WithInputPreferences(value))
 
@@ -34,7 +34,7 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 		t.Position = geom.Vector2{X: 560, Y: 200}
 	})
 	prepare := g.Schedule().Frame.Prepare
-	prepare.System("edit controls", e.update).After(input.FrameSystemName)
+	prepare.System("edit controls", core.Func(e.update)).After(input.FrameSystemName)
 	labels := make([]core.Entity, 4)
 	for line := range labels {
 		label := g.World().NewEntity(
@@ -43,7 +43,7 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 		)
 		labels[line] = label
 	}
-	prepare.System("show controls", func(ctx *core.Context) error {
+	prepare.System("show controls", core.Func(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		var keys []string
 		for _, bound := range actions.Bindings()["ping"] {
@@ -62,9 +62,8 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor, error) {
 				x.Content = lines[i]
 			})
 		}
-		return nil
-	}).After("edit controls")
-	return g, e, nil
+	})).After("edit controls")
+	return g, e
 }
 
 func run(root string) (err error) {
@@ -73,12 +72,8 @@ func run(root string) (err error) {
 	}
 	directory, err := asset.NewDirectory(root)
 	defer func() { err = errors.Join(err, directory.Close()) }()
-	g, _, err := newGame(directory)
-	if err != nil {
-		return err
-	}
-	runner := ebitrun.New(ebitrun.WithWindowSize(1120, 400), ebitrun.WithLogicalSize(1120, 400))
-	runner.Run(g)
+	g, _ := newGame(directory)
+	ebitrun.New(ebitrun.WithWindowSize(1120, 400), ebitrun.WithLogicalSize(1120, 400)).Run(g)
 	return nil
 }
 

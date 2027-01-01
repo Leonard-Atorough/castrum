@@ -15,9 +15,7 @@ func TestSystem_EnteredSignals(t *testing.T) {
 	entered := hub.NewReader[Entered]()
 	exited := hub.NewReader[Exited]()
 
-	if err := h.step(nil); err != nil {
-		t.Fatalf("collision tick: %v", err)
-	}
+	h.step(nil)
 
 	var got []Entered
 	for event, ok := entered.Next(); ok; event, ok = entered.Next() {
@@ -39,9 +37,7 @@ func TestSystem_EnteredSignals(t *testing.T) {
 		t.Fatalf("wall's entered signal = %v, want %v", got, wantWall)
 	}
 
-	if err := h.step(nil); err != nil {
-		t.Fatalf("collision tick: %v", err)
-	}
+	h.step(nil)
 	got = nil
 	for event, ok := entered.Next(); ok; event, ok = entered.Next() {
 		got = append(got, event)
@@ -97,14 +93,10 @@ func TestSystem_ExitedSignals(t *testing.T) {
 	entered := hub.NewReader[Entered]()
 	exited := hub.NewReader[Exited]()
 
-	if err := h.step(nil); err != nil {
-		t.Fatalf("collision tick: %v", err)
-	}
-	if err := h.step(func() {
+	h.step(nil)
+	h.step(func() {
 		player.Update(h.world, func(tr *core.Transform) { tr.Position = geom.Vector2{X: -50} })
-	}); err != nil {
-		t.Fatalf("collision tick: %v", err)
-	}
+	})
 
 	var got []Exited
 	for event, ok := exited.Next(); ok; event, ok = exited.Next() {
@@ -135,9 +127,7 @@ func TestSystemSignalsFollowReplacedHub(t *testing.T) {
 	player, _ := playerAndWall(t, h.world)
 	oldHub := core.Must(h.world.Resource[*signal.Hub]())
 
-	if err := h.step(nil); err != nil {
-		t.Fatalf("collision tick: %v", err)
-	}
+	h.step(nil)
 	oldEntered := oldHub.NewReader[Entered]()
 	for {
 		if _, ok := oldEntered.Next(); !ok {
@@ -153,9 +143,7 @@ func TestSystemSignalsFollowReplacedHub(t *testing.T) {
 	oldExited := oldHub.NewReader[Exited]()
 
 	player.SetComponent(h.world, core.Transform{Position: geom.Vector2{X: 10, Y: 0}})
-	if err := h.step(nil); err != nil {
-		t.Fatalf("collision tick: %v", err)
-	}
+	h.step(nil)
 	if _, ok := exited.Next(); !ok {
 		t.Fatal("replaced-in hub did not receive the Exited signal")
 	}

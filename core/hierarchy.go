@@ -107,8 +107,8 @@ func (c *Commands) Detach(child Entity) {
 
 // DestroyTree queues destruction of entity and its descendants. Descendants
 // with [Parent.NoCascade] are detached along with their subtrees; their world
-// transform is decomposed into their local [Transform], if present. A
-// non-live entity is ignored. Destruction failures panic.
+// transform is decomposed into a local [Transform], adding one if needed.
+// A non-live entity is ignored. Destruction failures panic.
 func (c *Commands) DestroyTree(entity Entity) {
 	c.pending = append(c.pending, destroyTreeCommand{entity: entity})
 }
@@ -147,8 +147,9 @@ func (c destroyTreeCommand) Apply(w *World) {
 
 // DestroyTree destroys entity and its descendants. A non-live entity is
 // ignored. A child whose [Parent.NoCascade] is true is detached instead, with
-// its world transform baked into its local [Transform]; its subtree is
-// retained. DestroyTree panics on failure; earlier changes are not rolled back.
+// its world transform decomposed into a local [Transform], adding one if
+// needed; its subtree is retained. Decomposition cannot preserve shear.
+// DestroyTree panics on failure; earlier changes are not rolled back.
 func (w *World) DestroyTree(entity Entity) {
 	if !w.HasEntity(entity) {
 		return
@@ -187,43 +188,52 @@ func orphanChild(w *World, child Entity) {
 // name.
 const HierarchyPropagationSystemName = "engine.hierarchy-propagation"
 
-// NewTransformPropagationSystem returns a system that updates each entity's
-// [WorldTransform] from its local [Transform] and ancestor transforms. It
-// reports an error if a resulting world transform is invalid; earlier updates
-// remain applied. The system binds to the world of its first call.
-//
-// The engine registers it in Tick.Resolve under
-// [HierarchyPropagationSystemName].
-func NewTransformPropagationSystem() SystemFunc {
-	var flat *Query2[WorldTransform, Transform]
-	var nested *Query3[Parent, Transform, WorldTransform]
-	return func(ctx *Context) error {
-		if flat == nil {
-			flat = NewQuery2[WorldTransform, Transform](ctx.World).Exclude[Parent]()
-			nested = NewQuery3[Parent, Transform, WorldTransform](ctx.World)
+// transformPropagationSystem updates each entity's [WorldTransform] from its
+// local [Transform] and ancestor transforms. It builds its queries in Init,
+// binding to that world for its lifetime.
+type transformPropagationSystem struct {
+	flat   *Query2[WorldTransform, Transform]
+	nested *Query3[Parent, Transform, WorldTransform]
+}
+
+// Init implements [System], creating the system's queries against w.
+func (s *transformPropagationSystem) Init(w *World) {
+	s.flat = NewQuery2[WorldTransform, Transform](w).Exclude[Parent]()
+	s.nested = NewQuery3[Parent, Transform, WorldTransform](w)
+}
+
+// Run implements [System]. An invalid resulting world transform is a misuse
+// and panics; earlier updates in the same run remain applied.
+func (s *transformPropagationSystem) Run(ctx *Context) {
+	for entity, row := range s.flat.Execute() {
+		next := WorldTransform(row.B.Matrix())
+		if err := next.Validate(); err != nil {
+			panic(errs.Wrapf("core", "transformPropagationSystem.Run", err, "entity %d", entity.ID()))
 		}
-		for entity, row := range flat.Execute() {
-			next := WorldTransform(row.B.Matrix())
-			if err := next.Validate(); err != nil {
-				return errs.Wrapf("core", "NewTransformPropagationSystem", err, "entity %d", entity.ID())
-			}
-			if next != *row.A {
-				*row.A = next
-				row.MarkChangedT[WorldTransform]()
-			}
+		if next != *row.A {
+			*row.A = next
+			row.MarkChangedT[WorldTransform]()
 		}
-		for entity, row := range nested.Execute() {
-			next, _ := WorldMatrix(ctx.World, entity)
-			if err := next.Validate(); err != nil {
-				return errs.Wrapf("core", "NewTransformPropagationSystem", err, "entity %d", entity.ID())
-			}
-			if next != *row.C {
-				*row.C = next
-				row.MarkChangedT[WorldTransform]()
-			}
-		}
-		return nil
 	}
+	for entity, row := range s.nested.Execute() {
+		next, _ := WorldMatrix(ctx.World, entity)
+		if err := next.Validate(); err != nil {
+			panic(errs.Wrapf("core", "transformPropagationSystem.Run", err, "entity %d", entity.ID()))
+		}
+		if next != *row.C {
+			*row.C = next
+			row.MarkChangedT[WorldTransform]()
+		}
+	}
+}
+
+// NewTransformPropagationSystem returns the system that updates each entity's
+// [WorldTransform] from its local [Transform] and ancestor transforms. The
+// engine registers it in Tick.Resolve under [HierarchyPropagationSystemName].
+// It panics if a resulting world transform is invalid; earlier updates remain
+// applied.
+func NewTransformPropagationSystem() System {
+	return &transformPropagationSystem{}
 }
 
 // WorldMatrix computes e's world transform from its local [Transform] and

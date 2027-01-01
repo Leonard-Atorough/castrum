@@ -53,48 +53,48 @@ func restore(directory *asset.Directory) (*editor, error) {
 	return &editor{prefs: prefs, saver: saver, notice: "F2 opens an owned draft; nothing is saved until confirmation."}, nil
 }
 
-func (e *editor) update(ctx *core.Context) error {
+func (e *editor) update(ctx *core.Context) {
 	current := core.Must(ctx.World.Resource[*input.Snapshot]())
 	actions := core.Must(ctx.World.Resource[input.Actions]())
 	if !e.editing {
 		if current.KeyPressed(input.KeyF2) {
 			value, err := e.prefs.Value()
 			if err != nil {
-				return err
+				panic(err)
 			}
 			e.draft, e.candidate, e.editing = value, input.KeyNone, true
 			e.notice = "Press a candidate key. The active binding is unchanged."
 		} else if actions.JustPressed("ping") {
 			e.activations++
 		}
-		return nil
+		return
 	}
 	if current.KeyPressed(input.KeyEscape) {
 		e.editing = false
 		e.notice = "Cancelled: active controls and saved file are unchanged."
-		return nil
+		return
 	}
 	if current.KeyPressed(input.KeyEnter) {
 		if e.candidate == input.KeyNone {
 			e.notice = "Choose a candidate key before confirming."
-			return nil
+			return
 		}
 		if err := e.prefs.Set(e.draft); err != nil {
-			return err
+			panic(err)
 		}
 		value, err := e.prefs.Value()
 		if err != nil {
-			return err
+			panic(err)
 		}
 		if err := actions.SetPreferences(value); err != nil {
-			return fmt.Errorf("apply controls: %w", err)
+			panic(err)
 		}
 		if err := e.saver.Save(controlsFile, value); err != nil {
-			return fmt.Errorf("live controls changed but saving failed: %w", err)
+			panic(err)
 		}
 		e.editing = false
 		e.notice = "Applied and saved. Restart the example to restore these controls."
-		return nil
+		return
 	}
 	for key := input.Key(1); key < input.NumKeys; key++ {
 		if key != input.KeyF2 && current.KeyPressed(key) {
@@ -104,5 +104,5 @@ func (e *editor) update(ctx *core.Context) error {
 			break
 		}
 	}
-	return nil
+	return
 }

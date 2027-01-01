@@ -13,11 +13,11 @@ import (
 type Animator struct {
 	// Set is the key of the animation set.
 	Set string `json:"set"`
-	// State is the desired state name.
+	// State is the desired state name. The system updates it on an automatic transition.
 	State string `json:"state"`
 	// Speed is the playback multiplier; zero means normal speed.
 	Speed float64 `json:"speed,omitempty"`
-	// Paused controls whether playback is paused.
+	// Paused stops frame and blend progress; state changes can still start.
 	Paused bool `json:"paused,omitempty"`
 	// Style controls the appearance of the animation.
 	Style visual.Style `json:"style,omitempty"`
@@ -106,7 +106,7 @@ func (a Animator) Current() string {
 }
 
 // Finished reports whether a [LoopOnce] state has completed and is holding
-// its final frame. It remains true until [Animate] starts another state.
+// its final frame. It remains true until the animation system starts another state.
 func (a Animator) Finished() bool {
 	return a.finished
 }

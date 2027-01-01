@@ -269,13 +269,9 @@ func TestConsumerOwnsItsReader(t *testing.T) {
 	sysA := h.Consumer(func(ctx *core.Context, v ping) error { a = append(a, v); return nil })
 	sysB := h.Consumer(func(ctx *core.Context, v ping) error { b = append(b, v); return nil })
 
-	for _, sys := range []core.SystemFunc{sysA, sysB} {
-		if err := sys(ctx); err != nil {
-			t.Fatalf("consumer update: %v", err)
-		}
-		if err := sys(ctx); err != nil {
-			t.Fatalf("second update: %v", err)
-		}
+	for _, sys := range []core.System{sysA, sysB} {
+		sys.Run(ctx)
+		sys.Run(ctx)
 	}
 	want(t, "consumer a", a, []ping{{1}})
 	want(t, "consumer b", b, []ping{{1}})
@@ -295,11 +291,15 @@ func TestConsumerPropagatesHandlerError(t *testing.T) {
 		}
 		return nil
 	})
-	if err := sys(&core.Context{}); !errors.Is(err, sentinel) {
-		t.Fatalf("consumer error: got %v, want %v", err, sentinel)
-	}
-	if err := sys(&core.Context{}); err != nil {
-		t.Fatalf("consumer retry: %v", err)
-	}
+	func() {
+		defer func() {
+			r := recover()
+			if err, ok := r.(error); !ok || !errors.Is(err, sentinel) {
+				t.Fatalf("consumer panic: got %v, want %v", r, sentinel)
+			}
+		}()
+		sys.Run(&core.Context{})
+	}()
+	sys.Run(&core.Context{})
 	want(t, "consumer signals across error", got, []ping{{1}, {2}})
 }

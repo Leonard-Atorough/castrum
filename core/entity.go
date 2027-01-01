@@ -113,8 +113,9 @@ func (e Entity) AddComponent[T any](w *World, value T) {
 }
 
 // RemoveComponent removes the entity's component of type T. Other components
-// remain unchanged. Removing a component the entity does not have succeeds
-// without effect; it panics if the entity does not exist.
+// remain unchanged, except that removing [Transform] also removes
+// [WorldTransform] and [PrevTransform], even if Transform is absent. Removing
+// a missing component succeeds; it panics if the entity does not exist.
 func (e Entity) RemoveComponent[T any](w *World) {
 	types := []reflect.Type{reflect.TypeFor[T]()}
 	if reflect.TypeFor[T]() == reflect.TypeFor[Transform]() {

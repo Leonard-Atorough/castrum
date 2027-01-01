@@ -82,13 +82,12 @@ func newGame() (*castrum.Game, error) {
 	)
 
 	elapsed := time.Duration(0)
-	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
 		elapsed += ctx.DeltaTime
 		score.Update(ctx.World, func(s *text.Text) {
 			s.Content = fmt.Sprintf("score: %d", int(elapsed.Seconds()))
 		})
-		return nil
-	})
+	}))
 
 	return g, nil
 }

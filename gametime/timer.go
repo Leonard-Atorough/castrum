@@ -1,10 +1,5 @@
-// Package gametime is the home of the engine's time work: the fixed loop's
-// state as the [Simulation] resource and countdowns as [Timer] components.
-//
-// [NewTimerSystem] advances timers on fixed ticks, records completions in
-// CompletedOn, and emits one [Completed] signal per completion
-// tick. It does not remove timers. See simulation.go for the simulation
-// time resource.
+// Package gametime provides [Real] and [Simulation] time resources, [Timer]
+// components, and a [Scheduler] for callbacks at fixed ticks.
 package gametime
 
 import (
@@ -19,7 +14,7 @@ import (
 	"github.com/Leonard-Atorough/castrum/signal"
 )
 
-// Timer tracks a countdown on an entity. [NewSystem] advances it on fixed
+// Timer tracks a countdown on an entity. [NewTimerSystem] advances it on fixed
 // ticks.
 //
 // An entity can hold only one [Timer]. Give each timer its own entity to track
@@ -78,7 +73,7 @@ func (t *Timer) Restart() {
 
 // JustCompleted reports whether the timer's most recent completion occurred
 // on tick. Pass [core.Context.Tick] to detect a completion during the current
-// fixed update.
+// fixed update. Passing zero reports true when no completion is recorded.
 func (t Timer) JustCompleted(tick uint64) bool {
 	return t.CompletedOn == tick
 }
@@ -112,7 +107,7 @@ type groupState struct {
 // Timers without a group are ungrouped and not affected by any group's pause or
 // scale settings.
 //
-// Groups are safe under the single-threaded context of the game loop.
+// Create Groups with [NewGroups]. It is not safe for concurrent use.
 type Groups struct {
 	groups map[string]*groupState
 }
@@ -228,40 +223,30 @@ func (g *Groups) SetScale(name string, scale float64) error {
 // TimerSystemName is the name used to register the timer system in Tick.Prepare.
 const TimerSystemName = "engine.timer"
 
-// NewTimerSystem returns the fixed-tick system that advances running
-// [Timer] components, records completions in CompletedOn, and
-// emits one [Completed] signal per completion.
+// NewTimerSystem returns a system that advances running [Timer] components,
+// records completion ticks, and emits [Completed] signals.
 //
-// The game constructor registers this system under [TimerSystemName] for
-// every game: timers are declared by component presence, so the system is
-// always on and costs an empty query when no timers exist.
-func NewTimerSystem() core.SystemFunc {
-	s := &timerSystem{}
-	return s.Update
+// The game registers it in Tick.Prepare under [TimerSystemName]. When
+// registering it manually, provide a non-nil *[signal.Hub] resource.
+// A *[Groups] resource is optional; without one, group settings have no effect.
+// The system does not remove completed timers.
+func NewTimerSystem() core.System {
+	return &timerSystem{}
 }
 
 type timerSystem struct {
 	timers *core.Query1[Timer]
 }
 
-func (s *timerSystem) Update(ctx *core.Context) error {
-	if s.timers == nil {
-		s.timers = core.NewQuery1[Timer](ctx.World)
-	}
-	groups, ok := ctx.World.Resource[*Groups]()
-	if !ok {
-		return errs.Newf("gametime", "timerSystem.Update", "timer system: resolve timer groups; provide *gametime.Groups to the world, typically gametime.NewGroups() through World.Provide")
-	}
-	hub, ok := ctx.World.Resource[*signal.Hub]()
-	if !ok {
-		return errs.Newf("gametime", "timerSystem.Update", "timer system: resolve signal hub; provide *signal.Hub to the world, typically signal.NewHub() through World.Provide, or construct the game with castrum.New")
-	}
+func (s *timerSystem) Init(world *core.World) {
+	s.timers = core.NewQuery1[Timer](world)
+}
 
-	var groupErr error
+func (s *timerSystem) Run(ctx *core.Context) {
+	groups, _ := ctx.World.Resource[*Groups]()
+	hub := core.Must(ctx.World.Resource[*signal.Hub]())
+
 	for e, row := range s.timers.Execute() {
-		if groupErr != nil {
-			break
-		}
 		t := row.A
 		if t.HasCompleted() {
 			t.Running = false
@@ -272,7 +257,7 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 		}
 
 		dt := ctx.DeltaTime
-		if t.Group != "" {
+		if t.Group != "" && groups != nil {
 			if groups.Paused(t.Group) {
 				continue
 			}
@@ -282,9 +267,8 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 				contribution := float64(dt) * scale
 				if math.IsNaN(contribution) || math.IsInf(contribution, 0) ||
 					contribution >= -float64(math.MinInt64) || contribution < float64(math.MinInt64) {
-					groupErr = errs.Newf("gametime", "timerSystem.Update", "timer group %q scale %v: tick contribution %v is not representable",
-						t.Group, scale, contribution)
-					continue
+					panic(errs.Newf("gametime", "timerSystem.Run", "timer group %q scale %v: tick contribution %v is not representable",
+						t.Group, scale, contribution))
 				}
 				dt = time.Duration(contribution)
 			}
@@ -314,5 +298,4 @@ func (s *timerSystem) Update(ctx *core.Context) error {
 			hub.Emit(Completed{Entity: e, Tick: ctx.Tick})
 		}
 	}
-	return groupErr
 }

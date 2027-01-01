@@ -15,8 +15,8 @@ type Backend struct {
 }
 
 // Attach installs a controller. It returns an error if controller is nil
-// or a controller is already attached. An attachment during the frame
-// phase takes effect on the next frame pass.
+// or a controller is already attached. The audio system uses the controller
+// on its next run.
 //
 // Attach must not run concurrently with game updates.
 func (b *Backend) Attach(controller Controller) error {

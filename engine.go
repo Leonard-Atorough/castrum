@@ -17,8 +17,6 @@ import (
 	"github.com/Leonard-Atorough/castrum/text"
 )
 
-// wireEngine provides the engine-owned resources and registers the engine
-// systems in their schedules.
 func (g *Game) wireEngine(options *Options) error {
 	// Provide a default static window until a runner replaces it.
 	g.world.InsertResource[render.Window](render.NewStaticWindow(render.Viewport{
@@ -64,12 +62,12 @@ func (g *Game) wireEngine(options *Options) error {
 	g.world.InsertResource(reg)
 
 	tick, frame := g.schedule.Tick, g.schedule.Frame
-	tick.Prepare.System(core.PrevTransformSystemName, core.UpdatePrevTransformSystem())
-	tick.Resolve.System(render.CameraFollowSystemName, render.CameraFollowSystem)
+	tick.Prepare.System(core.PrevTransformSystemName, core.NewPrevTransformSystem())
+	tick.Resolve.System(render.CameraTrackingSystemRef, render.NewCameraTrackingSystem())
 	tick.Resolve.System(
 		core.HierarchyPropagationSystemName,
 		core.NewTransformPropagationSystem(),
-	).After(render.CameraFollowSystemName)
+	).After(render.CameraTrackingSystemRef)
 
 	scheduler := gametime.NewScheduler(g.world)
 	g.world.InsertResource(scheduler)
@@ -77,15 +75,15 @@ func (g *Game) wireEngine(options *Options) error {
 
 	g.world.InsertResource(gametime.NewGroups())
 	tick.Prepare.System(gametime.TimerSystemName, gametime.NewTimerSystem())
-	tick.Update.System(animation.SystemName, animation.Animate)
+	tick.Update.System(animation.SystemName, animation.NewAnimationSystem())
 	g.world.ProvideEager(func(*core.World) (*collision.Queries, error) {
 		return collision.NewQueries()
 	})
-	tick.Resolve.System(collision.SystemName, collision.NewSystem()).After(core.HierarchyPropagationSystemName)
+	tick.Resolve.System(collision.SystemName, collision.NewCollisionSystem()).After(core.HierarchyPropagationSystemName)
 
 	hub := signal.NewHub()
 	g.world.InsertResource(hub)
-	frame.Present.System(text.LayoutSystemName, text.LayoutSystem)
+	frame.Present.System(text.LayoutSystemRef, text.NewLayoutSystem())
 
 	panel := debug.NewPanel()
 	g.world.InsertResource(panel)
@@ -95,19 +93,7 @@ func (g *Game) wireEngine(options *Options) error {
 	g.world.InsertResource(&audio.Listener{})
 	backend := &audio.Backend{}
 	g.world.InsertResource(backend)
-	reconciler := audio.NewAudioSystem(nil)
-	attached := false
-	// Capture the controller during preparation; reconcile playback in presentation.
-	frame.Prepare.System("engine.audio-prepare", func(*core.Context) error {
-		if controller := backend.Controller(); !attached && controller != nil {
-			reconciler = audio.NewAudioSystem(controller)
-			attached = true
-		}
-		return nil
-	})
-	frame.Present.System(audio.SystemName, func(ctx *core.Context) error {
-		return reconciler(ctx)
-	})
+	frame.Present.System(audio.SystemName, audio.NewAudioSystem())
 	return nil
 }
 

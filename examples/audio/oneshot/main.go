@@ -26,12 +26,10 @@ type demonstration struct {
 }
 
 func main() {
-	if err := run(); err != nil {
-		panic(err)
-	}
+	run()
 }
 
-func run() error {
+func run() {
 	g := castrum.New(
 		castrum.WithTitle("castrum - one-shots"),
 		castrum.WithFilesystem(audioassets.Files),
@@ -39,7 +37,7 @@ func run() error {
 	d := &demonstration{}
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "SPACE: fire a sting (tap it repeatedly to overlap plays)")
-	g.Schedule().Frame.Prepare.Add(d.fire)
+	g.Schedule().Frame.Prepare.Add(core.Func(d.fire))
 	hub := core.Must(g.World().Resource[*signal.Hub]())
 	// The finish signal outlives its one-shot entity.
 	g.Schedule().Frame.Present.System("observe finishes", hub.Consumer(
@@ -51,20 +49,18 @@ func run() error {
 		},
 	)).After(audio.SystemName)
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
-	return nil
 }
 
-func (d *demonstration) fire(ctx *core.Context) error {
+func (d *demonstration) fire(ctx *core.Context) {
 	current := core.Must(ctx.World.Resource[*input.Snapshot]())
 	if !current.KeyPressed(input.KeySpace) {
-		return nil
+		return
 	}
 	if _, err := audio.OneShot(ctx.World, audio.Track(stings[d.next]), audio.DefaultSettings()); err != nil {
-		return err
+		panic(err)
 	}
 	d.fired++
 	d.next = (d.next + 1) % len(stings)
 	panel := core.Must(ctx.World.Resource[*debug.Panel]())
 	panel.Status("fired", fmt.Sprintf("fired: %d", d.fired))
-	return nil
 }

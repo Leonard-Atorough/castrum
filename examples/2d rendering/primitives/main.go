@@ -129,12 +129,11 @@ func newGame() (*castrum.Game, error) {
 		}
 	}
 
-	g.Schedule().Tick.Update.Add(func(ctx *core.Context) error {
+	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
 		for _, sprite := range spinners {
 			sprite.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed })
 		}
-		return nil
-	})
+	}))
 
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Message("rows: rect, circle, line")

@@ -65,9 +65,9 @@ func run() error {
 	return nil
 }
 
-func wanderSystem(sprite core.Entity, nextTarget func() geom.Vector2) core.SystemFunc {
+func wanderSystem(sprite core.Entity, nextTarget func() geom.Vector2) core.Func {
 	target := nextTarget()
-	return func(ctx *core.Context) error {
+	return core.Func(func(ctx *core.Context) {
 		sprite.Update(ctx.World, func(t *core.Transform) {
 			delta := target.Sub(t.Position)
 			distance := delta.Length()
@@ -79,8 +79,7 @@ func wanderSystem(sprite core.Entity, nextTarget func() geom.Vector2) core.Syste
 				t.Position = t.Position.Add(delta.Mul(step / distance))
 			}
 		})
-		return nil
-	}
+	})
 }
 
 func randomPoint() geom.Vector2 {

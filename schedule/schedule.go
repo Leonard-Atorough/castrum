@@ -85,7 +85,7 @@ func (s *Schedule) Compose() (*Plan, error) {
 		waiting := make([]int, len(entries))
 		dependents := make([][]int, len(entries))
 		for i, e := range entries {
-			if e.run == nil {
+			if e.sys == nil {
 				return nil, errs.Newf("schedule", "Schedule.Compose", "stage %d entry %d (%q): system must not be nil", st.id, i, e.key)
 			}
 			if e.key == "" {
@@ -131,7 +131,7 @@ func (s *Schedule) Compose() (*Plan, error) {
 			steps := make(flight, 0, len(current))
 			for _, i := range current {
 				entry := entries[i]
-				step := step{run: entry.run, label: string(entry.key)}
+				step := step{sys: entry.sys, label: string(entry.key), entry: &entry}
 				if entry.key == "" {
 					step.label = fmt.Sprintf("anonymous[%d]", i)
 				}
