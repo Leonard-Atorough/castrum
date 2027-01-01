@@ -160,12 +160,8 @@ func (s *Scheduler) insert(e *entry) {
 	s.byName[e.name] = e
 }
 
-// SchedulerSystemName is the name used to register the scheduler system in
-// Tick.Prepare.
-const SchedulerSystemName = "engine.scheduler"
-
 // System returns the system that executes due entries from the scheduler.
-// Register it in Tick.Prepare as [SchedulerSystemName] so entries run before
+// Register it in Tick.Prepare so entries run before
 // Tick.Update. Due entries run in tick order, with registration order breaking
 // ties. A recurring entry runs once for each elapsed interval; entries scheduled
 // for the current tick during a callback also run in the same pass.

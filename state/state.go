@@ -189,9 +189,6 @@ func runHooks[S comparable](action string, value S, hooks []core.Func, ctx *core
 	}
 }
 
-// SystemName names the state system in Startup and Frame.Prepare.
-const SystemName = "state"
-
 // NewSystem returns a system that processes machine's initial entry and
 // queued transitions. It panics if machine is nil.
 //
