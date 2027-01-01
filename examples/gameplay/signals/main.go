@@ -144,7 +144,7 @@ func run() {
 	})).After(charge)
 
 	// Update presentation and reset the cycle after signal reactions finish.
-	g.Schedule().Tick.Complete.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Complete.Add(core.SystemFunc(func(ctx *core.Context) {
 		if state.flash > 0 {
 			state.flash--
 		}
@@ -176,7 +176,7 @@ func run() {
 	}))
 
 	// Frame readers observe signals independently of tick readers.
-	g.Schedule().Frame.Present.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Frame.Present.Add(core.SystemFunc(func(ctx *core.Context) {
 		if err := chargedFrame.Consume(ctx, func(_ *core.Context, _ coreCharged) error {
 			panel.Message("CORE CHARGED - arming launch countdown")
 			return nil

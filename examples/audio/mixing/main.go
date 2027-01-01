@@ -48,7 +48,7 @@ func run() {
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
-func controls(mixer *audio.Mixer, music core.Entity) core.Func {
+func controls(mixer *audio.Mixer, music core.Entity) core.SystemFunc {
 	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		step := volumeAdj * ctx.DeltaTime.Seconds()

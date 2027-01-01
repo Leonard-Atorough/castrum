@@ -37,7 +37,7 @@ func run() {
 	d := &demonstration{}
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "SPACE: fire a sting (tap it repeatedly to overlap plays)")
-	g.Schedule().Frame.Prepare.Add(core.Func(d.fire))
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(d.fire))
 	hub := core.Must(g.World().Resource[*signal.Hub]())
 	g.Schedule().Frame.Present.Add(hub.Consumer(
 		func(ctx *core.Context, event audio.Finished) error {

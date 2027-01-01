@@ -90,7 +90,7 @@ func newGame() (*castrum.Game, *demo) {
 			Style: sprite.Style{Color: &color.RGBA{R: 255, G: 180, B: 60, A: 255}}},
 	)
 
-	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		weight, err := d.motion.Update(ctx.DeltaTime)
 		if err != nil {
 			panic(err)
@@ -99,7 +99,7 @@ func newGame() (*castrum.Game, *demo) {
 			t.Position = start.Lerp(end, weight)
 		})
 	}))
-	g.Schedule().Frame.Prepare.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		panel := core.Must(g.World().Resource[*debug.Panel]())
 		if actions.JustPressed("pause") {
@@ -135,7 +135,7 @@ func newGame() (*castrum.Game, *demo) {
 			_ = g.Quit()
 		}
 	}))
-	g.Schedule().Frame.Present.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Frame.Present.Add(core.SystemFunc(func(ctx *core.Context) {
 		weight, err := d.tint.Update(ctx.DeltaTime)
 		if err != nil {
 			panic(err)

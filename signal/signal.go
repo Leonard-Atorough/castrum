@@ -97,7 +97,7 @@ func (r *Reader[T]) Consume(ctx *core.Context, update func(ctx *core.Context, va
 //
 // The system panics if update returns an error. The failed signal is consumed;
 // later signals remain unread. Use [Hub.NewReader] to manage a reader directly.
-func (h *Hub) Consumer[T any](update func(ctx *core.Context, value T) error) core.Func {
+func (h *Hub) Consumer[T any](update func(ctx *core.Context, value T) error) core.SystemFunc {
 	reader := h.NewReader[T]()
 	return func(ctx *core.Context) {
 		if err := reader.Consume(ctx, update); err != nil {
