@@ -37,7 +37,7 @@ func New() *castrum.Game {
 			Style: sprite.Style{Color: &color.RGBA{R: 80, G: 180, B: 240, A: 255}}},
 	)
 
-	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		moveX := actions.Axis("move_x")
 		moveY := actions.Axis("move_y")
