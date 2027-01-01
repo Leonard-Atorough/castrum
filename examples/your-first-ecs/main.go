@@ -44,7 +44,7 @@ func main() {
 
 	transformQuery = core.NewQuery2[core.Transform, boxTag](g.World())
 
-	g.Schedule().Frame.Prepare.Add(core.Func(Rotate))
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(Rotate))
 
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }

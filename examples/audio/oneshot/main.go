@@ -37,17 +37,16 @@ func run() {
 	d := &demonstration{}
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "SPACE: fire a sting (tap it repeatedly to overlap plays)")
-	g.Schedule().Frame.Prepare.Add(core.Func(d.fire))
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(d.fire))
 	hub := core.Must(g.World().Resource[*signal.Hub]())
-	// The finish signal outlives its one-shot entity.
-	g.Schedule().Frame.Present.System("observe finishes", hub.Consumer(
+	g.Schedule().Frame.Present.Add(hub.Consumer(
 		func(ctx *core.Context, event audio.Finished) error {
 			d.finished++
 			d.lastTick = event.Tick
 			panel.Status("finished", fmt.Sprintf("finished: %d   last on tick %d", d.finished, d.lastTick))
 			return nil
 		},
-	)).After(audio.SystemName)
+	))
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 

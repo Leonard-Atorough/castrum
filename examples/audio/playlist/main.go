@@ -46,7 +46,7 @@ func newGame() (*castrum.Game, *demonstration) {
 	d := &demonstration{entity: entity}
 	panel := core.Must(g.World().Resource[*debug.Panel]())
 	panel.Status("controls", "N: next   P: previous   R: repeat   S: swap to the encore set")
-	g.Schedule().Frame.Prepare.Add(core.Func(d.controls))
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(d.controls))
 	hub := core.Must(g.World().Resource[*signal.Hub]())
 	present := g.Schedule().Frame.Present
 	present.Add(
@@ -57,7 +57,7 @@ func newGame() (*castrum.Game, *demonstration) {
 				return nil
 			},
 		),
-		core.Func(d.readout),
+		core.SystemFunc(d.readout),
 	)
 	return g, d
 }

@@ -15,10 +15,6 @@ import (
 // decides.
 const cellSize = 50.0
 
-// SystemName is the name castrum.New registers the collision system
-// under in Tick.Resolve.
-const SystemName = "engine.collision"
-
 // The spare buffer is two ticks old, so building this tick cannot overwrite
 // either slice currently exposed through Contacts.
 type contactBuffers struct {
@@ -41,10 +37,10 @@ func canonicalPair(x, y core.EntityID) pairKey {
 // NewCollisionSystem returns the collision detector, which records overlaps in
 // [Contacts].
 //
-// castrum.New registers it in Tick.Resolve under [SystemName]. Movement made
+// castrum.New registers it in Tick.Resolve. Movement made
 // in Tick.Update is visible to collision detection in the same tick. Read
-// the resulting contacts in Tick.Complete or order a Tick.Resolve system after
-// it. When registering it manually, provide *[Queries] and *[signal.Hub]
+// the resulting contacts in Tick.Complete. When registering it manually,
+// provide *[Queries] and *[signal.Hub]
 // resources and update world transforms before running it.
 //
 // The system attaches [Contacts] to entities with both a [Collider] and a

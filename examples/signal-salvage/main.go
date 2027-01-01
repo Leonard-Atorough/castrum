@@ -133,10 +133,10 @@ func newGame() *castrum.Game {
 	result := makeResultScene()
 
 	addRoundSystems(game, result)
-	game.Schedule().Startup.Add(core.Func(func(*core.Context) {
+	game.Schedule().Startup.Add(core.SystemFunc(func(*core.Context) {
 		game.Schedule().SetGroupEnabled(roundGroup, false)
 	}))
-	game.Schedule().Frame.Prepare.Add(core.Func(func(ctx *core.Context) {
+	game.Schedule().Frame.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
 		world := ctx.World
 		state := core.Must(world.Resource[*runState]())
 		director := core.Must(world.Resource[*scene.Director]())
@@ -186,7 +186,7 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 
 	// Resolve core collection before timeout so a final-tick pickup wins.
 	tick := game.Schedule().Tick
-	tick.Update.System("round.player-motion", core.Func(func(ctx *core.Context) {
+	tick.Update.System(core.SystemFunc(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		for _, row := range playerQuery.Execute() {
 			direction := geom.Vector2{
@@ -203,7 +203,7 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 			row.MarkChanged()
 		}
 	})).InGroup(roundGroup)
-	tick.Update.System("round.pulse-motion", core.Func(func(ctx *core.Context) {
+	tick.Update.System(core.SystemFunc(func(ctx *core.Context) {
 		for _, row := range droneQuery.Execute() {
 			row.B.phase += ctx.DeltaTime.Seconds() * 1.5
 			row.A.Position = geom.Vector2{
@@ -213,7 +213,7 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 			row.MarkChanged()
 		}
 	})).InGroup(roundGroup)
-	tick.Resolve.System("round.collision-events", core.Func(func(ctx *core.Context) {
+	tick.Resolve.System(core.SystemFunc(func(ctx *core.Context) {
 		state := core.Must(ctx.World.Resource[*runState]())
 		player, _, _, ok := playerQuery.First()
 		if !ok {
@@ -242,8 +242,8 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 		}); err != nil {
 			panic(err)
 		}
-	})).After(collision.SystemName).InGroup(roundGroup)
-	tick.Resolve.System("round.score", hub.Consumer(func(ctx *core.Context, _ coreCollected) error {
+	})).InGroup(roundGroup)
+	tick.Resolve.System(hub.Consumer(func(ctx *core.Context, _ coreCollected) error {
 		state := core.Must(ctx.World.Resource[*runState]())
 		panel := core.Must(ctx.World.Resource[*debug.Panel]())
 		if state.finished {
@@ -259,8 +259,8 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 			hub.Emit(roundEnded{won: true})
 		}
 		return nil
-	})).After("round.collision-events").InGroup(roundGroup)
-	tick.Resolve.System("round.clock", hub.Consumer(func(ctx *core.Context, event gametime.Completed) error {
+	})).InGroup(roundGroup)
+	tick.Resolve.System(hub.Consumer(func(ctx *core.Context, event gametime.Completed) error {
 		state := core.Must(ctx.World.Resource[*runState]())
 		if state.finished ||
 			!event.Entity.HasComponent[roundClock](world) {
@@ -268,8 +268,8 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 		}
 		hub.Emit(roundEnded{})
 		return nil
-	})).After("round.score").InGroup(roundGroup)
-	tick.Complete.System("round.clock-display", core.Func(func(ctx *core.Context) {
+	})).InGroup(roundGroup)
+	tick.Complete.System(core.SystemFunc(func(ctx *core.Context) {
 		state := core.Must(ctx.World.Resource[*runState]())
 		for _, row := range clockQuery.Execute() {
 			seconds := int(math.Ceil(max(0, row.B.Duration-row.B.Elapsed).Seconds()))
@@ -280,7 +280,7 @@ func addRoundSystems(game *castrum.Game, result scene.Scene) {
 			row.C.Content = fmt.Sprintf("TIME  %02d", seconds)
 		}
 	})).InGroup(roundGroup)
-	tick.Complete.System("round.resolve", hub.Consumer(func(ctx *core.Context, event roundEnded) error {
+	tick.Complete.System(hub.Consumer(func(ctx *core.Context, event roundEnded) error {
 		state := core.Must(ctx.World.Resource[*runState]())
 		panel := core.Must(ctx.World.Resource[*debug.Panel]())
 		director := core.Must(ctx.World.Resource[*scene.Director]())

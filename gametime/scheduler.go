@@ -12,7 +12,7 @@ type entry struct {
 	name     string
 	dueTick  uint64
 	seq      uint64
-	action   core.Func
+	action   core.SystemFunc
 	interval uint64 // zero for one-time entries
 }
 
@@ -68,7 +68,7 @@ func NewScheduler(world *core.World) *Scheduler {
 // Once schedules sys to run once after delay ticks relative to the world's
 // current tick. It returns an error if name is empty or already registered,
 // sys is nil, or the due tick would overflow.
-func (s *Scheduler) Once(name string, delay uint64, sys core.Func) error {
+func (s *Scheduler) Once(name string, delay uint64, sys core.SystemFunc) error {
 	if err := s.validate(name, sys, "scheduler.Once"); err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (s *Scheduler) Once(name string, delay uint64, sys core.Func) error {
 // ticks after the world's current tick. It returns an error if name is empty
 // or already registered, sys is nil, interval is zero, or the first due tick
 // would overflow.
-func (s *Scheduler) Every(name string, interval uint64, sys core.Func) error {
+func (s *Scheduler) Every(name string, interval uint64, sys core.SystemFunc) error {
 	if err := s.validate(name, sys, "scheduler.Every"); err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func (s *Scheduler) Every(name string, interval uint64, sys core.Func) error {
 
 // AtTick schedules sys to run once at tick. It returns an error if name is
 // empty or already registered, sys is nil, or tick is in the past.
-func (s *Scheduler) AtTick(name string, tick uint64, sys core.Func) error {
+func (s *Scheduler) AtTick(name string, tick uint64, sys core.SystemFunc) error {
 	if err := s.validate(name, sys, "scheduler.AtTick"); err != nil {
 		return err
 	}
@@ -140,7 +140,7 @@ func (s *Scheduler) NextDue(name string) (uint64, bool) {
 	return e.dueTick, true
 }
 
-func (s *Scheduler) validate(name string, sys core.Func, source string) error {
+func (s *Scheduler) validate(name string, sys core.SystemFunc, source string) error {
 	if name == "" {
 		return errs.Newf("gametime", "Scheduler.validate", "%s: name must not be empty", source)
 	}
@@ -160,18 +160,14 @@ func (s *Scheduler) insert(e *entry) {
 	s.byName[e.name] = e
 }
 
-// SchedulerSystemName is the name used to register the scheduler system in
-// Tick.Prepare.
-const SchedulerSystemName = "engine.scheduler"
-
 // System returns the system that executes due entries from the scheduler.
-// Register it in Tick.Prepare as [SchedulerSystemName] so entries run before
+// Register it in Tick.Prepare so entries run before
 // Tick.Update. Due entries run in tick order, with registration order breaking
 // ties. A recurring entry runs once for each elapsed interval; entries scheduled
 // for the current tick during a callback also run in the same pass.
 //
 // A callback panic propagates and the panicking entry is not rescheduled.
-func (s *Scheduler) System() core.Func {
+func (s *Scheduler) System() core.SystemFunc {
 	return func(ctx *core.Context) {
 		for s.entries.Len() > 0 && (*s.entries)[0].dueTick <= ctx.Tick {
 			e := heap.Pop(s.entries).(*entry)

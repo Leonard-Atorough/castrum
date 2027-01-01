@@ -184,7 +184,7 @@ func run() {
 	panel.Message("WASD or arrows to move; the bars hit, the pickups heal")
 
 	tick := g.Schedule().Tick
-	tick.Update.Add(core.Func(func(ctx *core.Context) {
+	tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		stats, _ := player.Component[playerStats](ctx.World)
 		step := float64(stats.currentSpeed) * ctx.DeltaTime.Seconds()
@@ -198,7 +198,7 @@ func run() {
 	}))
 
 	// Contacts reflect this tick's movement and collision pass.
-	tick.Complete.Add(core.Func(func(ctx *core.Context) {
+	tick.Complete.Add(core.SystemFunc(func(ctx *core.Context) {
 		tint := playerColor
 		if contacts, ok := player.Component[collision.Contacts](ctx.World); ok && len(contacts.Current) > 0 {
 			tint = pickupColor
@@ -217,7 +217,7 @@ func run() {
 	tick.Complete.Add(hazardSystem(player, hazardMask))
 
 	var spin *core.Query2[core.Transform, rotation]
-	tick.Update.Add(core.Func(func(ctx *core.Context) {
+	tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		if spin == nil {
 			spin = core.NewQuery2[core.Transform, rotation](ctx.World)
 		}
@@ -233,7 +233,7 @@ func run() {
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
-func hazardSystem(player core.Entity, hazardMask uint32) core.Func {
+func hazardSystem(player core.Entity, hazardMask uint32) core.SystemFunc {
 	return func(ctx *core.Context) {
 		panel := core.Must(ctx.World.Resource[*debug.Panel]())
 		contacts, ok := player.Component[collision.Contacts](ctx.World)
@@ -262,7 +262,7 @@ func hazardSystem(player core.Entity, hazardMask uint32) core.Func {
 	}
 }
 
-func pickupSystem(w *core.World, player core.Entity) core.Func {
+func pickupSystem(w *core.World, player core.Entity) core.SystemFunc {
 	pickups := core.NewQuery2[core.Transform, pickupTag](w)
 	return func(ctx *core.Context) {
 		panel := core.Must(ctx.World.Resource[*debug.Panel]())

@@ -102,7 +102,7 @@ func run() {
 
 	panel.Status("controls", "R restarts the one-shot; SPACE starts the paused timer; P pauses the combat group")
 
-	g.Schedule().Tick.Prepare.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 
 		if actions.Pressed("restart_one_shot") {

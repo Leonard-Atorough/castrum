@@ -128,7 +128,7 @@ func newGame() (*castrum.Game, error) {
 	}
 
 	// Fixed-tick updates are interpolated by the renderer.
-	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		for _, entity := range spinners {
 			entity.Update(ctx.World, func(t *core.Transform) { t.Rotation += rotationSpeed })
 		}

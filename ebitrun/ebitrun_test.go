@@ -20,7 +20,6 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 	"github.com/Leonard-Atorough/castrum/input"
 	"github.com/Leonard-Atorough/castrum/render"
-	"github.com/Leonard-Atorough/castrum/schedule"
 )
 
 func TestDisplayPreferencesPersistence(t *testing.T) {
@@ -135,9 +134,11 @@ func TestRunnerAudioOrdering(t *testing.T) {
 				t.Fatal(err)
 			}
 			entity := g.World().NewEntity(player)
-			g.Schedule().Frame.Present.System("remove invalid audio", core.Func(func(ctx *core.Context) {
+			// An earlier stage always runs before Frame.Present, so the
+			// entity is gone before the engine audio reconciler.
+			g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
 				ctx.World.DestroyEntity(entity)
-			})).Before(AudioSystemName)
+			}))
 			if !runnerFirst {
 				mustRunner(t, g)
 			}
@@ -154,16 +155,6 @@ func TestRunnerRejectsDuplicateAudioController(t *testing.T) {
 	r := New()
 	if err := r.bind(g); err == nil {
 		t.Fatal("runner accepted a duplicate audio controller")
-	}
-}
-
-func TestDuplicateAudioKeyFailsAtStartupWithoutRunner(t *testing.T) {
-	g := mustGame(t)
-	system := core.Func(func(*core.Context) {})
-	g.Schedule().Frame.Present.System(AudioSystemName, system)
-	var duplicate schedule.DuplicateKeyError
-	if err := g.Startup(); !errors.As(err, &duplicate) || duplicate.Key != AudioSystemName {
-		t.Fatalf("Startup = %v, want duplicate key %q", err, AudioSystemName)
 	}
 }
 
@@ -296,7 +287,7 @@ func TestInvalidRunnerOptionsPanic(t *testing.T) {
 func TestUpdateAdvancesGame(t *testing.T) {
 	g := mustGame(t)
 	var frames int
-	g.Schedule().Frame.Prepare.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
 		frames++
 	}))
 	r := mustRunner(t, g)

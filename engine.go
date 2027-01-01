@@ -28,8 +28,7 @@ func (g *Game) wireEngine(options *Options) error {
 	g.world.InsertResource(sim)
 	g.sim = sim
 
-	// The runner overwrites the snapshot resource before each Advance. The
-	// zero value reads as no input until the first poll.
+	// The runner overwrites the snapshot resource before each Advance.
 	g.world.InsertResource(&input.Snapshot{})
 
 	real := gametime.NewReal(options.MaxFrameTime)
@@ -62,28 +61,24 @@ func (g *Game) wireEngine(options *Options) error {
 	g.world.InsertResource(reg)
 
 	tick, frame := g.schedule.Tick, g.schedule.Frame
-	tick.Prepare.System(core.PrevTransformSystemName, core.NewPrevTransformSystem())
-	tick.Resolve.System(render.CameraTrackingSystemRef, render.NewCameraTrackingSystem())
-	tick.Resolve.System(
-		core.HierarchyPropagationSystemName,
-		core.NewTransformPropagationSystem(),
-	).After(render.CameraTrackingSystemRef)
+	tick.Prepare.Add(core.NewPrevTransformSystem())
+	tick.Resolve.Add(render.NewCameraTrackingSystem(), core.NewTransformPropagationSystem())
 
 	scheduler := gametime.NewScheduler(g.world)
 	g.world.InsertResource(scheduler)
-	tick.Prepare.System(gametime.SchedulerSystemName, scheduler.System())
+	tick.Prepare.Add(scheduler.System())
 
 	g.world.InsertResource(gametime.NewGroups())
-	tick.Prepare.System(gametime.TimerSystemName, gametime.NewTimerSystem())
-	tick.Update.System(animation.SystemName, animation.NewAnimationSystem())
+	tick.Prepare.Add(gametime.NewTimerSystem())
+	tick.Update.Add(animation.NewAnimationSystem())
 	g.world.ProvideEager(func(*core.World) (*collision.Queries, error) {
 		return collision.NewQueries()
 	})
-	tick.Resolve.System(collision.SystemName, collision.NewCollisionSystem()).After(core.HierarchyPropagationSystemName)
+	tick.Resolve.Add(collision.NewCollisionSystem())
 
 	hub := signal.NewHub()
 	g.world.InsertResource(hub)
-	frame.Present.System(text.LayoutSystemRef, text.NewLayoutSystem())
+	frame.Present.Add(text.NewLayoutSystem())
 
 	panel := debug.NewPanel()
 	g.world.InsertResource(panel)
@@ -93,7 +88,7 @@ func (g *Game) wireEngine(options *Options) error {
 	g.world.InsertResource(&audio.Listener{})
 	backend := &audio.Backend{}
 	g.world.InsertResource(backend)
-	frame.Present.System(audio.SystemName, audio.NewAudioSystem())
+	frame.Present.Add(audio.NewAudioSystem())
 	return nil
 }
 
@@ -109,7 +104,7 @@ func (g *Game) wireInput(bindings input.Bindings, deadzone float64) error {
 	g.world.InsertResource[input.Actions](am)
 	g.world.InsertResource[input.Edges](am)
 
-	g.schedule.Frame.Prepare.System(input.FrameSystemName, input.NewFrameSystem(am))
-	g.schedule.Tick.Prepare.System(input.TickSystemName, input.NewTickSystem(am))
+	g.schedule.Frame.Prepare.System(input.NewFrameSystem(am))
+	g.schedule.Tick.Prepare.System(input.NewTickSystem(am))
 	return nil
 }

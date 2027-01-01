@@ -8,9 +8,6 @@ import (
 	"github.com/Leonard-Atorough/castrum/geom"
 )
 
-// CameraTrackingSystemRef names the camera tracking system in Tick.Resolve.
-const CameraTrackingSystemRef = "engine.camera-follow"
-
 type cameraTrackingSystem struct {
 	query *core.Query2[Camera, core.Transform]
 }
@@ -20,7 +17,7 @@ type cameraTrackingSystem struct {
 // valid target with a transform are skipped. [Camera.FollowSmoothing] and
 // [Camera.FollowEase] control the approach.
 //
-// The game registers it in Tick.Resolve under [CameraTrackingSystemRef],
+// The game registers it in Tick.Resolve,
 // before transform propagation.
 func NewCameraTrackingSystem() core.System {
 	return &cameraTrackingSystem{}

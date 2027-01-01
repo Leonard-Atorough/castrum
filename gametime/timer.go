@@ -220,13 +220,10 @@ func (g *Groups) SetScale(name string, scale float64) error {
 	return nil
 }
 
-// TimerSystemName is the name used to register the timer system in Tick.Prepare.
-const TimerSystemName = "engine.timer"
-
 // NewTimerSystem returns a system that advances running [Timer] components,
 // records completion ticks, and emits [Completed] signals.
 //
-// The game registers it in Tick.Prepare under [TimerSystemName]. When
+// The game registers it in Tick.Prepare. When
 // registering it manually, provide a non-nil *[signal.Hub] resource.
 // A *[Groups] resource is optional; without one, group settings have no effect.
 // The system does not remove completed timers.

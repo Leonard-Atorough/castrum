@@ -14,8 +14,8 @@ import (
 // track. A [LoopTrack] play does not finish.
 //
 // The game reconciles audio in Frame.Present when a controller is attached.
-// Read Finished after [SystemName] in that stage before the frame window
-// closes, or poll [Player.Completed] when the exact frame does not matter.
+// Read Finished in Frame.Present before the frame window closes, or poll
+// [Player.Completed] when the exact frame does not matter.
 type Finished struct {
 	// Entity is the entity whose play finished. A [OneShot]'s entity is
 	// destroyed on the same update, so its ID identifies the play only.
@@ -99,7 +99,7 @@ type audioSystem struct {
 }
 
 // NewAudioSystem returns a system that advances mixer fades and reconciles
-// players. The game registers it in Frame.Present under [SystemName].
+// players. The game registers it in Frame.Present.
 //
 // The world must provide a *[Mixer]. If a [Backend] has an attached
 // controller, the world must also provide a *[signal.Hub]; invalid players

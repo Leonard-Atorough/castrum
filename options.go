@@ -66,7 +66,7 @@ type Options struct {
 }
 
 type stateRegistration struct {
-	system  core.Func
+	system  core.SystemFunc
 	provide func(*core.World)
 }
 
@@ -196,15 +196,17 @@ func WithScenes() option {
 				return director, nil
 			})
 			sched := g.schedule
-			execute := core.Func(func(ctx *core.Context) {
+			execute := core.SystemFunc(func(ctx *core.Context) {
 				core.Must(ctx.World.Resource[*scene.Director]()).Execute(ctx)
 			})
-			startup := sched.Startup.System(scene.StartupSystemName, execute)
+			sceneStartup := sched.Startup.System(execute)
+			g.sceneStartupRef = sceneStartup
 			if len(opts.states) != 0 {
-				// Initial state hooks may queue the first scene.
-				startup.After(state.SystemName)
+				// Initial state hooks may queue the first scene. Feature
+				// order follows option order, so constrain explicitly.
+				sceneStartup.After(g.stateStartupRef)
 			}
-			sched.Frame.Prepare.System(scene.FrameSystemName, execute)
+			sched.Frame.Prepare.System(execute)
 			return nil
 		})
 	})
@@ -232,14 +234,14 @@ func WithState[S comparable](machine *state.Machine[S]) option {
 			for _, registration := range opts.states {
 				registration.provide(g.world)
 			}
-			states := core.Func(func(ctx *core.Context) {
+			states := core.SystemFunc(func(ctx *core.Context) {
 				for _, registration := range opts.states {
 					registration.system(ctx)
 				}
 			})
 			sched := g.schedule
-			sched.Startup.System(state.SystemName, states)
-			sched.Frame.Prepare.System(state.SystemName, states)
+			g.stateStartupRef = sched.Startup.System(states)
+			sched.Frame.Prepare.System(states)
 			return nil
 		})
 	})

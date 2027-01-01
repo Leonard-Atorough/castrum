@@ -84,20 +84,14 @@ func (t Transform) localSnapshot() PrevTransform {
 // read-only. An entity without a [PrevTransform] is not rendered.
 type PrevTransform geom.Transformation2D
 
-const (
-	// PrevTransformSystemName is the name under which castrum.New registers
-	// [NewPrevTransformSystem] in Tick.Prepare.
-	PrevTransformSystemName = "engine.prev-transform"
-)
-
 type prevTransformSystem struct {
 	update *Query2[Transform, PrevTransform]
 }
 
 // NewPrevTransformSystem returns a system that copies each entity's current
 // local [Transform.Matrix] into its [PrevTransform] when both are present.
-// The game registers it in Tick.Prepare under [PrevTransformSystemName], before
-// fixed-tick movement, to capture the starting pose for rendering.
+// The game registers it in Tick.Prepare, before fixed-tick movement, to
+// capture the starting pose for rendering.
 func NewPrevTransformSystem() System {
 	return &prevTransformSystem{}
 }

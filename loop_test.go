@@ -1,7 +1,6 @@
 package castrum
 
 import (
-	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -37,7 +36,7 @@ func TestAdvanceKeepsWorldChangeTickInStepWithSimTick(t *testing.T) {
 	// FixedTPS 4 => fixedDT = 250ms; one 1s advance runs four fixed ticks.
 	g := newTestGame(t, WithFixedTPS(4))
 	var mismatches int
-	g.Schedule().Tick.Update.System("change tick check", core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		if ctx.World.Tick() != ctx.Tick {
 			mismatches++
 		}
@@ -59,11 +58,11 @@ func TestAdvanceAccumulatesFixedTicks(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
 	var ticks, frames int
 	var frameDT, fixedDT time.Duration
-	g.Schedule().Frame.Present.System("frame counter", core.Func(func(ctx *core.Context) {
+	g.Schedule().Frame.Present.Add(core.SystemFunc(func(ctx *core.Context) {
 		frames++
 		frameDT = ctx.DeltaTime
 	}))
-	g.Schedule().Tick.Update.System("fixed counter", core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		ticks++
 		fixedDT = ctx.DeltaTime
 	}))
@@ -139,8 +138,8 @@ func TestMaxFrameTimeClampsElapsed(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(1), WithMaxFrameTime(50*time.Millisecond))
 	var ticks int
 	var frameDT time.Duration
-	g.Schedule().Tick.Update.System("tick counter", core.Func(func(*core.Context) { ticks++ }))
-	g.Schedule().Frame.Prepare.System("frame clock", core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
 		frameDT = ctx.DeltaTime
 	}))
 
@@ -158,7 +157,7 @@ func TestMaxTicksPerFrameDropsBacklog(t *testing.T) {
 	// FixedTPS 100 => fixedDT = 10ms; 1s due, capped at 5 ticks, backlog dropped.
 	g := newTestGame(t, WithFixedTPS(100), WithMaxFrameTime(time.Second))
 	var ticks int
-	g.Schedule().Tick.Update.System("tick counter", core.Func(func(*core.Context) { ticks++ }))
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
 
 	advanceTestGame(t, g, time.Second)
 	if ticks != 5 {
@@ -190,7 +189,7 @@ func TestAdvanceDrivesStages(t *testing.T) {
 		{s.Frame.Present, "present"},
 	} {
 		name := step.name
-		step.stage.Add(core.Func(func(*core.Context) {
+		step.stage.Add(core.SystemFunc(func(*core.Context) {
 			got = append(got, name)
 		}))
 	}
@@ -210,33 +209,10 @@ func TestAdvanceDrivesStages(t *testing.T) {
 	check(200*time.Millisecond, "frame prepare", "present")
 }
 
-func TestInvalidScheduleStopsStartupAndAdvanceBeforeSystems(t *testing.T) {
-	for _, name := range []string{"Startup", "Advance"} {
-		t.Run(name, func(t *testing.T) {
-			g := newTestGame(t)
-			ran := false
-			record := core.Func(func(*core.Context) { ran = true })
-			g.Schedule().Startup.Add(record)
-			g.Schedule().Frame.Prepare.Add(record)
-			g.Schedule().Frame.Present.System("invalid", record).After("missing")
-			var err error
-			if name == "Startup" {
-				err = g.Startup()
-			} else {
-				err = g.Advance(0)
-			}
-			var unknown schedule.UnknownSystemError
-			if !errors.As(err, &unknown) || unknown.Key != "missing" || ran {
-				t.Fatalf("err = %v, ran = %t; want composition error before execution", err, ran)
-			}
-		})
-	}
-}
-
 func TestStartupRunsOnce(t *testing.T) {
 	g := newTestGame(t)
 	var runs int
-	g.Schedule().Startup.System("startup counter", core.Func(func(*core.Context) { runs++ }))
+	g.Schedule().Startup.Add(core.SystemFunc(func(*core.Context) { runs++ }))
 
 	if err := g.Startup(); err != nil {
 		t.Fatalf("first Startup: %v", err)
@@ -261,7 +237,7 @@ func TestStartupResolvesEagerBeforeSystems(t *testing.T) {
 		resolved = true
 		return &startupProbe{}, nil
 	})
-	g.Schedule().Startup.System("probe", core.Func(func(ctx *core.Context) {
+	g.Schedule().Startup.Add(core.SystemFunc(func(ctx *core.Context) {
 		if !resolved {
 			t.Error("eager resource not resolved before startup systems ran")
 		}
@@ -284,7 +260,7 @@ func TestEngineRegistersPrevTransformCapture(t *testing.T) {
 		t.Fatalf("spawn prev = %v, ok %v, want the spawn position (7, 7)", prevPos, ok)
 	}
 
-	g.Schedule().Tick.Prepare.System("move", core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Prepare.Add(core.SystemFunc(func(ctx *core.Context) {
 		entity.Update(ctx.World, func(transform *core.Transform) {
 			transform.Position = geom.Vector2{X: 9, Y: 9}
 		})
@@ -317,18 +293,18 @@ func TestSignalWindowsBracketPrepareCatchUpAndPresentation(t *testing.T) {
 	tick := hub.NewReader[event]()
 	complete := hub.NewReader[event]()
 	var seen []event
-	g.Schedule().Frame.Prepare.Add(core.Func(func(*core.Context) {
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(*core.Context) {
 		if value, ok := prepare.Next(); ok {
 			t.Fatalf("previous frame leaked %q into Prepare", value)
 		}
 		hub.Emit(event("prepared"))
 	}))
-	g.Schedule().Tick.Prepare.Add(core.Func(func(*core.Context) {
+	g.Schedule().Tick.Prepare.Add(core.SystemFunc(func(*core.Context) {
 		if value, ok := tick.Next(); ok {
 			t.Fatalf("tick opened with stale event %q", value)
 		}
 	}))
-	g.Schedule().Tick.Complete.Add(core.Func(func(*core.Context) {
+	g.Schedule().Tick.Complete.Add(core.SystemFunc(func(*core.Context) {
 		hub.Emit(event("completed"))
 		if value, ok := complete.Next(); !ok || value != "completed" {
 			t.Fatalf("complete event = %q, %t", value, ok)
@@ -349,11 +325,11 @@ func TestFrameSystemPauseAppliesWithinSameAdvance(t *testing.T) {
 	// Advance reads the paused flag after Frame.Prepare.
 	g := newTestGame(t, WithFixedTPS(4))
 	var ticks, frames int
-	g.Schedule().Frame.Prepare.System("pauser", core.Func(func(*core.Context) {
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(*core.Context) {
 		frames++
 		g.Pause()
 	}))
-	g.Schedule().Tick.Update.System("tick counter", core.Func(func(*core.Context) { ticks++ }))
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
 
 	advanceTestGame(t, g, 250*time.Millisecond)
 	if frames != 1 || ticks != 0 {
@@ -369,11 +345,11 @@ func TestFrameSystemResumeAppliesWithinSameAdvance(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
 	g.Pause()
 	var ticks, frames int
-	g.Schedule().Frame.Prepare.System("resumer", core.Func(func(*core.Context) {
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(*core.Context) {
 		frames++
 		g.Resume()
 	}))
-	g.Schedule().Tick.Update.System("tick counter", core.Func(func(*core.Context) { ticks++ }))
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
 
 	advanceTestGame(t, g, 250*time.Millisecond)
 	if frames != 1 || ticks != 1 {
@@ -385,13 +361,13 @@ func TestFrameSystemTimeScaleAppliesWithinSameAdvance(t *testing.T) {
 	// FixedTPS 10 => fixedDT = 100ms; scale 2 doubles the contribution.
 	g := newTestGame(t, WithFixedTPS(10))
 	var ticks, frames int
-	g.Schedule().Frame.Prepare.System("scaler", core.Func(func(*core.Context) {
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(func(*core.Context) {
 		frames++
 		if err := g.SetTimeScale(2); err != nil {
 			t.Fatal(err)
 		}
 	}))
-	g.Schedule().Tick.Update.System("tick counter", core.Func(func(*core.Context) { ticks++ }))
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
 
 	advanceTestGame(t, g, 100*time.Millisecond)
 	if frames != 1 || ticks != 2 {
@@ -405,7 +381,7 @@ func TestFixedPhaseControlChangeDoesNotInterruptCurrentAdvance(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4), WithMaxFrameTime(time.Second))
 	var ticks int
 	pausedInTick := false
-	g.Schedule().Tick.Update.System("pauser", core.Func(func(*core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) {
 		ticks++
 		if !pausedInTick {
 			pausedInTick = true
@@ -426,7 +402,7 @@ func TestFixedPhaseControlChangeDoesNotInterruptCurrentAdvance(t *testing.T) {
 func TestTimeScaleChangePreservesRemainder(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
 	var ticks int
-	g.Schedule().Tick.Update.System("tick counter", core.Func(func(*core.Context) { ticks++ }))
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(*core.Context) { ticks++ }))
 	if err := g.SetTimeScale(0.5); err != nil {
 		t.Fatal(err)
 	}
@@ -456,22 +432,23 @@ func TestAdvanceFollowsReplacedHub(t *testing.T) {
 	g := newTestGame(t, WithFixedTPS(4))
 	var n uint64
 	var got []uint64
-	g.Schedule().Tick.Update.System("ping", core.Func(func(ctx *core.Context) {
-		n++
-		hub := core.Must(ctx.World.Resource[*signal.Hub]())
-		hub.Emit(advancePing{N: n})
-	}))
-	g.Schedule().Tick.Resolve.System("observe", core.Func(func(ctx *core.Context) {
-		hub := core.Must(ctx.World.Resource[*signal.Hub]())
-		reader := hub.NewReader[advancePing]()
-		for {
-			p, ok := reader.Next()
-			if !ok {
-				break
+	g.Schedule().Tick.Update.Add(
+		core.SystemFunc(func(ctx *core.Context) {
+			n++
+			hub := core.Must(ctx.World.Resource[*signal.Hub]())
+			hub.Emit(advancePing{N: n})
+		}),
+		core.SystemFunc(func(ctx *core.Context) {
+			hub := core.Must(ctx.World.Resource[*signal.Hub]())
+			reader := hub.NewReader[advancePing]()
+			for {
+				p, ok := reader.Next()
+				if !ok {
+					break
+				}
+				got = append(got, p.N)
 			}
-			got = append(got, p.N)
-		}
-	}))
+		}))
 	advanceTestGame(t, g, 250*time.Millisecond)
 	if len(got) != 1 || got[0] != 1 {
 		t.Fatalf("first advance pings = %v, want [1]", got)

@@ -10,23 +10,31 @@ import (
 )
 
 func TestComposeRejectsNilSystem(t *testing.T) {
-	for _, key := range []Key{"", "camera"} {
-		s := New()
-		if key == "" {
-			s.Frame.Present.Add(nil)
-		} else {
-			s.Frame.Present.System(key, nil)
-		}
-		plan, err := s.Compose()
-		if err == nil || !strings.Contains(err.Error(), "system must not be nil") ||
-			plan != nil || s.plan != nil {
-			t.Errorf("key %q: expected nil-system error and no plan, got plan %p, stored %p, error %v", key, plan, s.plan, err)
-		}
+	s := New()
+	s.Frame.Present.Add(nil)
+	plan, err := s.Compose()
+	if err == nil || !strings.Contains(err.Error(), "system must not be nil") ||
+		plan != nil || s.plan != nil {
+		t.Errorf("expected nil-system error and no plan, got plan %p, stored %p, error %v", plan, s.plan, err)
 	}
 }
 
+func TestSystemRejectsNilSystem(t *testing.T) {
+	s := New()
+	stage := s.Frame.Present
+	defer func() {
+		if recover() == nil {
+			t.Error("System accepted a nil system")
+		}
+		if got := len(stage.entries); got != 0 {
+			t.Errorf("got %d entries, want none after the rejected system", got)
+		}
+	}()
+	stage.System(nil)
+}
+
 func TestComposeReportsClosedCycle(t *testing.T) {
-	run := core.Func(func(*core.Context) {})
+	run := core.SystemFunc(func(*core.Context) {})
 	for _, tc := range []struct {
 		name     string
 		register func(*Stage)
@@ -35,28 +43,36 @@ func TestComposeReportsClosedCycle(t *testing.T) {
 		{
 			name: "dead end before return edge",
 			register: func(s *Stage) {
-				s.System("camera", run).Before("hud")
-				s.System("hud", run).Before("overlay", "camera")
-				s.System("overlay", run)
+				camera := s.System(run).Named("camera")
+				hud := s.System(run).Named("hud")
+				overlay := s.System(run).Named("overlay")
+				camera.Before(hud)
+				hud.Before(overlay, camera)
 			},
 			paths: []string{"camera -> hud -> camera", "hud -> camera -> hud"},
 		},
 		{
 			name: "rejoining a finished branch is not a cycle",
 			register: func(s *Stage) {
-				s.System("root", run).Before("left", "right", "root")
-				s.System("left", run).Before("leaf")
-				s.System("right", run).Before("leaf")
-				s.System("leaf", run)
+				root := s.System(run).Named("root")
+				left := s.System(run).Named("left")
+				right := s.System(run).Named("right")
+				leaf := s.System(run).Named("leaf")
+				root.Before(left, right, root)
+				left.Before(leaf)
+				right.Before(leaf)
 			},
 			paths: []string{"root -> root"},
 		},
 		{
 			name: "self cycle reached through a blocked prefix",
 			register: func(s *Stage) {
-				s.System("bridge", run).After("source").Before("sink")
-				s.System("sink", run).After("sink")
-				s.System("source", run).After("source")
+				bridge := s.System(run).Named("bridge")
+				sink := s.System(run).Named("sink")
+				source := s.System(run).Named("source")
+				bridge.After(source).Before(sink)
+				sink.After(sink)
+				source.After(source)
 			},
 			paths: []string{"sink -> sink", "source -> source"},
 		},
@@ -81,12 +97,16 @@ func TestComposeReportsClosedCycle(t *testing.T) {
 func TestExplainShowsComposedFlights(t *testing.T) {
 	s := New()
 	stage := s.Frame.Present
-	run := core.Func(func(*core.Context) {})
-	stage.System("present", run).After("hud", "mix")
-	stage.System("mix", run).After("audio")
-	stage.System("hud", run).After("camera")
-	stage.System("camera", run)
-	stage.System("audio", run).InGroup("sound")
+	run := core.SystemFunc(func(*core.Context) {})
+	present := stage.System(run).Named("present")
+	mix := stage.System(run).Named("mix")
+	hud := stage.System(run).Named("hud")
+	camera := stage.System(run).Named("camera")
+	audio := stage.System(run).Named("audio")
+	present.After(hud, mix)
+	mix.After(audio)
+	hud.After(camera)
+	audio.InGroup("sound")
 	s.Startup.Add(run)
 
 	plan, err := s.Compose()
@@ -116,7 +136,7 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 	stage := s.Tick.Update
 	ctx := &core.Context{}
 	var calls []string
-	record := func(label string) core.Func {
+	record := func(label string) core.SystemFunc {
 		return func(got *core.Context) {
 			if got != ctx {
 				t.Fatal("system received a different context")
@@ -124,13 +144,14 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 			calls = append(calls, label)
 		}
 	}
-	stage.System("last", record("last")).After("first")
-	stage.System("first", core.Func(func(ctx *core.Context) {
+	first := stage.System(core.SystemFunc(func(ctx *core.Context) {
 		s.SetGroupEnabled("debug", false)
 		record("first")(ctx)
 	}))
-	stage.System("debug", record("debug")).InGroup("debug")
-	stage.System("other", record("other"))
+	last := stage.System(record("last")).After(first)
+	stage.System(record("debug")).InGroup("debug")
+	stage.System(record("other"))
+	_ = last
 	func() {
 		defer func() {
 			r := recover()
@@ -155,7 +176,7 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 func TestRunPropagatesSystemPanic(t *testing.T) {
 	s := New()
 	cause := errors.New("failed")
-	s.Startup.Add(core.Func(func(*core.Context) { panic(cause) }), core.Func(func(*core.Context) {
+	s.Startup.Add(core.SystemFunc(func(*core.Context) { panic(cause) }), core.SystemFunc(func(*core.Context) {
 		t.Fatal("ran after panic")
 	}))
 	if _, err := s.Compose(); err != nil {
@@ -177,8 +198,8 @@ func TestInitRunsOnceBeforeFirstEnabledRun(t *testing.T) {
 	s := New()
 	var inits, runs int
 	stateful := &countingSystem{inits: &inits, runs: &runs}
-	s.Tick.Update.System("stateful", stateful)
-	s.Tick.Update.System("gated", core.Func(func(*core.Context) {})).InGroup("off")
+	s.Tick.Update.System(stateful)
+	s.Tick.Update.System(core.SystemFunc(func(*core.Context) {})).InGroup("off")
 	if _, err := s.Compose(); err != nil {
 		t.Fatal(err)
 	}

@@ -65,8 +65,8 @@ func New() *Schedule {
 // declaration order. Systems made ready by one flight join the next in the
 // order they became ready. Sharing a flight does not imply concurrency safety.
 //
-// Compose rejects nil functions, duplicate or unknown keys within a stage,
-// and dependency cycles. An error leaves any previous plan in place.
+// Compose rejects nil systems added with [Stage.Add] and dependency cycles.
+// An error leaves any previous plan in place.
 // Each successful composition starts all named groups enabled.
 func (s *Schedule) Compose() (*Plan, error) {
 	plan := &Plan{
@@ -81,40 +81,22 @@ func (s *Schedule) Compose() (*Plan, error) {
 		}
 
 		entries := st.entries
-		indexByKey := make(map[Key]int)
 		waiting := make([]int, len(entries))
 		dependents := make([][]int, len(entries))
 		for i, e := range entries {
 			if e.sys == nil {
-				return nil, errs.Newf("schedule", "Schedule.Compose", "stage %d entry %d (%q): system must not be nil", st.id, i, e.key)
+				return nil, errs.Newf("schedule", "Schedule.Compose", "stage %s entry %d (%s): system must not be nil", stageNames[st.id], i, e.label(i))
 			}
-			if e.key == "" {
-				continue // anonymous systems have no name to lookup
-			}
-
-			if _, exists := indexByKey[e.key]; exists {
-				return nil, DuplicateKeyError{Key: e.key}
-			}
-			indexByKey[e.key] = i
 		}
 
 		for i, e := range entries {
-
 			for _, after := range e.after {
-				j, ok := indexByKey[after]
-				if !ok {
-					return nil, UnknownSystemError{Key: after, Direction: "after"}
-				}
 				waiting[i]++
-				dependents[j] = append(dependents[j], i)
+				dependents[after] = append(dependents[after], i)
 			}
 			for _, before := range e.before {
-				j, ok := indexByKey[before]
-				if !ok {
-					return nil, UnknownSystemError{Key: before, Direction: "before"}
-				}
-				dependents[i] = append(dependents[i], j)
-				waiting[j]++
+				dependents[i] = append(dependents[i], before)
+				waiting[before]++
 			}
 		}
 
@@ -130,16 +112,13 @@ func (s *Schedule) Compose() (*Plan, error) {
 			start = len(ready) // Newly ready entries belong to the next flight.
 			steps := make(flight, 0, len(current))
 			for _, i := range current {
-				entry := entries[i]
-				step := step{sys: entry.sys, label: string(entry.key), entry: &entry}
-				if entry.key == "" {
-					step.label = fmt.Sprintf("anonymous[%d]", i)
-				}
-				if entry.group != "" {
-					gate := plan.groups[entry.group]
+				e := &entries[i]
+				step := step{sys: e.sys, label: e.label(i), entry: e}
+				if e.group != "" {
+					gate := plan.groups[e.group]
 					if gate == nil {
 						gate = &groupState{enabled: true}
-						plan.groups[entry.group] = gate
+						plan.groups[e.group] = gate
 					}
 					step.gate = gate
 				}
@@ -177,6 +156,15 @@ func (s *Schedule) SetGroupEnabled(g Group, enabled bool) {
 	}
 }
 
+// label names the entry for [Plan.Explain] and cycle reports: its name if
+// set, otherwise its zero-based declaration index.
+func (e *entry) label(index int) string {
+	if e.name != "" {
+		return e.name
+	}
+	return fmt.Sprintf("anonymous[%d]", index)
+}
+
 func reportCycle(entries []entry, waiting []int, dependents [][]int) string {
 	state := make([]visitState, len(entries))
 	for i := range waiting {
@@ -206,9 +194,9 @@ func visit(i int, waiting []int, entries []entry, dependents [][]int, path []int
 		path = path[slices.Index(path, i):]
 		var names []string
 		for _, j := range path {
-			names = append(names, string(entries[j].key))
+			names = append(names, entries[j].label(j))
 		}
-		names = append(names, string(entries[i].key))
+		names = append(names, entries[i].label(i))
 		return strings.Join(names, " -> ")
 	}
 	state[i] = onPath
@@ -224,30 +212,9 @@ func visit(i int, waiting []int, entries []entry, dependents [][]int, path []int
 	return ""
 }
 
-// DuplicateKeyError identifies a Key registered more than once in one stage.
-type DuplicateKeyError struct {
-	Key Key
-}
-
-// Error names the duplicate key.
-func (e DuplicateKeyError) Error() string {
-	return errs.Newf("schedule", "DuplicateKey", "duplicate key: %s", e.Key).Error()
-}
-
-// UnknownSystemError identifies a Key referenced but not registered in the same
-// stage. Direction is the constraint that referenced it: "before" or "after".
-type UnknownSystemError struct {
-	Key       Key
-	Direction string
-}
-
-// Error names the missing key and its constraint.
-func (e UnknownSystemError) Error() string {
-	return errs.Newf("schedule", "UnknownSystem", "unknown system %s in %s", e.Key, e.Direction).Error()
-}
-
-// DependencyCycleError reports one dependency cycle. Path lists the keys in
-// ordering direction, repeating the first key at the end to close the loop.
+// DependencyCycleError reports one dependency cycle. Path lists the system
+// labels in ordering direction, repeating the first label at the end to close
+// the loop.
 type DependencyCycleError struct {
 	Path string
 }

@@ -23,11 +23,11 @@ func newSchedulerAtTick(tick uint64) (*Scheduler, *core.World) {
 	return NewScheduler(world), world
 }
 
-func noop() core.Func {
+func noop() core.SystemFunc {
 	return func(ctx *core.Context) {}
 }
 
-func record(log *[]string, name string) core.Func {
+func record(log *[]string, name string) core.SystemFunc {
 	return func(ctx *core.Context) {
 		*log = append(*log, name)
 	}
@@ -48,12 +48,12 @@ var errBoom = errors.New("boom")
 func TestValidation(t *testing.T) {
 	type method struct {
 		name string
-		fn   func(s *Scheduler, name string, sys core.Func) error
+		fn   func(s *Scheduler, name string, sys core.SystemFunc) error
 	}
 	methods := []method{
-		{"Once", func(s *Scheduler, name string, sys core.Func) error { return s.Once(name, 1, sys) }},
-		{"Every", func(s *Scheduler, name string, sys core.Func) error { return s.Every(name, 1, sys) }},
-		{"AtTick", func(s *Scheduler, name string, sys core.Func) error { return s.AtTick(name, 1, sys) }},
+		{"Once", func(s *Scheduler, name string, sys core.SystemFunc) error { return s.Once(name, 1, sys) }},
+		{"Every", func(s *Scheduler, name string, sys core.SystemFunc) error { return s.Every(name, 1, sys) }},
+		{"AtTick", func(s *Scheduler, name string, sys core.SystemFunc) error { return s.AtTick(name, 1, sys) }},
 	}
 
 	for i, m := range methods {
@@ -329,7 +329,7 @@ func TestExecuteEvery(t *testing.T) {
 func TestExecutePanic(t *testing.T) {
 	s, w := newScheduler()
 	var log []string
-	boom := core.Func(func(ctx *core.Context) { panic(errBoom) })
+	boom := core.SystemFunc(func(ctx *core.Context) { panic(errBoom) })
 	if err := s.AtTick("boom", 2, boom); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
@@ -363,7 +363,7 @@ func TestExecuteCancelInterplay(t *testing.T) {
 	t.Run("cancelled while collected", func(t *testing.T) {
 		s, w := newScheduler()
 		var log []string
-		first := core.Func(func(ctx *core.Context) {
+		first := core.SystemFunc(func(ctx *core.Context) {
 			log = append(log, "first")
 			if err := s.Cancel("second"); err != nil {
 				panic(err)
@@ -392,7 +392,7 @@ func TestExecuteCancelInterplay(t *testing.T) {
 	t.Run("cancelled by its own action", func(t *testing.T) {
 		s, w := newScheduler()
 		var log []string
-		self := core.Func(func(ctx *core.Context) {
+		self := core.SystemFunc(func(ctx *core.Context) {
 			log = append(log, "self")
 			if err := s.Cancel("self"); err != nil {
 				panic(err)
@@ -416,7 +416,7 @@ func TestExecuteCancelInterplay(t *testing.T) {
 	t.Run("cancel and reschedule under the same name", func(t *testing.T) {
 		s, w := newScheduler()
 		var log []string
-		first := core.Func(func(ctx *core.Context) {
+		first := core.SystemFunc(func(ctx *core.Context) {
 			log = append(log, "first")
 			if err := s.Cancel("job"); err != nil {
 				panic(err)
@@ -451,7 +451,7 @@ func TestExecuteCancelInterplay(t *testing.T) {
 	t.Run("panic after self-cancel does not resurrect", func(t *testing.T) {
 		s, w := newScheduler()
 		var log []string
-		failing := core.Func(func(ctx *core.Context) {
+		failing := core.SystemFunc(func(ctx *core.Context) {
 			log = append(log, "failing")
 			_ = s.Cancel("flaky")
 			panic(errBoom)
