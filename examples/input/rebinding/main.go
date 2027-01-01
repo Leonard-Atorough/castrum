@@ -34,7 +34,6 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor) {
 		t.Position = geom.Vector2{X: 560, Y: 200}
 	})
 	prepare := g.Schedule().Frame.Prepare
-	prepare.System("edit controls", core.Func(e.update)).After(input.FrameSystemName)
 	labels := make([]core.Entity, 4)
 	for line := range labels {
 		label := g.World().NewEntity(
@@ -43,7 +42,7 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor) {
 		)
 		labels[line] = label
 	}
-	prepare.System("show controls", core.Func(func(ctx *core.Context) {
+	prepare.Add(core.Func(e.update), core.Func(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		var keys []string
 		for _, bound := range actions.Bindings()["ping"] {
@@ -62,7 +61,7 @@ func newGame(directory *asset.Directory) (*castrum.Game, *editor) {
 				x.Content = lines[i]
 			})
 		}
-	})).After("edit controls")
+	}))
 	return g, e
 }
 

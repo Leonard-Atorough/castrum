@@ -416,10 +416,3 @@ func WithHooks(h Hooks) Option {
 		r.hooksSet = true
 	}
 }
-
-const (
-	// StartupSystemName is the scene system's registration name in Startup.
-	StartupSystemName = "scene-startup"
-	// FrameSystemName is the scene system's registration name in Frame.Prepare.
-	FrameSystemName = "scene"
-)

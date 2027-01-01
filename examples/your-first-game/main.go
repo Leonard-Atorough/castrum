@@ -339,14 +339,14 @@ func registerSystems(g *castrum.Game) {
 	s := g.Schedule()
 	s.Frame.Prepare.Add(controlsSystem())
 	update := s.Tick.Update
-	update.System("player.move", moveSystem()).InGroup("playing")
-	update.System("player.turret", turretSystem()).InGroup("playing").After("player.move")
-	update.System("player.fire", fireSystem()).InGroup("playing").After("player.turret")
-	update.System("bullets.move", moveBulletsSystem()).InGroup("playing").After("player.fire")
-	update.System("enemy.spawn", spawnSystem()).InGroup("playing").After("player.turret")
-	update.System("enemies.move", enemiesSystem()).InGroup("playing").After("enemy.spawn")
-	s.Tick.Resolve.System("bullets.hits", bulletHitsSystem()).InGroup("playing").After(collision.SystemName)
-	s.Tick.Resolve.System("game.danger", dangerSystem()).InGroup("playing").After("bullets.hits")
+	update.System(moveSystem()).InGroup("playing")
+	update.System(turretSystem()).InGroup("playing")
+	update.System(fireSystem()).InGroup("playing")
+	update.System(moveBulletsSystem()).InGroup("playing")
+	update.System(spawnSystem()).InGroup("playing")
+	update.System(enemiesSystem()).InGroup("playing")
+	s.Tick.Resolve.System(bulletHitsSystem()).InGroup("playing")
+	s.Tick.Resolve.System(dangerSystem()).InGroup("playing")
 	s.Tick.Complete.Add(hudSystem())
 }
 
@@ -388,7 +388,6 @@ func moveSystem() core.Func {
 				t.Rotation += TurnSpeed * dt
 			}
 		})
-		return
 	}
 }
 
@@ -406,7 +405,7 @@ func turretSystem() core.Func {
 		ents.turret.Update(ctx.World, func(t *core.Transform) {
 			t.Rotation = math.Atan2(aim.X, -aim.Y) - hullRot
 		})
-		return
+
 	}
 }
 
@@ -457,7 +456,6 @@ func moveBulletsSystem() core.Func {
 			row.A.Position = row.A.Position.Add(geom.Vector2{X: 0, Y: -1}.Rotate(row.A.Rotation).Mul(step))
 			row.MarkChanged()
 		}
-		return
 	}
 }
 
@@ -506,7 +504,6 @@ func bulletHitsSystem() core.Func {
 				panic(err)
 			}
 		}
-		return
 	}
 }
 
@@ -532,7 +529,6 @@ func spawnSystem() core.Func {
 			Y: math.Sin(angle) * radius,
 		})
 		spawnEnemy(&ctx.Commands, at)
-		return
 	}
 }
 
@@ -582,7 +578,6 @@ func enemiesSystem() core.Func {
 				}
 			}
 		}
-		return
 	}
 }
 
@@ -649,7 +644,6 @@ func hudSystem() core.Func {
 				s.Content = fmt.Sprintf("reloading %.1fs", (gun.Duration - gun.Elapsed).Seconds())
 			}
 		})
-		return
 	}
 }
 

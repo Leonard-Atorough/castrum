@@ -8,9 +8,6 @@ import (
 	"github.com/Leonard-Atorough/castrum/errs"
 )
 
-// LayoutSystemRef names the text layout system in Frame.Present.
-const LayoutSystemRef = "engine.text-layout"
-
 type layoutSystem struct {
 	query      *core.Query2[Text, ComputedText]
 	orphan     *core.Query1[ComputedText]
@@ -21,10 +18,10 @@ type layoutSystem struct {
 // with [Text] and removes it when Text is removed. Valid text with empty
 // content has empty bounds and no lines.
 //
-// The game registers the system in Frame.Present under [LayoutSystemRef].
-// Order presentation systems that edit text before it and systems that consume
-// the layout after it. Additions and removals take effect when the system's
-// commands are flushed.
+// The game registers the system in Frame.Present. Presentation systems that
+// edit text should register in Frame.Prepare; systems that consume the layout
+// register after it in Frame.Present by declaration order. Additions and
+// removals take effect when the system's commands are flushed.
 //
 // The world must have an *[asset.Loader] resource; Run panics if it is absent.
 // Invalid text and font-loading failures are logged, leaving no usable layout

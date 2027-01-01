@@ -184,10 +184,6 @@ func orphanChild(w *World, child Entity) {
 	child.RemoveParent(w)
 }
 
-// HierarchyPropagationSystemName is the engine's transform propagation system
-// name.
-const HierarchyPropagationSystemName = "engine.hierarchy-propagation"
-
 // transformPropagationSystem updates each entity's [WorldTransform] from its
 // local [Transform] and ancestor transforms. It builds its queries in Init,
 // binding to that world for its lifetime.
@@ -229,7 +225,7 @@ func (s *transformPropagationSystem) Run(ctx *Context) {
 
 // NewTransformPropagationSystem returns the system that updates each entity's
 // [WorldTransform] from its local [Transform] and ancestor transforms. The
-// engine registers it in Tick.Resolve under [HierarchyPropagationSystemName].
+// engine registers it in Tick.Resolve after camera tracking.
 // It panics if a resulting world transform is invalid; earlier updates remain
 // applied.
 func NewTransformPropagationSystem() System {

@@ -8,37 +8,53 @@ import (
 	"github.com/Leonard-Atorough/castrum/core"
 )
 
-func TestRegistrationAccumulatesAndCopiesDependencies(t *testing.T) {
+func TestRefAccumulatesDependencies(t *testing.T) {
 	stage := New().Frame.Present
-	r := stage.System("hud", core.Func(func(*core.Context) {}))
-	before := []Key{"draw"}
-	after := []Key{"camera"}
-	r.Before(before...).After(after...)
-	before[0], after[0] = "changed", "changed"
-	r.Before("overlay").After("score")
+	run := core.Func(func(*core.Context) {})
+	draw := stage.System(run)
+	camera := stage.System(run)
+	overlay := stage.System(run)
+	score := stage.System(run)
+	hud := stage.System(run)
+	hud.Before(draw).After(camera)
+	hud.Before(overlay).After(score)
 
-	e := stage.entries[0]
-	if want := []Key{"draw", "overlay"}; !slices.Equal(e.before, want) {
+	e := stage.entries[4]
+	if want := []int{0, 2}; !slices.Equal(e.before, want) {
 		t.Errorf("before = %v, want %v", e.before, want)
 	}
-	if want := []Key{"camera", "score"}; !slices.Equal(e.after, want) {
+	if want := []int{1, 3}; !slices.Equal(e.after, want) {
 		t.Errorf("after = %v, want %v", e.after, want)
 	}
 }
 
-func TestSystemRejectsEmptyKey(t *testing.T) {
-	stage := New().Tick.Update
+func TestRefRejectsForeignAndZeroRefs(t *testing.T) {
+	s := New()
 	run := core.Func(func(*core.Context) {})
-	stage.Add(run)
-	defer func() {
-		if recover() == nil {
-			t.Error("System accepted an empty key")
-		}
-		if got := len(stage.entries); got != 1 {
-			t.Errorf("got %d entries, want only the anonymous system", got)
-		}
-	}()
-	stage.System("", run)
+	present := s.Frame.Present.System(run)
+	tick := s.Tick.Update.System(run)
+	var zero Ref
+	for _, tc := range []struct {
+		name string
+		call func()
+	}{
+		{"cross-stage After", func() { present.After(tick) }},
+		{"cross-stage Before", func() { present.Before(tick) }},
+		{"zero Ref After", func() { present.After(zero) }},
+		{"zero Ref Before", func() { present.Before(zero) }},
+		{"zero Ref as receiver", func() { zero.After(present) }},
+		{"zero Ref Named", func() { zero.Named("x") }},
+		{"zero Ref InGroup", func() { zero.InGroup("g") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("expected a panic")
+				}
+			}()
+			tc.call()
+		})
+	}
 }
 
 func TestStageFlushesCommandsBetweenFlights(t *testing.T) {
@@ -48,15 +64,15 @@ func TestStageFlushesCommandsBetweenFlights(t *testing.T) {
 	s := New()
 	stage := s.Tick.Update
 	var peerSawEntity, dependentSawDestroyedEntity bool
-	stage.System("destroy", core.Func(func(ctx *core.Context) {
+	destroy := stage.System(core.Func(func(ctx *core.Context) {
 		ctx.Commands.Destroy(entity)
 	}))
-	stage.System("peer", core.Func(func(ctx *core.Context) {
+	stage.System(core.Func(func(ctx *core.Context) {
 		peerSawEntity = ctx.World.HasEntity(entity)
 	}))
-	stage.System("dependent", core.Func(func(ctx *core.Context) {
+	stage.System(core.Func(func(ctx *core.Context) {
 		dependentSawDestroyedEntity = !ctx.World.HasEntity(entity)
-	})).After("destroy")
+	})).After(destroy)
 	if _, err := s.Compose(); err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
@@ -77,10 +93,10 @@ func TestStageDiscardsFlightCommandsOnSystemError(t *testing.T) {
 	s := New()
 	stage := s.Tick.Update
 	cause := errors.New("system failed")
-	stage.System("queue-destroy", core.Func(func(ctx *core.Context) {
+	stage.System(core.Func(func(ctx *core.Context) {
 		ctx.Commands.Destroy(entity)
 	}))
-	stage.System("fail", core.Func(func(*core.Context) {
+	stage.System(core.Func(func(*core.Context) {
 		panic(cause)
 	}))
 	if _, err := s.Compose(); err != nil {
@@ -117,15 +133,15 @@ func TestStageSkipsFailedCommandAndContinues(t *testing.T) {
 	s := New()
 	stage := s.Tick.Update
 	var peerRan, dependentRan bool
-	stage.System("invalid-command", core.Func(func(ctx *core.Context) {
+	invalid := stage.System(core.Func(func(ctx *core.Context) {
 		ctx.Commands.Destroy(core.NewEntity(999)) // fails: not live; logged and skipped
 	}))
-	stage.System("peer", core.Func(func(*core.Context) {
+	stage.System(core.Func(func(*core.Context) {
 		peerRan = true
 	}))
-	stage.System("dependent", core.Func(func(*core.Context) {
+	stage.System(core.Func(func(*core.Context) {
 		dependentRan = true
-	})).After("invalid-command")
+	})).After(invalid)
 	if _, err := s.Compose(); err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
@@ -144,18 +160,18 @@ func TestSpawnTicketResolvesBeforeDependentFlight(t *testing.T) {
 	stage := s.Tick.Update
 	var ticket core.SpawnTicket
 	var spawned core.Entity
-	stage.System("spawn", core.Func(func(ctx *core.Context) {
+	spawn := stage.System(core.Func(func(ctx *core.Context) {
 		ticket = ctx.Commands.Spawn(core.Transform{})
 
 	}))
-	stage.System("use-spawn", core.Func(func(ctx *core.Context) {
+	stage.System(core.Func(func(ctx *core.Context) {
 		var ok bool
 		spawned, ok = ticket.Entity()
 		if !ok {
 			t.Error("spawn ticket was unresolved in dependent flight")
 		}
 
-	})).After("spawn")
+	})).After(spawn)
 	if _, err := s.Compose(); err != nil {
 		t.Fatalf("Compose: %v", err)
 	}

@@ -26,6 +26,10 @@ type Game struct {
 
 	mainCamera core.Entity
 
+	// Cross-feature ordering refs
+	stateStartupRef schedule.Ref
+	sceneStartupRef schedule.Ref
+
 	acc   time.Duration
 	state lifecycle
 
@@ -89,8 +93,20 @@ func newGame(opts ...option) (*Game, error) {
 	// Features are applied in registration order: the order options were
 	// passed to New decides the order their systems are registered in. Input
 	// wiring runs first so feature systems in the same phases see fresh
-	// actions.
+	// actions. State features always apply before scene features so the
+	// scene startup system can order after the state startup system.
 	for _, f := range options.features {
+		if f.name == "scenes" {
+			continue
+		}
+		if err := f.enable(g, &options); err != nil {
+			return nil, errs.Wrapf("castrum", "newGame", err, "enable %s", f.name)
+		}
+	}
+	for _, f := range options.features {
+		if f.name != "scenes" {
+			continue
+		}
 		if err := f.enable(g, &options); err != nil {
 			return nil, errs.Wrapf("castrum", "newGame", err, "enable %s", f.name)
 		}
@@ -124,6 +140,11 @@ func (g *Game) MainCamera() core.Entity {
 
 // Schedule returns the game's system registrations. Set up stages before
 // Startup or the first Advance. To apply later edits, explicitly compose again.
+//
+// Engine systems are registered by [New] before user systems, and systems
+// within a stage run in registration order, so user systems need no explicit
+// constraints to run after them. To run before an engine system in the same
+// stage, register in an earlier stage instead.
 func (g *Game) Schedule() *schedule.Schedule { return g.schedule }
 
 func (g *Game) ensurePlan() error {

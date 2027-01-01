@@ -199,12 +199,14 @@ func WithScenes() option {
 			execute := core.Func(func(ctx *core.Context) {
 				core.Must(ctx.World.Resource[*scene.Director]()).Execute(ctx)
 			})
-			startup := sched.Startup.System(scene.StartupSystemName, execute)
+			sceneStartup := sched.Startup.System(execute)
+			g.sceneStartupRef = sceneStartup
 			if len(opts.states) != 0 {
-				// Initial state hooks may queue the first scene.
-				startup.After(state.SystemName)
+				// Initial state hooks may queue the first scene. Feature
+				// order follows option order, so constrain explicitly.
+				sceneStartup.After(g.stateStartupRef)
 			}
-			sched.Frame.Prepare.System(scene.FrameSystemName, execute)
+			sched.Frame.Prepare.System(execute)
 			return nil
 		})
 	})
@@ -238,8 +240,8 @@ func WithState[S comparable](machine *state.Machine[S]) option {
 				}
 			})
 			sched := g.schedule
-			sched.Startup.System(state.SystemName, states)
-			sched.Frame.Prepare.System(state.SystemName, states)
+			g.stateStartupRef = sched.Startup.System(states)
+			sched.Frame.Prepare.System(states)
 			return nil
 		})
 	})

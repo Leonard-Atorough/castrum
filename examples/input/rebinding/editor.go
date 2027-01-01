@@ -104,5 +104,4 @@ func (e *editor) update(ctx *core.Context) {
 			break
 		}
 	}
-	return
 }
