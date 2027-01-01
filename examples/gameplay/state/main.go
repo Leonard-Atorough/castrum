@@ -72,10 +72,10 @@ func (d *demonstration) readout() string {
 func newGame() (*castrum.Game, *demonstration) {
 	d := &demonstration{machine: state.New[mode]().WithInitial(idle)}
 	for _, value := range []mode{idle, playing, done} {
-		d.machine.OnEnter(value, core.Func(func(*core.Context) {
+		d.machine.OnEnter(value, core.SystemFunc(func(*core.Context) {
 			d.record("enter " + string(value))
 		}))
-		d.machine.OnExit(value, core.Func(func(*core.Context) {
+		d.machine.OnExit(value, core.SystemFunc(func(*core.Context) {
 			d.record("exit " + string(value))
 		}))
 	}
@@ -99,7 +99,7 @@ func newGame() (*castrum.Game, *demonstration) {
 	}
 	hub := core.Must(g.World().Resource[*signal.Hub]())
 	g.Schedule().Frame.Prepare.Add(
-		core.Func(d.controls),
+		core.SystemFunc(d.controls),
 		hub.Consumer(
 			func(_ *core.Context, event state.Initialized[mode]) error {
 				d.record("initialized " + string(event.State))
@@ -112,7 +112,7 @@ func newGame() (*castrum.Game, *demonstration) {
 				return nil
 			},
 		),
-		core.Func(func(ctx *core.Context) {
+		core.SystemFunc(func(ctx *core.Context) {
 			lines := strings.Split(d.readout(), "\n")
 			for i, label := range labels {
 				content := ""

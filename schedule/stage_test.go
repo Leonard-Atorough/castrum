@@ -10,7 +10,7 @@ import (
 
 func TestRefAccumulatesDependencies(t *testing.T) {
 	stage := New().Frame.Present
-	run := core.Func(func(*core.Context) {})
+	run := core.SystemFunc(func(*core.Context) {})
 	draw := stage.System(run)
 	camera := stage.System(run)
 	overlay := stage.System(run)
@@ -30,7 +30,7 @@ func TestRefAccumulatesDependencies(t *testing.T) {
 
 func TestRefRejectsForeignAndZeroRefs(t *testing.T) {
 	s := New()
-	run := core.Func(func(*core.Context) {})
+	run := core.SystemFunc(func(*core.Context) {})
 	present := s.Frame.Present.System(run)
 	tick := s.Tick.Update.System(run)
 	var zero Ref
@@ -64,13 +64,13 @@ func TestStageFlushesCommandsBetweenFlights(t *testing.T) {
 	s := New()
 	stage := s.Tick.Update
 	var peerSawEntity, dependentSawDestroyedEntity bool
-	destroy := stage.System(core.Func(func(ctx *core.Context) {
+	destroy := stage.System(core.SystemFunc(func(ctx *core.Context) {
 		ctx.Commands.Destroy(entity)
 	}))
-	stage.System(core.Func(func(ctx *core.Context) {
+	stage.System(core.SystemFunc(func(ctx *core.Context) {
 		peerSawEntity = ctx.World.HasEntity(entity)
 	}))
-	stage.System(core.Func(func(ctx *core.Context) {
+	stage.System(core.SystemFunc(func(ctx *core.Context) {
 		dependentSawDestroyedEntity = !ctx.World.HasEntity(entity)
 	})).After(destroy)
 	if _, err := s.Compose(); err != nil {
@@ -93,10 +93,10 @@ func TestStageDiscardsFlightCommandsOnSystemError(t *testing.T) {
 	s := New()
 	stage := s.Tick.Update
 	cause := errors.New("system failed")
-	stage.System(core.Func(func(ctx *core.Context) {
+	stage.System(core.SystemFunc(func(ctx *core.Context) {
 		ctx.Commands.Destroy(entity)
 	}))
-	stage.System(core.Func(func(*core.Context) {
+	stage.System(core.SystemFunc(func(*core.Context) {
 		panic(cause)
 	}))
 	if _, err := s.Compose(); err != nil {
@@ -133,13 +133,13 @@ func TestStageSkipsFailedCommandAndContinues(t *testing.T) {
 	s := New()
 	stage := s.Tick.Update
 	var peerRan, dependentRan bool
-	invalid := stage.System(core.Func(func(ctx *core.Context) {
+	invalid := stage.System(core.SystemFunc(func(ctx *core.Context) {
 		ctx.Commands.Destroy(core.NewEntity(999)) // fails: not live; logged and skipped
 	}))
-	stage.System(core.Func(func(*core.Context) {
+	stage.System(core.SystemFunc(func(*core.Context) {
 		peerRan = true
 	}))
-	stage.System(core.Func(func(*core.Context) {
+	stage.System(core.SystemFunc(func(*core.Context) {
 		dependentRan = true
 	})).After(invalid)
 	if _, err := s.Compose(); err != nil {
@@ -160,11 +160,11 @@ func TestSpawnTicketResolvesBeforeDependentFlight(t *testing.T) {
 	stage := s.Tick.Update
 	var ticket core.SpawnTicket
 	var spawned core.Entity
-	spawn := stage.System(core.Func(func(ctx *core.Context) {
+	spawn := stage.System(core.SystemFunc(func(ctx *core.Context) {
 		ticket = ctx.Commands.Spawn(core.Transform{})
 
 	}))
-	stage.System(core.Func(func(ctx *core.Context) {
+	stage.System(core.SystemFunc(func(ctx *core.Context) {
 		var ok bool
 		spawned, ok = ticket.Entity()
 		if !ok {

@@ -38,7 +38,7 @@ func run() {
 	ebitrun.New(ebitrun.WithDebugOverlay()).Run(g)
 }
 
-func controls(music core.Entity, panel *debug.Panel) core.Func {
+func controls(music core.Entity, panel *debug.Panel) core.SystemFunc {
 	return func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		if current.KeyPressed(input.KeyP) || current.KeyPressed(input.KeyR) {

@@ -98,7 +98,7 @@ func newGame() *demo {
 	core.Must(g.World().Resource[*debug.Panel]()).Status("controls", "SPACE: switch rooms   S: toggle scanner")
 
 	moving := core.NewQuery2[core.Transform, drift](g.World())
-	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		for _, comps := range moving.Execute() {
 			comps.A.Position.X += comps.B.speed * ctx.DeltaTime.Seconds()
 			if comps.A.Position.X > 1300 {
@@ -107,7 +107,7 @@ func newGame() *demo {
 			comps.MarkChanged()
 		}
 	}))
-	g.Schedule().Frame.Prepare.Add(core.Func(d.controls))
+	g.Schedule().Frame.Prepare.Add(core.SystemFunc(d.controls))
 
 	room, err := d.director.Load(roomScene, hangar,
 		scene.WithName(hangar.name), scene.WithHooks(d.roomHooks(hangar.name)))

@@ -30,11 +30,11 @@ type System interface {
 	Run(ctx *Context)
 }
 
-// Func adapts a function to [System]. The function may capture state.
-type Func func(ctx *Context)
+// SystemFunc adapts a function to [System]. The function may capture state.
+type SystemFunc func(ctx *Context)
 
 // Init implements [System]; it does nothing.
-func (f Func) Init(w *World) {}
+func (f SystemFunc) Init(w *World) {}
 
 // Run implements [System] by calling f.
-func (f Func) Run(ctx *Context) { f(ctx) }
+func (f SystemFunc) Run(ctx *Context) { f(ctx) }

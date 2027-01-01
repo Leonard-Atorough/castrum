@@ -14,17 +14,17 @@ func run(out io.Writer) {
 	g := castrum.New()
 	stage := g.Schedule().Frame.Prepare
 	var sampled, applied int
-	apply := stage.System(core.Func(func(*core.Context) {
+	apply := stage.System(core.SystemFunc(func(*core.Context) {
 		applied = sampled * 2
 		fmt.Fprintln(out, "apply:", applied)
 	}))
-	audit := stage.System(core.Func(func(*core.Context) {
+	audit := stage.System(core.SystemFunc(func(*core.Context) {
 		fmt.Fprintln(out, "audit:", applied)
 	})).After(apply)
-	stage.System(core.Func(func(*core.Context) {
+	stage.System(core.SystemFunc(func(*core.Context) {
 		fmt.Fprintln(out, "report:", applied)
 	})).After(audit)
-	stage.System(core.Func(func(*core.Context) {
+	stage.System(core.SystemFunc(func(*core.Context) {
 		sampled = 21
 		fmt.Fprintln(out, "sample:", sampled)
 	})).Before(apply)

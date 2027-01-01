@@ -172,30 +172,16 @@ func requireBuiltinFont(t *testing.T, loader *asset.Loader) {
 	}
 }
 
-// tickCounter returns a system that increments count on each run.
-func tickCounter(count *int) core.Func {
-	return func(*core.Context) { *count++ }
-}
-
-// frameCounter returns a system that increments count and records the delta
-// time of each run.
-func frameCounter(count *int, delta *time.Duration) core.Func {
-	return func(ctx *core.Context) {
-		*count++
-		*delta = ctx.DeltaTime
-	}
-}
-
 func TestQuit(t *testing.T) {
 	tests := []struct {
 		name      string
-		system    func(*Game, *int) core.Func
+		system    func(*Game, *int) core.SystemFunc
 		quitCalls int
 		wantRuns  int
 	}{
 		{
 			name: "repeated calls run shutdown once",
-			system: func(_ *Game, runs *int) core.Func {
+			system: func(_ *Game, runs *int) core.SystemFunc {
 				return func(*core.Context) {
 					*runs++
 				}
@@ -205,7 +191,7 @@ func TestQuit(t *testing.T) {
 		},
 		{
 			name: "reentrant call does not rerun shutdown",
-			system: func(g *Game, runs *int) core.Func {
+			system: func(g *Game, runs *int) core.SystemFunc {
 				return func(*core.Context) {
 					*runs++
 					if *runs == 1 {
@@ -247,7 +233,7 @@ func TestQuit(t *testing.T) {
 func TestQuitPanicsOnShutdownFailure(t *testing.T) {
 	shutdownFailure := errors.New("shutdown failed")
 	g := newTestGame(t)
-	g.Schedule().Shutdown.Add(core.Func(func(*core.Context) { panic(shutdownFailure) }))
+	g.Schedule().Shutdown.Add(core.SystemFunc(func(*core.Context) { panic(shutdownFailure) }))
 	if _, err := g.Schedule().Compose(); err != nil {
 		t.Fatalf("Compose(): %v", err)
 	}

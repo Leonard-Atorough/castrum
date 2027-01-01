@@ -126,7 +126,7 @@ func run() error {
 		core.Transform{Position: geom.Vector2{X: center.X, Y: stateY}, Scale: geom.Vector2{X: 1, Y: 1}},
 	)
 
-	g.Schedule().Tick.Update.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Update.Add(core.SystemFunc(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		dt := ctx.DeltaTime.Seconds()
 		cam := core.Must(camera.Component[render.Camera](ctx.World))
@@ -170,7 +170,7 @@ func run() error {
 		camera.SetComponent(ctx.World, t)
 	}))
 
-	g.Schedule().Tick.Complete.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Complete.Add(core.SystemFunc(func(ctx *core.Context) {
 		transform := core.Must(camera.Component[core.Transform](ctx.World))
 		state.Update(ctx.World, func(x *text.Text) {
 			x.Content = fmt.Sprintf("%.0f degrees, %.2fx",

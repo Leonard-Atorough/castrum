@@ -20,7 +20,7 @@ func testContext(t *testing.T) *core.Context {
 }
 
 // runSystem runs sys and returns a panicked error value, if any.
-func runSystem(sys core.Func, ctx *core.Context) (err error) {
+func runSystem(sys core.SystemFunc, ctx *core.Context) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if e, ok := r.(error); ok {
@@ -194,7 +194,7 @@ func TestHookOrderAndContext(t *testing.T) {
 	changed := hub.NewReader[Changed[string]]()
 	observer := hub.NewReader[Changed[string]]()
 	var got []string
-	hook := func(label, current string) core.Func {
+	hook := func(label, current string) core.SystemFunc {
 		return func(actual *core.Context) {
 			if actual != ctx || !m.Is(current) {
 				t.Fatalf("%s: wrong context or current state %q", label, m.Current())

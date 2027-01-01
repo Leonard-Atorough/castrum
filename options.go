@@ -66,7 +66,7 @@ type Options struct {
 }
 
 type stateRegistration struct {
-	system  core.Func
+	system  core.SystemFunc
 	provide func(*core.World)
 }
 
@@ -196,7 +196,7 @@ func WithScenes() option {
 				return director, nil
 			})
 			sched := g.schedule
-			execute := core.Func(func(ctx *core.Context) {
+			execute := core.SystemFunc(func(ctx *core.Context) {
 				core.Must(ctx.World.Resource[*scene.Director]()).Execute(ctx)
 			})
 			sceneStartup := sched.Startup.System(execute)
@@ -234,7 +234,7 @@ func WithState[S comparable](machine *state.Machine[S]) option {
 			for _, registration := range opts.states {
 				registration.provide(g.world)
 			}
-			states := core.Func(func(ctx *core.Context) {
+			states := core.SystemFunc(func(ctx *core.Context) {
 				for _, registration := range opts.states {
 					registration.system(ctx)
 				}

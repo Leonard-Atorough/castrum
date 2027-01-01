@@ -108,9 +108,9 @@ func run() error {
 	return nil
 }
 
-func orbitSystem(inner, outer core.Entity) core.Func {
+func orbitSystem(inner, outer core.Entity) core.SystemFunc {
 	angle := 0.0
-	return core.Func(func(ctx *core.Context) {
+	return core.SystemFunc(func(ctx *core.Context) {
 		angle += orbitSpeed * ctx.DeltaTime.Seconds()
 		center := geom.Vector2{X: screenW / 2, Y: screenH / 2}
 		innerPos := center.Add(geom.Vector2{X: 140 * math.Cos(angle), Y: 140 * math.Sin(angle)})
@@ -120,8 +120,8 @@ func orbitSystem(inner, outer core.Entity) core.Func {
 	})
 }
 
-func timeControlSystem(g *castrum.Game, state core.Entity) core.Func {
-	return core.Func(func(ctx *core.Context) {
+func timeControlSystem(g *castrum.Game, state core.Entity) core.SystemFunc {
+	return core.SystemFunc(func(ctx *core.Context) {
 		actions := core.Must(ctx.World.Resource[input.Actions]())
 		if actions.JustPressed("pause") {
 			if g.Paused() {

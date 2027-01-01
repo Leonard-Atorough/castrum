@@ -34,7 +34,7 @@ func TestSystemRejectsNilSystem(t *testing.T) {
 }
 
 func TestComposeReportsClosedCycle(t *testing.T) {
-	run := core.Func(func(*core.Context) {})
+	run := core.SystemFunc(func(*core.Context) {})
 	for _, tc := range []struct {
 		name     string
 		register func(*Stage)
@@ -97,7 +97,7 @@ func TestComposeReportsClosedCycle(t *testing.T) {
 func TestExplainShowsComposedFlights(t *testing.T) {
 	s := New()
 	stage := s.Frame.Present
-	run := core.Func(func(*core.Context) {})
+	run := core.SystemFunc(func(*core.Context) {})
 	present := stage.System(run).Named("present")
 	mix := stage.System(run).Named("mix")
 	hud := stage.System(run).Named("hud")
@@ -136,7 +136,7 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 	stage := s.Tick.Update
 	ctx := &core.Context{}
 	var calls []string
-	record := func(label string) core.Func {
+	record := func(label string) core.SystemFunc {
 		return func(got *core.Context) {
 			if got != ctx {
 				t.Fatal("system received a different context")
@@ -144,7 +144,7 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 			calls = append(calls, label)
 		}
 	}
-	first := stage.System(core.Func(func(ctx *core.Context) {
+	first := stage.System(core.SystemFunc(func(ctx *core.Context) {
 		s.SetGroupEnabled("debug", false)
 		record("first")(ctx)
 	}))
@@ -176,7 +176,7 @@ func TestRunUsesCompiledOrderAndLiveGroups(t *testing.T) {
 func TestRunPropagatesSystemPanic(t *testing.T) {
 	s := New()
 	cause := errors.New("failed")
-	s.Startup.Add(core.Func(func(*core.Context) { panic(cause) }), core.Func(func(*core.Context) {
+	s.Startup.Add(core.SystemFunc(func(*core.Context) { panic(cause) }), core.SystemFunc(func(*core.Context) {
 		t.Fatal("ran after panic")
 	}))
 	if _, err := s.Compose(); err != nil {
@@ -199,7 +199,7 @@ func TestInitRunsOnceBeforeFirstEnabledRun(t *testing.T) {
 	var inits, runs int
 	stateful := &countingSystem{inits: &inits, runs: &runs}
 	s.Tick.Update.System(stateful)
-	s.Tick.Update.System(core.Func(func(*core.Context) {})).InGroup("off")
+	s.Tick.Update.System(core.SystemFunc(func(*core.Context) {})).InGroup("off")
 	if _, err := s.Compose(); err != nil {
 		t.Fatal(err)
 	}

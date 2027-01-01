@@ -76,7 +76,7 @@ func run() {
 	panel.Status("aim", "Move the cursor to raycast from the yellow marker.")
 
 	camera := g.MainCamera()
-	g.Schedule().Tick.Resolve.Add(core.Func(func(ctx *core.Context) {
+	g.Schedule().Tick.Resolve.Add(core.SystemFunc(func(ctx *core.Context) {
 		current := core.Must(ctx.World.Resource[*input.Snapshot]())
 		cam, _ := camera.Component[render.Camera](ctx.World)
 		end, framed := cam.ScreenToWorld(current.Cursor())
