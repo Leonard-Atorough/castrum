@@ -111,9 +111,7 @@ func audioControls(musicEntity core.Entity) core.SystemFunc {
 Register the system inside `run`, after creating the music entity and before `ebitrun.Run(game)`:
 
 ```go
-if err := game.AddSystem(core.PhaseFrame, "audio controls", audioControls(musicEntity)); err != nil {
-	return err
-}
+game.Schedule().Frame.Prepare.Add(audioControls(musicEntity))
 ```
 
 The frame system checks for P and updates the player on the music entity. Add both the system and its registration before running the game, so `musicEntity` is used.
